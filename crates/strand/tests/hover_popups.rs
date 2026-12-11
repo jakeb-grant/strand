@@ -963,8 +963,12 @@ fn walk(sh: &mut Shell) {
         // A crossing the machine stretched past the 200 ms grace says nothing of
         // it (1 run in 6 in the nightly stress job, 1 in 10 here): from the item
         // again, ten times at most. One that closes on a crossing the hand timed
-        // inside the grace fails, once: what closes it is not diagnosed
-        // (decisions.md robustness, the second review).
+        // inside the grace fails, once (decisions.md robustness, the second
+        // review). The close found since: the shell's `on change over after
+        // 200ms`, due from the pointer's arrival on the item, ran the moment it
+        // left when the logic thread woke late for it; a change restarts the
+        // count now (decisions.md nightly-green, strand-core's
+        // `a_change_before_the_step_a_debounce_comes_due_in_restarts_it`).
         let mut open = false;
         for _ in 0..10 {
             let crossing = std::time::Instant::now();

@@ -1783,6 +1783,13 @@ bar Top {
 fn a_collapsing_exit_hides_what_it_collapsed_until_it_unmounts() {
     let mut sh = Shell::boot_with(worker_renderer(), COLLAPSE, 1.0, 300);
     run(&mut sh, NodeId::new(0, 0));
+    // The worker's layout can come after the frames above have stopped
+    // (nothing here wakes the surface when it lands): waited for, then
+    // drawn, before the row leaves. It was late 1 run in 6 in the nightly
+    // stress job (decisions.md nightly-green).
+    assert!(sh.r.wait_for_text(Duration::from_secs(10)));
+    sh.sync();
+    run(&mut sh, NodeId::new(0, 0));
     let (magenta, blue) = ([255, 0, 255], [255, 0, 0]);
     assert!(bbox_of(sh.buf(BAR), magenta).is_some(), "the text is drawn");
     let rest = bbox_of(sh.buf(BAR), blue).expect("the last box is drawn");

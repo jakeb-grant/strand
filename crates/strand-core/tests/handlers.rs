@@ -307,6 +307,79 @@ fn on_change_after_debounces() {
     assert_eq!(rt.next_deadline(), None);
 }
 
+/// `on change x after T` runs `T` after the last change, and a change
+/// written before the step its countdown comes due in is the last: the
+/// countdown starts over, and the body does not run with the new value
+/// at once. A host woken late for the deadline (a loaded machine) with
+/// the pointer's leave already in its inbox closed a hover island wired
+/// `on change over after 200ms { if !over { pop = "" } }` the moment the
+/// pointer left its item (decisions.md nightly-green).
+#[test]
+fn a_change_before_the_step_a_debounce_comes_due_in_restarts_it() {
+    let rt = Runtime::new();
+    let over = rt.signal(false);
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let seen = ran.clone();
+    rt.on_change_after(
+        move |rt| over.get(rt),
+        200 * MS,
+        move |rt| {
+            seen.borrow_mut().push((rt.now(), over.get(rt)?));
+            Ok(())
+        },
+    );
+    rt.flush();
+    // The pointer comes onto the item.
+    over.set(&rt, true).unwrap();
+    rt.tick(Duration::ZERO);
+    assert_eq!(rt.next_deadline(), Some(200 * MS));
+    // The host wakes 50 ms late, and the pointer has left meanwhile.
+    rt.stamp(250 * MS);
+    over.set(&rt, false).unwrap();
+    rt.tick(250 * MS);
+    assert_eq!(*ran.borrow(), [], "ran at once with the change's value");
+    assert_eq!(
+        rt.next_deadline(),
+        Some(450 * MS),
+        "counted from the change"
+    );
+    // Back onto the island inside the grace: it stays open.
+    over.set(&rt, true).unwrap();
+    rt.tick(300 * MS);
+    rt.tick(500 * MS);
+    assert_eq!(*ran.borrow(), [(500 * MS, true)]);
+    assert_eq!(rt.next_deadline(), None);
+}
+
+/// A debounce come due in a step that wrote something it reads, to no
+/// change in what it watches, still fires: at the host's next step, which
+/// its deadline (in the past) asks for at once.
+#[test]
+fn a_debounce_due_in_a_step_that_changed_nothing_it_watches_fires_at_the_next() {
+    let rt = Runtime::new();
+    let x = rt.signal(1);
+    let ran = Rc::new(RefCell::new(0));
+    let n = ran.clone();
+    // What it watches is `x`'s parity.
+    rt.on_change_after(
+        move |rt| Ok(x.get(rt)? % 2),
+        200 * MS,
+        move |_| {
+            *n.borrow_mut() += 1;
+            Ok(())
+        },
+    );
+    rt.flush();
+    x.set(&rt, 2).unwrap();
+    rt.tick(Duration::ZERO);
+    x.set(&rt, 4).unwrap();
+    rt.tick(250 * MS);
+    assert_eq!(rt.next_deadline(), Some(200 * MS), "still due");
+    rt.tick(250 * MS);
+    assert_eq!(*ran.borrow(), 1);
+    assert_eq!(rt.next_deadline(), None);
+}
+
 #[test]
 fn timers_die_with_their_owner() {
     let rt = Runtime::new();

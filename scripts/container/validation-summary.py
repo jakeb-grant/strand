@@ -21,7 +21,7 @@ import sys
 import xml.etree.ElementTree as ElementTree
 
 # What the layer may report, exactly, as (ID, submitted access, prior access); each
-# with its reason, and a line in decisions.md robustness.
+# with its reason, and a line in decisions.md (robustness, nightly-green).
 ALLOWED = {
     # vello_gpu makes a mapped vertex buffer for each clear (`create_buffer_init`,
     # label "Clear Rects"). Lavapipe has one memory type, so the allocator can put
@@ -32,6 +32,16 @@ ALLOWED = {
         "SYNC-HAZARD-READ-AFTER-WRITE",
         "SYNC_VERTEX_ATTRIBUTE_INPUT_VERTEX_ATTRIBUTE_READ",
         "SYNC_IMAGE_LAYOUT_TRANSITION",
+    ),
+    # The same buffer's read against a `vkCmdCopyBuffer` of wgpu's own
+    # `PendingWrites` in an earlier submit: five times a night, every night, in
+    # `a_backdrops_pixels_follow_a_fade_or_a_move_behind_it` alone. The buffer is
+    # new for each clear, so a write from before it existed can only be another
+    # buffer's, held against the memory it had (decisions.md nightly-green).
+    (
+        "SYNC-HAZARD-READ-AFTER-WRITE",
+        "SYNC_VERTEX_ATTRIBUTE_INPUT_VERTEX_ATTRIBUTE_READ",
+        "SYNC_COPY_TRANSFER_WRITE",
     ),
 }
 
@@ -138,7 +148,7 @@ def main(directory):
     if seen:
         lines += ["| reported | submitted | prior | times | |", "|---|---|---|---|---|"]
         for sign, times in seen.most_common():
-            verdict = "allowed (decisions.md robustness)" if sign in ALLOWED else "**failed**"
+            verdict = "allowed (decisions.md)" if sign in ALLOWED else "**failed**"
             lines.append(f"| {sign[0]} | {sign[1]} | {sign[2]} | {times} | {verdict} |")
         lines.append("")
     else:

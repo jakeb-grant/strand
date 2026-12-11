@@ -241,12 +241,26 @@ fn a_scope_text_reading_a_token_waits_for_the_palette() {
                file \"out/join.txt\" { text: join(\"\", key, hex($fg)) }\n\
                file \"out/let.txt\" { text: join(\"\", key, fg) }\n\
                file \"out/plain.txt\" { text: join(\"\", key, 1) }\n";
+    // The palette cache's index lock is held until the fallback has been
+    // read, as in `a_pending_wallpaper_writes_nothing`: on a loaded
+    // machine the 64 px wallpaper was quantised before the first `take`
+    // (1 run in 7 in the nightly stress job, decisions.md nightly-green).
+    let palettes = dir.join("state").join("palettes");
+    std::fs::create_dir_all(&palettes).unwrap();
+    let lock = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(palettes.join("index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
     let shell = boot(&[("a.strand", src)], &dir);
     let first = shell.take();
     assert_eq!(first.len(), 1, "written while pending: {first:?}");
     assert_eq!(first[0].path, Some(dir.join("out/plain.txt")), "{first:?}");
     assert_eq!(written(&first[0]), "fg=1");
     let fallback = shell.inst.get("a.fg").unwrap();
+    drop(lock);
     let theme = shell.inst.theme().unwrap();
     assert!(theme.wait_images(&shell.rt, Duration::from_secs(30)));
     shell.flush();
