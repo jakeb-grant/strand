@@ -43,6 +43,14 @@ run && ok "the allowed hazard passes" || no "the allowed hazard failed"
 grep -q 'SYNC_IMAGE_LAYOUT_TRANSITION | 1 | allowed' "$DIR/out" && ok "and is counted" || no "not counted"
 
 clean
+suite "$(case_ok one "$(hazard SYNC_VERTEX_ATTRIBUTE_INPUT_VERTEX_ATTRIBUTE_READ SYNC_COPY_TRANSFER_WRITE)")" >"$DIR/sync-1.xml"
+run && ok "the clear buffer's read after another buffer's copy passes" || no "the copy hazard failed"
+
+clean
+suite "$(case_ok one "$(hazard SYNC_VERTEX_SHADER_UNIFORM_READ SYNC_COPY_TRANSFER_WRITE)")" >"$DIR/sync-1.xml"
+run && no "another read after a copy passed" || ok "another read after a copy fails"
+
+clean
 suite "$(case_ok one "$(hazard SYNC_FRAGMENT_SHADER_SHADER_SAMPLED_READ SYNC_IMAGE_LAYOUT_TRANSITION)")" >"$DIR/sync-1.xml"
 run && no "the same ID on other accesses passed" || ok "the same ID on other accesses fails"
 

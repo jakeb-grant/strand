@@ -444,19 +444,23 @@ impl Renderer {
     /// rounded box, grown by `hit: grow(n)` and cut by the clip of a
     /// `scroll`, `list` or `clip: true` ancestor; the topmost in paint
     /// order wins (children over their parent, later siblings over
-    /// earlier ones). Shadows are not part of a node's shape. Empty for an
-    /// unknown surface.
+    /// earlier ones), among the nodes still in the tree. Shadows are not
+    /// part of a node's shape. Empty for an unknown surface.
     pub fn hit(&self, surface: SurfaceId, point: LogicalPoint) -> Vec<NodeId> {
         let Some(s) = self.surfaces.get(&surface) else {
             return Vec::new();
         };
         let k = s.scale.as_f64();
         let (x, y) = (point.x as f64 * k, point.y as f64 * k);
+        // A shape of the last frame whose node has gone since (rows
+        // logic unmounted, the next frame not painted yet) is not there
+        // to hit: what lay under it is, so a wheel over a list whose
+        // window just moved still finds the list.
         let best = s
             .hits
             .iter()
             .rev()
-            .find(|h| h.contains(x, y))
+            .find(|h| h.contains(x, y) && self.tree.get(h.node).is_some())
             .map(|h| h.node);
         let mut chain = Vec::new();
         let mut cur = best.unwrap_or(s.root);

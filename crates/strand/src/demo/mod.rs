@@ -114,6 +114,7 @@ pub(crate) fn popup_causes(diff: &SceneDiff) -> Vec<(NodeId, Option<u32>)> {
 /// (`host_loop::woke`).
 pub(crate) fn text_ready(state: &mut State<Host>) {
     let Ok(()) = host_loop::woke(&mut Main(state));
+    state.host().log_quiet();
 }
 
 /// (eval-host-loop) The main thread's host with its surface manager: the

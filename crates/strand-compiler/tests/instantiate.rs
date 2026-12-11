@@ -2637,6 +2637,9 @@ fn strand_set_reaches_settings_that_are_not_exported() {
     assert_eq!(shell.inst.get("prefs.gap").unwrap(), Value::int(7));
     assert!(shell.inst.set_text("prefs.gap", "wide").is_err());
     assert!(shell.inst.set_text("prefs.nope", "1").is_err());
+    // The step `strand run` takes after each call: the save's debounce
+    // counts from the last write's step (decisions.md nightly-green).
+    shell.flush();
     shell.at(1.0);
     if let Some(s) = &storage.settings {
         assert!(s.sync(Duration::from_secs(5)));

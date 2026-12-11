@@ -7,8 +7,8 @@
 # (`check`, `refresh`) has the limits and rewrites both lines below.
 # Published once per hash of this file at ghcr.io/jakeb-grant/strand-matrix
 # (ci.yml's image-publish), so a push doesn't depend on the archive either.
-FROM archlinux@sha256:e82623936fa1a69700b48e98b058df6eaab18b737c27473a7234a40fdecb9413
-ARG ARCH_DATE=2026-11-01
+FROM archlinux@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
+ARG ARCH_DATE=2026-12-10
 # compositor-matrix-ci.sh leaves the packages alone in this image and says this date.
 ENV MATRIX_PINNED=$ARCH_DATE
 RUN sed -i 's/^CheckSpace/#CheckSpace/' /etc/pacman.conf \

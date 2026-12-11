@@ -2586,7 +2586,10 @@ is expected is a load error whose help suggests rounding it (`.round()`,
   the first opening is not seen, and how a `popup` and the `lock`
   differ).
 - **`on change a after T { … }`** debounces: it runs once, `T` after
-  the last change.
+  the last change. A change already written when the shell takes the
+  step its countdown would end in is the last change: the count starts
+  over from it, however late the shell woke for that step, and the
+  body does not run then with the new value.
 - **`after T while c { … }`** is one-shot: it runs at most once per
   mount of the node or component it is written in (once for the program
   at the top level), after `c` has held for a total of `T`. It counts

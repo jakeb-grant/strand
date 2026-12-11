@@ -25,6 +25,8 @@ pub struct Host {
     /// (kept-size) Where the sizes panels keep are written.
     pub(crate) kept_file: Option<crate::run::kept::KeptFile>,
     log_damage: bool,
+    /// The last `damage` line said `pending=1` (`log_quiet`).
+    logged_pending: std::cell::Cell<bool>,
     /// `strand run`: what the logic thread hears about.
     logic: Option<Forward>,
     /// Wakes the main loop to hand surface changes the renderer made
@@ -573,6 +575,7 @@ impl Host {
             renderer,
             kept_file: None,
             log_damage,
+            logged_pending: std::cell::Cell::new(false),
             logic: None,
             wake: None,
             roots: HashMap::new(),
@@ -747,6 +750,14 @@ impl Host {
             return;
         };
         for (list, rows) in self.renderer.take_list_windows() {
+            // With the `damage` log, what was asked: a list that stops
+            // short of where it was scrolled says which rows it wanted.
+            if self.log_damage {
+                crate::logging::to_stderr(&format!(
+                    "strand: window list={} rows={}..{}\n",
+                    list.index, rows.start, rows.end
+                ));
+            }
             f.send(ToLogic::ListWindow {
                 list,
                 first: rows.start,
@@ -1043,6 +1054,20 @@ impl Host {
         }
     }
 
+    /// With the `damage` log: the workers have nothing left of what the
+    /// last frame logged as `pending=1`, and no frame since said so. The
+    /// layout that came was of a row past the view's edge, or an image
+    /// nothing draws now, so it damaged nothing and no `damage` line
+    /// follows: `strand: quiet` is that line. A reader waiting for
+    /// `pending=0` waited for good otherwise (the launcher's test, on a
+    /// loaded machine; decisions.md nightly-green).
+    pub(crate) fn log_quiet(&self) {
+        if self.log_damage && self.logged_pending.get() && !self.renderer.work_pending() {
+            self.logged_pending.set(false);
+            crate::logging::to_stderr("strand: quiet\n");
+        }
+    }
+
     /// The `damage` log line of a frame shown (with `--log-damage`);
     /// `gpu` for one the GPU thread presented.
     pub(crate) fn log_frame(
@@ -1068,7 +1093,8 @@ impl Host {
             // while the scroll went on; `top=`: the first row (global
             // index) a list showed in the last such frame; `pending=1`:
             // text or images were still on their workers (the arrival
-            // paints another frame); `flatten=`, `wait=` and `raster=`:
+            // paints another frame, or changes no pixel and is a
+            // `quiet` line, `log_quiet`); `flatten=`, `wait=` and `raster=`:
             // the last CPU paint's milliseconds laying out and flattening
             // (0 when it reused its scene), of that waiting for the text
             // worker, and drawing; (lock-gpu) `gpu=1`: the GPU thread
@@ -1076,6 +1102,8 @@ impl Host {
             let lists = self.renderer.list_frames();
             let times = self.renderer.last_paint_times();
             let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
+            let pending = self.renderer.work_pending();
+            self.logged_pending.set(pending);
             // One write for the whole line: `eprintln!` writes each piece of
             // its format on its own, and a test reading the log between two
             // saw `strand: damage surface=` as a surface (decisions.md
@@ -1092,7 +1120,7 @@ impl Host {
                 lists.gaps,
                 lists.stalls,
                 lists.top_row,
-                u8::from(self.renderer.work_pending()),
+                u8::from(pending),
                 ms(times.flatten),
                 ms(times.text_wait),
                 ms(times.raster),

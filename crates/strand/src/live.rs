@@ -1211,8 +1211,18 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("the screenshot is reported");
         assert_eq!(got, vec![shot.clone()]);
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(saved.try_recv().is_err(), "the old file is not read again");
+        // The screenshot's own write may be heard once more: its directory
+        // is watched already, as the config's parent, and an event queued
+        // before the registration can be read after it (one run in five
+        // on a loaded machine; decisions.md nightly-green). Only the old
+        // file must stay unread.
+        let until = Instant::now() + std::time::Duration::from_millis(300);
+        while let Ok(again) = saved.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            assert!(
+                !again.contains(&old),
+                "the old file is not read again: {again:?}"
+            );
+        }
         assert!(worker.join().is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -637,6 +637,39 @@ fn long_list(n: usize) -> (SceneDiff, NodeId, NodeId) {
     (d, root, lst.unwrap())
 }
 
+/// A wheel over a row logic has just taken away still scrolls its list.
+/// What is under the pointer is read from the last painted frame, and
+/// between a diff that unmounts rows (a virtualised list's window moving
+/// on) and the next frame the box there is a node that is gone: the walk
+/// up from it ended at once, short of the list, and the wheel moved
+/// nothing. On a loaded machine that gap is long and comes with every
+/// window, so a fast scroll lost notches (the launcher stopped short of
+/// its first row; decisions.md nightly-green).
+#[test]
+fn a_wheel_over_a_row_just_unmounted_scrolls_its_list() {
+    let (d, root, lst) = long_list(200);
+    let (mut r, _buf) = show(d, root, 200, 420, Scale::ONE);
+    let at = LogicalPoint::new(10.0, 10.0);
+    let under = r.hit(S, at);
+    assert!(
+        under.contains(&lst) && under[0] != lst,
+        "a row is under the pointer: {under:?}"
+    );
+    let rows: Vec<NodeId> = r.tree().get(lst).unwrap().children[..3].to_vec();
+    let mut d = SceneDiff::new();
+    for row in rows {
+        d.remove(row);
+    }
+    r.apply(d);
+    let under = r.hit(S, at);
+    assert!(
+        under.contains(&lst),
+        "the list is under the pointer: {under:?}"
+    );
+    assert_eq!(under.last(), Some(&root), "{under:?}");
+    assert_eq!(r.scroll(S, at, 100.0), Some(lst));
+}
+
 /// A 2,000-row `list` lays out only the rows its viewport shows (and its
 /// overscan, `LAYOUT_OVERSCAN` of the viewport each side, at most
 /// `MAX_LAYOUT_OVERSCAN`), measures them, and scrolls by row heights;

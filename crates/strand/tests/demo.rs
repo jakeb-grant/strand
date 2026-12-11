@@ -180,6 +180,24 @@ fn damage_lines(log: &Path) -> Vec<String> {
         .collect()
 }
 
+/// No text layout or image decode is left on a worker, by the `damage`
+/// log: its last frame says `pending=0`, or a `strand: quiet` line
+/// follows it (what came changed no pixel, so no frame said so: a row
+/// past the view's edge, shaped after the scroll came to rest).
+fn workers_quiet(log: &Path) -> bool {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let complete = text.rfind('\n').map_or("", |end| &text[..end]);
+    for line in complete.lines().rev() {
+        if line == "strand: quiet" {
+            return true;
+        }
+        if line.starts_with("strand: damage") {
+            return line.split_whitespace().any(|f| f == "pending=0");
+        }
+    }
+    false
+}
+
 /// The memory gate (`docs/design.md`: the two-monitor bar aims at 42 MB and
 /// the build fails above 48 MB; re-based from 34 / 38 MB for the speed
 /// profile, decisions.md m5-speed, then from 39 / 44 MB for M5's waves
@@ -1588,10 +1606,10 @@ fn the_design_launcher_scrolls_2000_apps() {
         let mut last: Option<(Shot, usize)> = None;
         loop {
             let lines = damage_lines(&log);
-            let idle = lines.last().is_some_and(|l| {
-                let mut f = l.split_whitespace();
-                f.clone().any(|f| f == "pending=0") && f.any(|f| f == "top=0")
-            });
+            let idle = lines
+                .last()
+                .is_some_and(|l| l.split_whitespace().any(|f| f == "top=0"))
+                && workers_quiet(&log);
             let s = Shot::take(&sway, "HEADLESS-1");
             if let Some((l, n)) = &last
                 && idle
@@ -1715,9 +1733,10 @@ fn the_design_launcher_scrolls_2000_apps() {
         loop {
             let lines = damage_lines(&log);
             let frames = lines.len();
-            let done = lines.last().is_some_and(|l| {
-                field(l, "pending") == 0 && want.is_none_or(|t| field(l, "top") == t)
-            });
+            let done = lines
+                .last()
+                .is_some_and(|l| want.is_none_or(|t| field(l, "top") == t))
+                && workers_quiet(&log);
             let s = Shot::take(&sway, "HEADLESS-1");
             if let Some((l, n)) = &last
                 && done
@@ -1730,8 +1749,12 @@ fn the_design_launcher_scrolls_2000_apps() {
             }
             assert!(
                 Instant::now() < deadline,
-                "the list never held still at row {want:?}: {:?}",
-                damage_lines(&log).last()
+                "the list never held still at row {want:?}; the log's end:\n{}",
+                {
+                    let t = whole_log(&log);
+                    let l: Vec<&str> = t.lines().collect();
+                    l[l.len().saturating_sub(40)..].join("\n")
+                }
             );
             last = Some((s, frames));
             std::thread::sleep(Duration::from_millis(150));

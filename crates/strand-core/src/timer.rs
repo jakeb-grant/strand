@@ -72,6 +72,9 @@ struct TimerData {
     cond: CondFn,
     body: RefCell<BodyFn>,
     st: Cell<State>,
+    /// (Debounce) The effect that restarts the countdown when what it
+    /// watches changes ([`Runtime::debounce_unsettled`]).
+    restarter: Cell<Option<NodeId>>,
 }
 
 impl TimerData {
@@ -281,6 +284,7 @@ impl Runtime {
                     armed: mode != Mode::Debounce,
                     ..State::default()
                 }),
+                restarter: Cell::new(None),
             })),
         );
         self.inner.timers.borrow_mut().push(id);
@@ -376,6 +380,7 @@ impl Runtime {
             Box::new(handler),
         );
         let effect = self.on_change_keyed(key, track, move |rt, _| timer.restart(rt));
+        let _ = timer.with(self, |t| t.restarter.set(Some(effect.id())));
         Debounced { effect, timer }
     }
 
@@ -401,7 +406,26 @@ impl Runtime {
             Box::new(handler),
         );
         let effect = self.on_change_each(track, move |rt, _| timer.restart(rt));
+        let _ = timer.with(self, |t| t.restarter.set(Some(effect.id())));
         Debounced { effect, timer }
+    }
+
+    /// A debounce whose change effect has yet to look at a write: what it
+    /// watches may have changed since the countdown started, and then the
+    /// countdown starts over. It does not fire until the flush has said
+    /// which (`on change x after T` runs `T` after the last change): a
+    /// host woken late for the deadline, with the change already
+    /// written, ran the body at once with the new value, so a hover
+    /// island wired `on change over after 200ms { if !over { … } }`
+    /// closed the moment the pointer left its item (decisions.md
+    /// nightly-green). Its deadline stays in the past meanwhile, so the
+    /// host steps again at once and it fires then if nothing changed.
+    fn debounce_unsettled(&self, timer: NodeId) -> bool {
+        let effect = self
+            .with_data::<TimerData, _>(timer, |t| t.restarter.get())
+            .ok()
+            .flatten();
+        effect.is_some_and(|e| self.is_stale(e) && !self.is_suspended(e))
     }
 
     pub(crate) fn timer_deadline(&self) -> Option<Duration> {
@@ -504,7 +528,8 @@ impl Runtime {
                     .flatten()?;
                 let seq = self.inner.nodes.borrow().get(id)?.seq;
                 // (A frozen timer is paused, so it has no deadline.)
-                (d <= now && !self.is_suspended(id)).then_some((d, seq, id))
+                (d <= now && !self.is_suspended(id) && !self.debounce_unsettled(id))
+                    .then_some((d, seq, id))
             })
             .collect();
         // Earliest first; equal deadlines in creation order, not slot order.
@@ -513,6 +538,10 @@ impl Runtime {
             // An earlier body may have written this timer's condition.
             if self.is_stale(id) {
                 let _ = self.update_if_necessary(id);
+            }
+            // Or what this debounce watches.
+            if self.debounce_unsettled(id) {
+                continue;
             }
             let Ok(data) = self.data(id) else { continue };
             let Some(t) = data.as_any().downcast_ref::<TimerData>() else {
