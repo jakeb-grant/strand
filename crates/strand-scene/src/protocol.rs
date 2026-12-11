@@ -332,6 +332,12 @@ props! {
     /// (flex) A `slider`'s step, in its `range`'s units (`Number`): a
     /// drag snaps to whole steps from the range's low end.
     Step = "step": Snap,
+    /// (slider-shape) A `slider`'s track thickness, logical pixels
+    /// (`Number`); unset, 4.
+    TrackWidth = "track_width": Snap,
+    /// (slider-shape) A `slider`'s knob diameter, logical pixels
+    /// (`Number`); unset, 14, and 0 draws none.
+    Knob = "knob": Snap,
     /// (flex) `wrap: true` on a `row` or `col` (`Bool`): its children
     /// run on in another line when one is full.
     Wrap = "wrap": Snap,
@@ -469,6 +475,10 @@ impl Prop {
                 | Marks
                 | Tokens
                 | Options
+                // (slider-shape) A slider that sets no size is as tall as
+                // its knob or its track.
+                | TrackWidth
+                | Knob
         )
     }
 }

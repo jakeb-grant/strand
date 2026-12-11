@@ -254,9 +254,15 @@ impl<'a> Build<'a> {
                 {
                     Some(Ctx::Square(16.0))
                 }
+                // (slider-shape) Room for its knob, or its track where
+                // that is thicker.
                 NodeKind::Slider => Some(Ctx::Fixed(
                     crate::widgets::SLIDER_WIDTH,
-                    crate::widgets::SLIDER_KNOB + 4.0,
+                    crate::widgets::SliderShape::of(
+                        get(Prop::TrackWidth).as_deref(),
+                        get(Prop::Knob).as_deref(),
+                    )
+                    .cross(),
                 )),
                 NodeKind::Meter => Some(Ctx::Fixed(0.0, 4.0)),
                 NodeKind::Arc => Some(Ctx::Square(24.0)),

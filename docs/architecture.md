@@ -1362,6 +1362,16 @@ is being saved, so the idle-wakeup windows hold.
     `meter`, `arc` or `graph` is two ends (numbers or `auto`); unset, 0
     to 1. A slider's drag writes in range units (`Range::at`, rounded
     by `Prop::Step`). A graph's `Value` does not spring.
+  - **A slider's shape** (decisions.md slider-shape). `Prop::TrackWidth`
+    and `Prop::Knob` on a `slider` are `Number`s of logical pixels
+    (unset, 4 and 14; held to 0 to 1000; a knob of 0 is none): layout
+    props, since a slider that sets no size is as tall as they make it,
+    and they snap. `strand_render::widgets::SliderShape` is what layout,
+    drawing and the drag read them through (`of_tree` through the
+    tokens in scope at the node), and `slider_span` takes it, so the
+    three agree on where the knob runs. Its `Prop::Radius`, when
+    written, rounds the track and not only its box. Eval records a
+    written `knob` as drawn in `UiRec::knob`.
   - **Shadow room** (shadow-buffer). Logic sets `Prop::ShadowRoom` on a
     node whose shadow or glow may change, or whose box casting one may
     change its size or place: a `List` of every `shadow:` value (a

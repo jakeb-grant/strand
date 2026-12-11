@@ -2522,6 +2522,12 @@ element image(text? -> source): node {
 /// A button with a label: `button "‹" { on click { … } }`. Focusable: Tab
 /// reaches it, Return or space runs it, and a click focuses it unless an
 /// `input` or `list` has focus, which keeps it.
+///
+/// Its look where it sets none: `pad: 4, 10`, `bg: $surface.hi` and
+/// `radius: $radius.md`, each replaced by writing the prop. A layer of
+/// its text colour lies over its background while the pointer is over
+/// it (at 8 %) and while it is pressed (12 %); `when hover { … }` and
+/// `when pressed { … }` style it further.
 element button(text -> text): node {}
 /// A slider: `slider { value: <-> audio.sink.volume }`. Dragged, it
 /// writes values in its `range`: `slider { value: <-> percent; range: 0,
@@ -2532,6 +2538,16 @@ element button(text -> text): node {}
 /// began). Focused: Left and Down step down, Right and Up step up, Page keys
 /// go ten steps and Home and End to the ends, a step being its `step:`, else
 /// a hundredth of its range.
+///
+/// It draws a track, its filled part and a knob in the middle of its
+/// box, and its look is a few props: `color` paints the filled part and
+/// the knob (`$accent` when unset) and `track` the rest; `track_width`
+/// is the track's thickness and `knob` the knob's size; `radius` rounds
+/// the track's ends (a pill when unset), so `slider { value: <-> v;
+/// track_width: 8; radius: 2; knob: 0 }` is a square-cornered bar with
+/// no knob. `width` and `height` size its box, which is what the
+/// pointer takes hold of, not the track. For a shape these do not reach,
+/// make your own from a node's `pointer`.
 element slider: node {
   /// Its value, in `range` (0 to 1 when unset), bound two-way; a value
   /// outside it is drawn at its nearer end.
@@ -2541,6 +2557,13 @@ element slider: node {
   range: (float, float)
   /// The paint of the unfilled track.
   track: paint
+  /// The track's thickness (4 px when unset): `track_width: 8`. The
+  /// filled part is as thick.
+  track_width: length
+  /// The knob's size across (14 px when unset; 2 px more while the
+  /// pointer is over the slider or holds it): `knob: 20`. `knob: 0`
+  /// draws none, and the filled part then reaches the ends of the track.
+  knob: length
   /// A drag moves in whole steps of this, in `range`'s units from its
   /// low end (`range: 0, 100; step: 5`), and writes the decimal they
   /// spell (`step: 0.1` writes `0.9`, never `0.90000004`); unset, it
@@ -2553,6 +2576,11 @@ element slider: node {
 /// Shift+Delete and pastes at the caret with Ctrl+V or Shift+Insert,
 /// through the compositor's clipboard (a `password` copies nothing; a
 /// paste becomes one line).
+///
+/// It draws its text in `color`, its `placeholder` in `$fg.muted`, its
+/// caret in `$accent` and its selection in `$accent.container`. It has
+/// no background, border or padding of its own: those are its `bg`,
+/// `border` and `pad`.
 element input: node {
   /// Its text, bound two-way.
   text: text <->
@@ -2572,6 +2600,10 @@ element input: node {
 /// A bar filled to its value: `meter level`, `meter memory.used {
 /// range: 0, memory.total }`. Laid out taller than wide (`width: 6;
 /// height: 80`), it fills upward from the bottom, without its `wave`.
+///
+/// Its box is its shape: `height` is its thickness (4 px when unset) and
+/// `radius` its ends (a pill's when unset). `color` paints the filled
+/// part (`$accent` when unset) and `track` the rest.
 element meter(float -> value): node {
   /// How full it is, in `range` (0 to 1 when unset); a value outside it
   /// is drawn at its nearer end.
@@ -2590,6 +2622,12 @@ element meter(float -> value): node {
 }
 /// One choice of several: `segmented { options: Look; value: <-> theme.look }`.
 /// Focused, Left and Right choose the option beside the chosen one.
+///
+/// Its look where it sets none: `bg: $surface.hi` and `radius:
+/// $radius.md`, its options in equal segments, the chosen one on
+/// `$accent`, 2 px in from its segment's edges, with its label in
+/// `$on_accent`. A `set { $accent: … }` around it gives the chosen one
+/// another colour, as it does any widget drawn in a token.
 element segmented: node {
   /// The choices: an enum or a list.
   options: any

@@ -135,9 +135,9 @@ pub struct WrittenRec {
 /// (clip-data) A node's own value and the interaction flags the
 /// renderer holds for it at one frame: a `slider`'s, `meter`'s, `arc`'s,
 /// `graph`'s or `segmented`'s `value` (a segmented's as its option's
-/// label), `range` and `step` as logic sent them, and whether the input
-/// router has it hovered, pressed or focused (`Widgets`). Never an
-/// `input`'s text.
+/// label), `range` and `step` as logic sent them, a `slider`'s `knob`
+/// when it sets one, and whether the input router has it hovered,
+/// pressed or focused (`Widgets`). Never an `input`'s text.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UiRec {
     /// Its surface.
@@ -148,6 +148,11 @@ pub struct UiRec {
     pub range: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<serde_json::Value>,
+    /// (slider-shape) A `slider`'s knob's size as it is drawn, logical
+    /// pixels, when it sets a `knob:` (its tokens resolved); 0 is a
+    /// slider with no knob, which `coherence`'s `drag` does not hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knob: Option<serde_json::Value>,
     /// `hover`, `press`, `focus`, in that order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub f: Vec<String>,

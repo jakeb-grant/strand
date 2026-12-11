@@ -11,7 +11,7 @@ use strand_scene::{
 use strand_text::{TextLayout, TextStyle};
 use vello_cpu::kurbo::{self, BezPath, RoundedRectRadii, Shape};
 
-use super::paint::{cover, paint_of, shape_path};
+use super::paint::{corners_of, cover, paint_of, radii, shape_path};
 use super::text::{Shaped, TextSpec, pick_part};
 use super::{FillShape, Flattener, Item, TOLERANCE, number};
 use crate::tree::Node;
@@ -335,62 +335,101 @@ impl Flattener<'_> {
                     .unwrap_or(0.0)
                     .clamp(0.0, 1.0) as f64;
                 let active = hovered || pressed;
-                let knob = crate::widgets::slider_knob_radius(active) * s;
-                let track = (crate::widgets::SLIDER_TRACK as f64 * s).max(1.0);
+                // (slider-shape) Its track's thickness and its knob's size
+                // are its own (`track_width:`, `knob:`).
+                let shape = crate::widgets::SliderShape::of(get(Prop::TrackWidth), get(Prop::Knob));
+                let knob = shape.knob_radius(active) * s;
+                let track = (shape.track as f64 * s).max(1.0);
                 // (flex) Laid out taller than wide, it runs upward: the
                 // track stands in the middle and the value grows from
                 // the bottom.
                 let upright = crate::widgets::upright(w.node, f.width(), f.height());
                 let c = f.center();
                 let (k, rest_bar, fill_bar) = if upright {
-                    let (y0, y1) = crate::widgets::slider_span(f.y0, f.y1, active, s);
+                    let (y0, y1) = crate::widgets::slider_span(f.y0, f.y1, shape, active, s);
                     let y = y1 - (y1 - y0) * v;
                     let bar = |a: f64, b: f64| {
                         kurbo::Rect::new(c.x - track / 2.0, a, c.x + track / 2.0, b)
                     };
                     ((c.x, y), bar(f.y0, f.y1), bar(y, f.y1))
                 } else {
-                    let (x0, x1) = crate::widgets::slider_span(f.x0, f.x1, active, s);
+                    let (x0, x1) = crate::widgets::slider_span(f.x0, f.x1, shape, active, s);
                     let x = x0 + (x1 - x0) * v;
                     let bar = |a: f64, b: f64| {
                         kurbo::Rect::new(a, c.y - track / 2.0, b, c.y + track / 2.0)
                     };
                     ((x, c.y), bar(f.x0, f.x1), bar(f.x0, x))
                 };
-                let pill = |r: kurbo::Rect| {
-                    let rr = r.width().min(r.height()) / 2.0;
-                    shape_path(r, RoundedRectRadii::from_single_radius(rr), false)
+                // (slider-shape) The track's ends are a pill's unless
+                // `radius:` rounds them: its corners are the track's, read
+                // against the track's own size (`full` and a percentage
+                // too), and the filled part's.
+                let written = get(Prop::Radius).filter(|v| !matches!(v, PropValue::Unset));
+                let rounded = |r: kurbo::Rect| match written {
+                    Some(v) => {
+                        let corners =
+                            corners_of(Some(v), (r.width() / s) as f32, (r.height() / s) as f32);
+                        shape_path(r, radii(corners, r.width(), r.height(), s), false)
+                    }
+                    None => {
+                        let rr = r.width().min(r.height()) / 2.0;
+                        shape_path(r, RoundedRectRadii::from_single_radius(rr), false)
+                    }
                 };
                 let accent = match w.node.get(Prop::Color).and(get(Prop::Color)) {
                     Some(PropValue::Color(c)) => *c,
                     _ => w.accent(),
                 };
                 let rest = paint_of(get(Prop::Track)).unwrap_or(Paint::Solid(w.color.alpha(0.2)));
-                for (r, paint) in [(rest_bar, rest), (fill_bar, Paint::Solid(accent))] {
-                    if r.width() > 0.0 && r.height() > 0.0 {
-                        self.push(
-                            Item::Fill {
-                                shape: FillShape::Path(pill(r)),
-                                paint,
-                                frame: r,
-                            },
-                            cover(r),
-                            sig,
-                            ink,
-                        );
+                let drawn = |r: &kurbo::Rect| r.width() > 0.0 && r.height() > 0.0;
+                if drawn(&rest_bar) {
+                    self.push(
+                        Item::Fill {
+                            shape: FillShape::Path(rounded(rest_bar)),
+                            paint: rest,
+                            frame: rest_bar,
+                        },
+                        cover(rest_bar),
+                        sig,
+                        ink,
+                    );
+                }
+                if drawn(&fill_bar) {
+                    // A knob too small to hide the filled part's end
+                    // (none, too) leaves it to the track's shape, as a
+                    // meter's.
+                    let cut = shape.clips_fill() && drawn(&rest_bar);
+                    if cut {
+                        let clip = self.marker(Item::PushClip(rounded(rest_bar)));
+                        self.group_bounds(clip, cover(rest_bar));
+                    }
+                    self.push(
+                        Item::Fill {
+                            shape: FillShape::Path(rounded(fill_bar)),
+                            paint: Paint::Solid(accent),
+                            frame: fill_bar,
+                        },
+                        cover(fill_bar),
+                        sig,
+                        ink,
+                    );
+                    if cut {
+                        self.marker(Item::PopClip);
                     }
                 }
-                let k = kurbo::Rect::new(k.0 - knob, k.1 - knob, k.0 + knob, k.1 + knob);
-                self.push(
-                    Item::Fill {
-                        shape: FillShape::Path(kurbo::Ellipse::from_rect(k).to_path(TOLERANCE)),
-                        paint: Paint::Solid(accent),
-                        frame: k,
-                    },
-                    cover(k),
-                    sig,
-                    ink,
-                );
+                if knob > 0.0 {
+                    let k = kurbo::Rect::new(k.0 - knob, k.1 - knob, k.0 + knob, k.1 + knob);
+                    self.push(
+                        Item::Fill {
+                            shape: FillShape::Path(kurbo::Ellipse::from_rect(k).to_path(TOLERANCE)),
+                            paint: Paint::Solid(accent),
+                            frame: k,
+                        },
+                        cover(k),
+                        sig,
+                        ink,
+                    );
+                }
             }
             NodeKind::Segmented => self.segmented(w, get, sig, ink),
             NodeKind::Input => {

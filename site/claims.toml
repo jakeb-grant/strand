@@ -4532,3 +4532,100 @@ page   = "site/how-to/data-from-the-web.md"
 text   = "`pidof` printing PIDs separated by spaces, read as `[int]`, is reported and left out, so print one per line (`pgrep`)."
 source = ['docs/spec.md "is no item of a list of numbers, and its report says to print them one per line"', 'crates/strand/src/services/custom.rs "reads one value per line, and a line holds several: print"']
 proof  = "crates/strand/src/services/mod.rs::tests::custom_services::a_polled_commands_lines_fill_a_list_field"
+
+# --- your-own-control (slider-shape) ---
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "The track's thickness, and the filled part's. Unset, it is 4 px"
+source = ['''docs/spec.md "is the track's thickness (4 px when unset) and the filled part's"''', 'crates/strand-render/src/widgets.rs "pub const SLIDER_TRACK: f32 = 4.0;"']
+proof  = "crates/strand-render/tests/widgets.rs::a_slider_takes_its_track_width_knob_and_radius"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "Unset, it is 14 px, and `knob: 0` draws no knob"
+source = ['''docs/spec.md "is the knob's size across (14 px when unset"''', 'docs/spec.md "and `knob: 0` draws no knob"']
+proof  = "crates/strand-render/tests/widgets.rs::a_slider_takes_its_track_width_knob_and_radius"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "The track's ends. Unset, they are a pill's"
+source = ['''docs/spec.md "`radius:` rounds the track's ends and the filled part's"''', '''docs/spec.md "unset, they are a pill's"''']
+proof  = "crates/strand-render/tests/widgets.rs::a_slider_takes_its_track_width_knob_and_radius"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "The filled part and the knob. Unset, it is `$accent`"
+source = ['docs/spec.md "the filled part and the knob (`$accent` when unset)"']
+proof  = "crates/strand-compiler/tests/controls.rs::a_set_around_a_widget_recolours_it"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "which is what takes the pointer, never the track"
+source = ['docs/spec.md "`width` and `height` size its box, which is what takes the pointer, never the track."']
+proof  = "crates/strand-render/tests/widgets.rs::a_slider_drag_follows_its_own_knob"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "A slider that sets no height is as tall as its knob and 2 px around it."
+source = ['docs/spec.md "as wide as its knob and 2 px around it"']
+proof  = "crates/strand-render/tests/widgets.rs::a_slider_takes_its_track_width_knob_and_radius (18 px with a 14 px knob, 28 with a 24 px one)"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "it has its drag, its arrow, Page, Home and End keys, its `range` and its `step`"
+source = ['docs/spec.md "A `slider` bound two-way: Left and Down step down"', 'docs/spec.md "a drag reads the same span, so the knob stays under the pointer at any size"']
+proof  = "crates/strand-compiler/tests/controls.rs::a_slider_is_shaped_by_its_props; crates/strand-compiler/tests/focus.rs::slider_keys_write_as_a_drag_does"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "where the pointer is in its box, or null while the pointer is not over it"
+source = ['docs/spec.md "or null while the pointer is not over it"']
+proof  = "crates/strand-compiler/tests/pointer.rs::knob_turns_by_the_pointer_angle"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "`pointer` keeps a value wherever the pointer goes"
+source = ['docs/spec.md "While a left-button press that went down on the node is held it keeps a value wherever the pointer goes"']
+proof  = "crates/strand-compiler/tests/pointer.rs::a_meter_set_from_the_pointer_is_a_slider_of_your_own"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "A meter's box is its shape: `height` is its thickness and `radius` its ends"
+source = ['crates/strand-compiler/src/schema/builtin.schema "Its box is its shape: `height` is its thickness (4 px when unset) and"', '''crates/strand-render/src/flatten/widget.rs "`value`, cut to the track's shape."''']
+proof  = "read: the meter's fill is clipped to its box's path, rounded by its `radius`; crates/strand-render/tests/widgets.rs::button_meter_slider_and_segmented draws a 6 px one"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "There are no press, drag or release events."
+source = ['docs/design.md "there are no press, drag or release events beside it"']
+proof  = "read"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "A meter's value springs when it changes"
+source = ['''crates/strand-render/src/anim/mod.rs "// Widgets: a meter's or slider's fill and its track's colour."''']
+proof  = "crates/strand-render/tests/widgets.rs::a_meter_value_springs"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "`~ instant` on the value keeps it under the pointer"
+source = ['docs/design.md "Override per prop with `~`: `width: 24 ~ $motion.bouncy`, `~ 200ms`, `~ instant`."']
+proof  = "crates/strand-compiler/tests/pointer.rs::a_meter_set_from_the_pointer_is_a_slider_of_your_own"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "makes the meter focusable, so Tab and a click reach it"
+source = ['docs/spec.md "focusable, and so is any element with a `focus:`, whatever its value"']
+proof  = "crates/strand-compiler/tests/pointer.rs::a_meter_set_from_the_pointer_is_a_slider_of_your_own"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "handlers step it while it has focus"
+source = ['docs/spec.md "The router looks from the focused node out to its surface root, the innermost first"']
+proof  = "crates/strand-compiler/tests/pointer.rs::a_meter_set_from_the_pointer_is_a_slider_of_your_own"
+
+[[claim]]
+page   = "site/how-to/your-own-control.md"
+text   = "turns the pointer's angle round the centre into a value with `atan2`"
+source = ['crates/strand-compiler/tests/fixtures/flex/knob.strand "clamp(((atan2(y - 50, x - 50) - 135deg + 360deg) % 360deg) / 270deg, 0, 1)"']
+proof  = "crates/strand-compiler/tests/pointer.rs::knob_turns_by_the_pointer_angle"

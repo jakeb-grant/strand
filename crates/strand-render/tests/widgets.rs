@@ -282,8 +282,13 @@ fn a_ranged_slider_writes_in_its_range() {
     router.attached(s, root);
     let sb = r.boxes(s).unwrap().rects[&c.slider];
     let y = sb.y + sb.h / 2.0;
-    let (x0, x1) =
-        strand_render::widgets::slider_span(sb.x as f64, (sb.x + sb.w) as f64, true, 1.0);
+    let (x0, x1) = strand_render::widgets::slider_span(
+        sb.x as f64,
+        (sb.x + sb.w) as f64,
+        Default::default(),
+        true,
+        1.0,
+    );
     let x_of = |v: f32| (x0 + v as f64 * (x1 - x0)) as f32;
     let mut out = router.handle(&press(s, x_of(0.25), y, ButtonState::Pressed), &mut r);
     assert_eq!(
@@ -511,8 +516,13 @@ fn a_slider_follows_a_drag_and_writes_its_value() {
     let y = sb.y + sb.h / 2.0;
     // Pressed, the knob is drawn larger: its centre runs over the span
     // drawing uses, so it stays under the pointer.
-    let (x0, x1) =
-        strand_render::widgets::slider_span(sb.x as f64, (sb.x + sb.w) as f64, true, 1.0);
+    let (x0, x1) = strand_render::widgets::slider_span(
+        sb.x as f64,
+        (sb.x + sb.w) as f64,
+        Default::default(),
+        true,
+        1.0,
+    );
     assert_eq!(
         (x0 - sb.x as f64, sb.x as f64 + sb.w as f64 - x1),
         (8.0, 8.0)
@@ -542,6 +552,180 @@ fn a_slider_follows_a_drag_and_writes_its_value() {
     out.extend(router.handle(&motion(s, x + 40.0, y), &mut r));
     out.extend(router.handle(&press(s, x + 40.0, y, ButtonState::Released), &mut r));
     assert!(writes(&out, c.dragged).is_empty(), "{out:?}");
+}
+
+/// (slider-shape) Sliders 200 wide at half, each with the shape props
+/// given, two-way; their ids in order.
+fn shaped(b: &mut Builder, each: &[Vec<(Prop, PropValue)>], value: f32) -> Vec<NodeId> {
+    let col = panel(b, 220.0, 40.0 + 40.0 * each.len() as f32);
+    each.iter()
+        .map(|props| {
+            let mut all = vec![
+                (Prop::Width, num(200.0)),
+                (Prop::Value, num(value)),
+                (Prop::TwoWay, PropValue::List(vec![kw("value")])),
+            ];
+            all.extend(props.iter().cloned());
+            b.node(NodeKind::Slider, Some(col), all)
+        })
+        .collect()
+}
+
+/// (slider-shape) A slider's `track_width` is its track's thickness,
+/// `knob` its knob's size (0 draws none) and `radius` its track's ends:
+/// one that sets none is drawn as it always was, and its box makes room
+/// for its knob or its track.
+#[test]
+fn a_slider_takes_its_track_width_knob_and_radius() {
+    let mut r = renderer();
+    let mut b = Builder::default();
+    let ids = shaped(
+        &mut b,
+        &[
+            vec![],
+            vec![(Prop::TrackWidth, num(10.0))],
+            vec![(Prop::Knob, num(24.0))],
+            vec![(Prop::TrackWidth, num(8.0)), (Prop::Knob, num(0.0))],
+            vec![
+                (Prop::TrackWidth, num(8.0)),
+                (Prop::Knob, num(0.0)),
+                (Prop::Radius, num(0.0)),
+            ],
+            vec![
+                (Prop::TrackWidth, num(12.0)),
+                (Prop::Knob, num(0.0)),
+                (Prop::Radius, num(4.0)),
+            ],
+        ],
+        0.5,
+    );
+    let (_, mut buf) = show(&mut r, b.diff);
+    repaint(&mut r, &mut buf);
+    let boxes = r.boxes(SurfaceId(1)).unwrap().rects.clone();
+    let (plain, thick, big, bare, square, soft) = (ids[0], ids[1], ids[2], ids[3], ids[4], ids[5]);
+    // Room for the knob (2 px around it), or for the track with none.
+    let heights: Vec<f32> = ids.iter().map(|n| boxes[n].h).collect();
+    assert_eq!(heights, [18.0, 18.0, 28.0, 8.0, 8.0, 12.0]);
+    let accent = [0xf7, 0xa2, 0x7a, 0xff];
+    let ground = [0x2e, 0x1e, 0x1e, 0xff];
+    let near = |p: [u8; 4], want: [u8; 4]| p.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 3);
+    // The pixel `dx` along and `dy` from the middle of `n`'s box.
+    let at = |n: NodeId, dx: f32, dy: f32| {
+        let b = boxes[&n];
+        buf.px((b.x + dx) as u32, (b.y + b.h / 2.0 + dy) as u32)
+    };
+    // The track is 4 px thick unless `track_width` says: 4 px above the
+    // middle, the ground beside a plain one and the filled part in a
+    // 10 px one.
+    assert!(near(at(plain, 40.0, -4.0), ground), "a 4 px track");
+    assert!(near(at(thick, 40.0, -4.0), accent), "a 10 px track");
+    assert!(
+        !near(at(thick, 160.0, -4.0), ground),
+        "its unfilled part too"
+    );
+    assert!(near(at(thick, 40.0, -6.0), ground), "and no thicker");
+    // The knob at half is 14 px across unless `knob` says: 10 px above
+    // its centre is inside a 24 px one only.
+    assert!(near(at(plain, 100.0, -6.0), accent), "a 14 px knob");
+    assert!(near(at(plain, 100.0, -8.0), ground), "a 14 px knob's edge");
+    assert!(near(at(big, 100.0, -10.0), accent), "a 24 px knob");
+    // `knob: 0` draws none: the filled part ends at half, as thick as
+    // the track there.
+    assert!(near(at(bare, 90.0, -3.0), accent), "as thick as the track");
+    assert!(near(at(bare, 98.0, 0.0), accent), "filled to half");
+    assert!(!near(at(bare, 102.0, 0.0), accent), "and no knob past it");
+    // The ends are a pill's unless `radius` says: the box's corner pixel
+    // is the ground on a pill and the track on a square one (its filled
+    // part at the start, the rest at the end), and on one rounded by 4
+    // the corner is cut and the edge 4 px below it is not.
+    assert!(near(at(bare, 0.0, -4.0), ground), "a pill's corner");
+    assert!(near(at(bare, 2.0, 0.0), accent), "a pill's end");
+    assert!(near(at(square, 0.0, -4.0), accent), "a square corner");
+    assert!(
+        near(at(square, 199.0, 3.0), at(square, 150.0, 0.0)),
+        "a square corner of the unfilled part"
+    );
+    assert!(near(at(soft, 0.0, -6.0), ground), "a corner rounded by 4");
+    assert!(
+        near(at(soft, 0.0, -2.0), accent),
+        "its edge below the corner"
+    );
+    assert_matches_ref("widgets_slider_shape", &buf, TOLERANCE);
+}
+
+/// (slider-shape) A filled part shorter than its track is thick is cut to
+/// the track's shape where no knob hides its end, as a meter's is: it
+/// does not show past the track's rounded end.
+#[test]
+fn a_knobless_slider_fill_keeps_to_its_track() {
+    let mut r = renderer();
+    let mut b = Builder::default();
+    let ids = shaped(
+        &mut b,
+        &[vec![(Prop::TrackWidth, num(10.0)), (Prop::Knob, num(0.0))]],
+        0.02,
+    );
+    let (_, mut buf) = show(&mut r, b.diff);
+    repaint(&mut r, &mut buf);
+    let sb = r.boxes(SurfaceId(1)).unwrap().rects[&ids[0]];
+    assert_eq!(sb.h, 10.0);
+    let (x, y) = (sb.x as u32, sb.y as u32);
+    // The filled part is 4 px of the 200: inside the pill's end it is
+    // drawn, and the pixel above it, outside the end's curve, is the
+    // ground (a 4 × 10 bar's own corner would cover it).
+    let near = |p: [u8; 4], want: [u8; 4]| p.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 3);
+    assert!(near(buf.px(x + 2, y + 5), [0xf7, 0xa2, 0x7a, 0xff]));
+    assert!(near(buf.px(x + 1, y), [0x2e, 0x1e, 0x1e, 0xff]));
+}
+
+/// (slider-shape) A drag reads the slider's own knob: the knob's centre
+/// runs its radius in from each end of the box, pressed, and over the
+/// whole box with no knob, so it stays under the pointer at any size.
+#[test]
+fn a_slider_drag_follows_its_own_knob() {
+    let mut r = renderer();
+    let mut b = Builder::default();
+    let ids = shaped(
+        &mut b,
+        &[
+            vec![(Prop::Knob, num(24.0))],
+            vec![(Prop::TrackWidth, num(8.0)), (Prop::Knob, num(0.0))],
+        ],
+        0.5,
+    );
+    let (root, _buf) = show(&mut r, b.diff);
+    let mut router = Router::new();
+    let s = SurfaceId(1);
+    router.attached(s, root);
+    for (id, inset) in [(ids[0], 13.0), (ids[1], 0.0)] {
+        let sb = r.boxes(s).unwrap().rects[&id];
+        let shape = strand_render::widgets::SliderShape::of_tree(r.tree(), id);
+        let (x0, x1) = strand_render::widgets::slider_span(
+            sb.x as f64,
+            (sb.x + sb.w) as f64,
+            shape,
+            true,
+            1.0,
+        );
+        assert_eq!(
+            (x0 - sb.x as f64, sb.x as f64 + sb.w as f64 - x1),
+            (inset, inset)
+        );
+        let y = sb.y + sb.h / 2.0;
+        let x_of = |v: f32| (x0 + v as f64 * (x1 - x0)) as f32;
+        let mut out = router.handle(&press(s, x_of(0.25), y, ButtonState::Pressed), &mut r);
+        assert_eq!(r.widgets().drags.get(&id), Some(&0.25));
+        out.extend(router.handle(&motion(s, sb.x + inset as f32, y), &mut r));
+        out.extend(router.handle(&press(s, x_of(0.75), y, ButtonState::Released), &mut r));
+        let v: Vec<f32> = writes(&out, id)
+            .iter()
+            .map(|v| v.as_number().unwrap())
+            .collect();
+        assert_eq!(v.len(), 3);
+        for (got, want) in v.iter().zip([0.25, 0.0, 0.75]) {
+            assert!((got - want).abs() < 1e-4, "{v:?}");
+        }
+    }
 }
 
 /// A surface that goes while one of its sliders is dragged (a panel
@@ -641,8 +825,13 @@ fn widgets_moved_by_paint_offsets_read_the_pointer_where_drawn() {
             (cx + (x - cx) * 0.8, cy + (y - cy) * 0.8)
         };
         let sb = r.boxes(s).unwrap().rects[&slider];
-        let (x0, x1) =
-            strand_render::widgets::slider_span(sb.x as f64, (sb.x + sb.w) as f64, true, 1.0);
+        let (x0, x1) = strand_render::widgets::slider_span(
+            sb.x as f64,
+            (sb.x + sb.w) as f64,
+            Default::default(),
+            true,
+            1.0,
+        );
         let (px, py) = drawn((x0 + 0.25 * (x1 - x0)) as f32, sb.y + sb.h / 2.0);
         let mut out = router.handle(&press(s, px, py, ButtonState::Pressed), &mut r);
         let (qx, qy) = drawn((x0 + 0.5 * (x1 - x0)) as f32, sb.y + sb.h / 2.0);

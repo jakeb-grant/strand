@@ -4451,8 +4451,9 @@ impl Harness {
     /// (clip-data) What `Frame::ui` records of `node` on surface `s`: a
     /// `slider`'s, `meter`'s, `arc`'s, `graph`'s or `segmented`'s value,
     /// `range` and `step` as logic sent them (a segmented's value as its
-    /// option's label), and whether the router has it hovered, pressed
-    /// or focused; `None` for any other node it has none of.
+    /// option's label), a slider's `knob` as drawn when it sets one, and
+    /// whether the router has it hovered, pressed or focused; `None` for
+    /// any other node it has none of.
     fn ui_rec(&self, s: u32, node: NodeId) -> Option<crate::trace::UiRec> {
         use strand_scene::NodeKind;
         let w = self.r.widgets();
@@ -4491,6 +4492,11 @@ impl Harness {
             });
             rec.range = n.get(Prop::Range).map(prop_json);
             rec.step = n.get(Prop::Step).map(prop_json);
+            // (slider-shape) Its knob as drawn, when it sets one.
+            if n.kind == NodeKind::Slider && n.get(Prop::Knob).is_some() {
+                let shape = strand_render::widgets::SliderShape::of_tree(self.r.tree(), node);
+                rec.knob = Some(prop_json(&strand_scene::PropValue::Number(shape.knob)));
+            }
         }
         Some(rec)
     }

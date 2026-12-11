@@ -5852,6 +5852,51 @@ fn coherence_holds_a_dragged_knob_under_the_pointer() {
     );
 }
 
+/// (slider-shape) A slider with no knob (`knob: 0`) is not held: its
+/// last part is its filled part, whose middle is nowhere near the
+/// pointer at its end.
+#[test]
+fn coherence_does_not_hold_a_slider_with_no_knob() {
+    let sc = scenario("");
+    let slider = |knob: Option<f64>| {
+        let mut t = shape(2, |_| {
+            let mut s = row("bar", [10.0, 7.0, 120.0, 8.0]);
+            s.paint = Some(PaintRec {
+                pt: vec!["0,0,36,8".into()],
+                ..PaintRec::default()
+            });
+            vec![s]
+        });
+        for f in &mut t.frames {
+            f.ptr = Some(PtrRec {
+                s: 1,
+                at: [46.0, 11.0],
+            });
+            f.drags.insert("bar".into(), 0.3);
+            f.ui.insert(
+                "bar".into(),
+                strand_eval::trace::UiRec {
+                    s: 1,
+                    knob: knob.map(serde_json::Value::from),
+                    ..Default::default()
+                },
+            );
+        }
+        t.seal();
+        check(&sc, &t)
+    };
+    assert_eq!(status(&slider(Some(0.0)), CheckId::Coherence), Status::Pass);
+    // Read as a knob, the same part is one centred 18 px from the pointer.
+    let r = slider(None);
+    assert!(
+        r.failures(CheckId::Coherence)
+            .iter()
+            .any(|f| f.msg.starts_with("drag")),
+        "{:?}",
+        r.failures(CheckId::Coherence)
+    );
+}
+
 // --- (eval-false-alarms) travel, a node's own move, identity, scrolls
 
 /// A scenario whose steps are `steps`, and the line of its `n`th step.

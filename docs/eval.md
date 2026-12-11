@@ -701,7 +701,8 @@ None is in the digest or a recording.
 
 What a clip reads (clip-data, "A clip"), none of it in the digest or a
 recording: per frame, on each painted surface, each control's `value`,
-`range` and `step` as logic sent them and the nodes the input router
+`range` and `step` as logic sent them, a slider's `knob` as drawn when
+it sets one, and the nodes the input router
 has hovered, pressed or focused (`ui`); per input step, its surface,
 the pointer's place there and the innermost node under it with a key,
 or a key's focused node (the event's `s`, `at`, `under`, `focus`); and
@@ -1364,7 +1365,9 @@ says a node moves, not how, so it does not exempt from them; only an
   under the pointer" (decisions.md wave3-pixels p3). On each frame a drag
   holds a slider, its knob's centre (its last part) is the pointer's x,
   held a knob radius in from either end of its box, within `tol` plus
-  one physical pixel.
+  one physical pixel. A slider with no knob (`knob: 0`, its `ui`'s
+  `knob`) is not held: its last part is its filled part (decisions.md
+  slider-shape).
 - **`ring`** (in `coherence`, eval-rules-6). A border is drawn inside
   its box, its inner edge the box inset by the border's width with each
   radius reduced by it and never below 0 (CSS's "Corner Shaping"), the
