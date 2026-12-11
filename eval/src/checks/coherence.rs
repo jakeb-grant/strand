@@ -314,6 +314,16 @@ fn drag(cx: &Cx) -> Vec<Finding> {
             {
                 continue;
             }
+            // (slider-shape) A slider with no knob (`knob: 0`) has none
+            // to hold: its last part is its filled part.
+            if f.ui
+                .get(key)
+                .and_then(|u| u.knob.as_ref())
+                .and_then(serde_json::Value::as_f64)
+                == Some(0.0)
+            {
+                continue;
+            }
             let Some(knob) = r
                 .paint
                 .as_ref()

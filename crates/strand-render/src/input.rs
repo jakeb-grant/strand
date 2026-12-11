@@ -3552,11 +3552,18 @@ impl Router {
                     crate::widgets::upright(n, f64::from(r.w), f64::from(r.h))
                 })
         });
+        // (slider-shape) By its own knob's size.
+        let shape = scene
+            .tree()
+            .map(|t| crate::widgets::SliderShape::of_tree(t, slider))
+            .unwrap_or_default();
         let v = if upright {
-            let (y0, y1) = crate::widgets::slider_span(r.y as f64, (r.y + r.h) as f64, true, 1.0);
+            let (y0, y1) =
+                crate::widgets::slider_span(r.y as f64, (r.y + r.h) as f64, shape, true, 1.0);
             ((y1 - at.y as f64) / (y1 - y0).max(1.0)).clamp(0.0, 1.0) as f32
         } else {
-            let (x0, x1) = crate::widgets::slider_span(r.x as f64, (r.x + r.w) as f64, true, 1.0);
+            let (x0, x1) =
+                crate::widgets::slider_span(r.x as f64, (r.x + r.w) as f64, shape, true, 1.0);
             ((at.x as f64 - x0) / (x1 - x0).max(1.0)).clamp(0.0, 1.0) as f32
         };
         if !v.is_finite() {

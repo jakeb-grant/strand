@@ -86,17 +86,98 @@ pub const SEGMENT_PAD: f32 = 10.0;
 /// Width of a slider that sets none, logical pixels.
 pub const SLIDER_WIDTH: f32 = 120.0;
 
-/// A slider's track thickness, logical pixels.
+/// A slider's track thickness when it sets none (`track_width:`), logical
+/// pixels.
 pub const SLIDER_TRACK: f32 = 4.0;
 
-/// A slider knob's diameter (one more pixel on each side while hovered or
-/// dragged), logical pixels.
+/// A slider knob's diameter when it sets none (`knob:`), logical pixels.
 pub const SLIDER_KNOB: f32 = 14.0;
 
-/// A slider knob's radius: [`SLIDER_KNOB`] across, 2 px more while the
-/// slider is hovered or pressed (always so during a drag).
-pub fn slider_knob_radius(active: bool) -> f64 {
-    (SLIDER_KNOB as f64 + if active { 2.0 } else { 0.0 }) / 2.0
+/// The most a slider's `track_width` or `knob` is drawn at, logical
+/// pixels.
+const SLIDER_MAX: f32 = 1000.0;
+
+/// (slider-shape) A slider's shape as its node writes it: its track's
+/// thickness (`track_width:`) and its knob's diameter (`knob:`), logical
+/// pixels. Drawing, layout and dragging all read it, so the knob stays
+/// under the pointer whatever its size.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct SliderShape {
+    /// The track's thickness, and its filled part's.
+    pub track: f32,
+    /// The knob's diameter at rest; 0 draws no knob.
+    pub knob: f32,
+}
+
+impl Default for SliderShape {
+    fn default() -> Self {
+        SliderShape {
+            track: SLIDER_TRACK,
+            knob: SLIDER_KNOB,
+        }
+    }
+}
+
+impl SliderShape {
+    /// The shape `track_width` and `knob` give: each a number of pixels
+    /// from 0 to 1000 (past an end, that end), and its default when unset
+    /// or not a finite number of pixels.
+    pub fn of(track_width: Option<&PropValue>, knob: Option<&PropValue>) -> Self {
+        let px = |v: Option<&PropValue>, default: f32| match v {
+            Some(PropValue::Number(n) | PropValue::Length(strand_scene::Length::Px(n)))
+                if n.is_finite() =>
+            {
+                n.clamp(0.0, SLIDER_MAX)
+            }
+            _ => default,
+        };
+        SliderShape {
+            track: px(track_width, SLIDER_TRACK),
+            knob: px(knob, SLIDER_KNOB),
+        }
+    }
+
+    /// The shape of the slider `id` of `tree`, its props read through the
+    /// tokens in scope at it (`knob: $space.4`), as drawing reads them;
+    /// the default for a node not there.
+    pub fn of_tree(tree: &crate::tree::SceneTree, id: NodeId) -> Self {
+        use strand_scene::{Prop, TokenScope};
+        let Some(node) = tree.get(id) else {
+            return Self::default();
+        };
+        let tables = crate::flatten::scope_tables(tree, id);
+        let scope = TokenScope::new(&tables);
+        let get = |p: Prop| node.get(p).and_then(|v| scope.resolve(v));
+        Self::of(get(Prop::TrackWidth).as_deref(), get(Prop::Knob).as_deref())
+    }
+
+    /// The knob's radius: half its diameter, 1 px more while the slider is
+    /// hovered or pressed (always so during a drag); 0 with no knob.
+    pub fn knob_radius(self, active: bool) -> f64 {
+        if self.knob <= 0.0 {
+            return 0.0;
+        }
+        (self.knob as f64 + if active { 2.0 } else { 0.0 }) / 2.0
+    }
+
+    /// How much room a slider that sets no size takes across its track:
+    /// its knob with 2 px on each side (1 px while it is hovered), or its
+    /// track where that is thicker or there is no knob.
+    pub fn cross(self) -> f32 {
+        if self.knob <= 0.0 {
+            self.track
+        } else {
+            (self.knob + 4.0).max(self.track)
+        }
+    }
+
+    /// Whether the filled part is cut to the track's shape: when the knob
+    /// at rest does not hide the end of a filled part shorter than the
+    /// track is thick (its radius under the track's thickness, or no
+    /// knob), which would otherwise show past the track's rounded end.
+    pub fn clips_fill(self) -> bool {
+        self.knob_radius(false) < self.track as f64
+    }
 }
 
 /// (flex) Whether a `slider` or `meter` drawn `w` × `h` runs upward: by
@@ -130,9 +211,10 @@ pub fn upright(node: &crate::tree::Node, w: f64, h: f64) -> bool {
 
 /// Where a slider's knob centre runs from value 0 to value 1 across its
 /// box `x0..x1`, in units of `s` per logical pixel: drawing and dragging
-/// share it, so the knob stays under the pointer.
-pub fn slider_span(x0: f64, x1: f64, active: bool, s: f64) -> (f64, f64) {
-    let k = slider_knob_radius(active) * s;
+/// share it, so the knob stays under the pointer. With no knob it is the
+/// whole box.
+pub fn slider_span(x0: f64, x1: f64, shape: SliderShape, active: bool, s: f64) -> (f64, f64) {
+    let k = shape.knob_radius(active) * s;
     (x0 + k, (x1 - k).max(x0 + k))
 }
 
@@ -563,6 +645,77 @@ pub(crate) fn arc_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (slider-shape) A slider's shape is its defaults unless its props
+    /// give finite pixels, held to 0..1000; with no knob the value runs
+    /// over the whole box and the box is as tall as the track.
+    #[test]
+    fn a_slider_shape_reads_its_props() {
+        let n = PropValue::Number;
+        let d = SliderShape::default();
+        assert_eq!((d.track, d.knob), (4.0, 14.0));
+        assert_eq!(SliderShape::of(None, None), d);
+        assert_eq!(
+            SliderShape::of(Some(&PropValue::Unset), Some(&n(f32::NAN))),
+            d
+        );
+        let s = SliderShape::of(Some(&n(8.0)), Some(&n(0.0)));
+        assert_eq!((s.track, s.knob), (8.0, 0.0));
+        let s = SliderShape::of(Some(&n(-3.0)), Some(&n(5000.0)));
+        assert_eq!((s.track, s.knob), (0.0, 1000.0));
+        // The knob: 1 px more around it while hovered or pressed, none
+        // at 0.
+        assert_eq!((d.knob_radius(false), d.knob_radius(true)), (7.0, 8.0));
+        let bare = SliderShape {
+            track: 8.0,
+            knob: 0.0,
+        };
+        assert_eq!(
+            (bare.knob_radius(false), bare.knob_radius(true)),
+            (0.0, 0.0)
+        );
+        assert_eq!(slider_span(10.0, 210.0, d, true, 1.0), (18.0, 202.0));
+        assert_eq!(slider_span(10.0, 210.0, bare, true, 1.0), (10.0, 210.0));
+        assert_eq!(slider_span(0.0, 100.0, d, false, 2.0), (14.0, 86.0));
+        // Its box across the track: the knob and 2 px around it, or the
+        // track where that is thicker or there is no knob.
+        assert_eq!(d.cross(), 18.0);
+        assert_eq!(bare.cross(), 8.0);
+        assert_eq!(
+            SliderShape {
+                track: 30.0,
+                knob: 14.0
+            }
+            .cross(),
+            30.0
+        );
+        assert_eq!(
+            SliderShape {
+                track: 4.0,
+                knob: 24.0
+            }
+            .cross(),
+            28.0
+        );
+        // The filled part is cut to the track where the knob at rest
+        // would not hide its end.
+        assert!(!d.clips_fill());
+        assert!(bare.clips_fill());
+        assert!(
+            SliderShape {
+                track: 10.0,
+                knob: 14.0
+            }
+            .clips_fill()
+        );
+        assert!(
+            !SliderShape {
+                track: 7.0,
+                knob: 14.0
+            }
+            .clips_fill()
+        );
+    }
 
     #[test]
     fn carets_clamp_to_character_boundaries() {

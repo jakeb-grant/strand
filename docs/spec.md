@@ -1845,6 +1845,28 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   knob and the value written alike; the value written is the decimal
   the step and the low end spell (`range: 0, 1; step: 0.1` writes
   `0.9`, never `0.90000004`). (decisions.md flex, 2026-10-24)
+- **A slider's shape is its props.** A `slider` draws a track along the
+  middle of its box, the part of it up to its value filled, and a round
+  knob at the value. `track_width:` is the track's thickness (4 px when
+  unset) and the filled part's; `knob:` is the knob's size across (14 px
+  when unset, 2 px more while the pointer is over the slider or holds
+  it), and `knob: 0` draws no knob. `radius:` rounds the track's ends
+  and the filled part's, read against the track's own size (`radius:
+  full` and a percentage too); unset, they are a pill's. `color` paints
+  the filled part and the knob (`$accent` when unset) and `track` the
+  rest (the text colour at 20 % when unset). The knob's centre runs its
+  radius in from each end of the box and a drag reads the same span, so
+  the knob stays under the pointer at any size; with no knob the value
+  runs over the whole box. Where the knob at rest would not hide the
+  end of a short filled part (its radius under the track's thickness,
+  or no knob), the filled part is cut to the track's shape, as a
+  meter's is. A slider that sets no size is 120 px long, and across its
+  track as wide as its knob and 2 px around it, or as its track where
+  that is thicker or it has no knob. `width` and `height` size its box,
+  which is what takes the pointer, never the track. `track_width` and
+  `knob` are held to 0 to 1000 px, are layout props (section 6.3: a
+  node's `box` may not drive them) and snap when they change; `radius`
+  springs as any node's. (decisions.md slider-shape, 2026-12-11)
 - **Focus.** `input`, `list`, `button`, `slider` and `segmented` are
   focusable, and so is any element with a `focus:`, whatever its value. A
   surface that takes the keyboard focuses its first node with `focus: true`;

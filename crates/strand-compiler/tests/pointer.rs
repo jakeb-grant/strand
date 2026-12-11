@@ -686,3 +686,44 @@ fn rows_passing_with_gaps_between_keep_hover_following() {
     sh.settle();
     assert_eq!(sh.num("over"), 10.0, "the row it came to rest on");
 }
+
+/// (slider-shape) A slider of your own, as site/how-to/your-own-control.md
+/// writes it: a meter set from the pointer while a press that began on it
+/// is held (outside its box too), and stepped by its own keys.
+#[test]
+fn a_meter_set_from_the_pointer_is_a_slider_of_your_own() {
+    let mut sh = Shell::new(
+        "export state level = 0.6\n\
+         panel P { anchor: top_left; width: 240; height: 40; keyboard: on_demand\n\
+           col { width: 240; height: 40; align: start\n\
+             meter { value: level ~ instant; width: 200; height: 12; radius: 3; focus: true\n\
+               on change self.pressed, self.pointer {\n\
+                 if self.pressed { level = clamp((self.pointer?.x ?? 0) / self.width, 0, 1) }\n\
+               }\n\
+               on key \"left\" { level = clamp(level - 0.05, 0, 1) }\n\
+               on key \"right\" { level = clamp(level + 0.05, 0, 1) }\n\
+             }\n\
+           }\n\
+         }\n",
+    );
+    sh.keyboard_to("P");
+    // The pointer over it sets nothing until it is pressed.
+    sh.move_to(50.0, 6.0);
+    near(sh.num("level"), 0.6, 1e-9, "hover");
+    sh.button(true);
+    near(sh.num("level"), 0.25, 0.002, "press");
+    sh.move_to(150.0, 6.0);
+    near(sh.num("level"), 0.75, 0.002, "drag");
+    // Held, it follows the pointer past its end.
+    sh.move_to(400.0, 30.0);
+    near(sh.num("level"), 1.0, 1e-9, "past the end");
+    sh.button(false);
+    sh.move_to(100.0, 6.0);
+    near(sh.num("level"), 1.0, 1e-9, "released");
+    // Focused, its own keys step it.
+    sh.key("Left", false);
+    near(sh.num("level"), 0.95, 1e-6, "left");
+    sh.key("Left", false);
+    sh.key("Right", false);
+    near(sh.num("level"), 0.95, 1e-6, "left, right");
+}

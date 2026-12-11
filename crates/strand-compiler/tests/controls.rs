@@ -140,6 +140,69 @@ fn a_stepped_slider_moves_in_whole_steps() {
     assert_eq!(sh.num("level"), 100.0);
 }
 
+/// (slider-shape) `track_width`, `knob` and `radius` shape a slider from
+/// source: a bare square-cornered bar with `knob: 0`, a larger knob with
+/// `knob: 24`, each as tall as it needs when it sets no height, and a
+/// drag follows each one's own knob.
+#[test]
+fn a_slider_is_shaped_by_its_props() {
+    let mut sh = Shell::new(
+        "export state a = 0.5\n\
+         export state b = 0.5\n\
+         panel P { anchor: top_left; width: 300; height: 100\n\
+           col { width: 300; height: 100; bg: #101418; align: start\n\
+             slider { value: <-> a; width: 200; track_width: 8; knob: 0; radius: 0; color: #5b8def; track: #2a3038 }\n\
+             slider { value: <-> b; width: 200; knob: 24; color: #5b8def; track: #2a3038 }\n\
+           }\n\
+         }\n",
+    );
+    let shot = sh.shot("P");
+    // The first is a bar 200 × 8 at the origin, filled to half, with
+    // square corners and no knob.
+    assert!(blue(px(&shot, 0, 0)), "a square corner");
+    assert!(blue(px(&shot, 98, 7)), "filled to half, 8 px thick");
+    assert!(!blue(px(&shot, 102, 4)), "no knob at half");
+    assert!(bg(px(&shot, 100, 9)), "the bar is 8 px tall");
+    // The second is 28 tall below it (its knob and 2 px around it): the
+    // knob's centre is at 100, 22, and 10 px above it is inside it.
+    assert!(blue(px(&shot, 100, 12)), "a 24 px knob");
+    // With no knob the value runs over the whole box.
+    sh.move_to(50.0, 4.0);
+    sh.button(true);
+    near(sh.num("a"), 0.25, 1e-6, "no knob");
+    sh.button(false);
+    // A 24 px knob, pressed, runs from x 13 (0) to 187 (1).
+    sh.move_to(13.0 + 0.75 * 174.0, 22.0);
+    sh.button(true);
+    near(sh.num("b"), 0.75, 1e-6, "a 24 px knob");
+    sh.button(false);
+}
+
+/// (slider-shape) The widgets draw in the theme's tokens as they are in
+/// scope where they stand, so a `set` around one recolours it: a
+/// slider's filled part and a segmented control's chosen option follow
+/// `$accent` there.
+#[test]
+fn a_set_around_a_widget_recolours_it() {
+    let mut sh = Shell::new(
+        "export state v = 0.5\n\
+         export state pick = \"a\"\n\
+         panel P { anchor: top_left; width: 300; height: 40\n\
+           row { width: 300; height: 40; bg: #101418; align: start\n\
+             set { $accent: #e0a040 }\n\
+             slider { value: <-> v; width: 100 }\n\
+             segmented { options: [\"a\", \"b\"]; value: <-> pick; height: 24 }\n\
+           }\n\
+         }\n",
+    );
+    let shot = sh.shot("P");
+    // The slider is 100 × 18 at the origin: its filled part.
+    assert!(orange(px(&shot, 20, 9)), "a slider's filled part");
+    // The segmented control starts at x 100: its chosen option's fill,
+    // 2 px in, left of its label.
+    assert!(orange(px(&shot, 104, 12)), "a segmented's chosen option");
+}
+
 /// A slider keeps the axis its drag began on while the press is held,
 /// even when its box turns wider than tall under the drag.
 #[test]

@@ -42,6 +42,7 @@
 - [Output that arrives all at once](how-to/buffered-output.md)
 - [Exit statuses that mean none](how-to/exit-statuses.md)
 - [Keyboard shortcuts](how-to/keys.md)
+- [A slider's shape, and a control of your own](how-to/your-own-control.md)
 - [Monitor profiles](how-to/monitor-profiles.md)
 
 ## Concepts
