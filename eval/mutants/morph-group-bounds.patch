@@ -1,5 +1,5 @@
 diff --git a/crates/strand-render/src/flatten/image.rs b/crates/strand-render/src/flatten/image.rs
-index 4692759..a2a242c 100644
+index 4692759f..a2a242cf 100644
 --- a/crates/strand-render/src/flatten/image.rs
 +++ b/crates/strand-render/src/flatten/image.rs
 @@ -109,7 +109,7 @@ impl Flattener<'_> {
@@ -21,7 +21,7 @@ index 4692759..a2a242c 100644
              }
          }
 diff --git a/crates/strand-render/src/flatten/node.rs b/crates/strand-render/src/flatten/node.rs
-index dc95412..a9e30a8 100644
+index dc954120..a9e30a8b 100644
 --- a/crates/strand-render/src/flatten/node.rs
 +++ b/crates/strand-render/src/flatten/node.rs
 @@ -120,15 +120,6 @@ impl<'a> Flattener<'a> {
@@ -50,7 +50,7 @@ index dc95412..a9e30a8 100644
              if !bounds.is_empty() {
                  // (M4) `roll: true`: changed letters roll
 diff --git a/crates/strand-render/src/flatten/widget.rs b/crates/strand-render/src/flatten/widget.rs
-index fdea29a..c63d156 100644
+index 09300e83..9eb54429 100644
 --- a/crates/strand-render/src/flatten/widget.rs
 +++ b/crates/strand-render/src/flatten/widget.rs
 @@ -241,7 +241,7 @@ impl Flattener<'_> {
@@ -62,3 +62,12 @@ index fdea29a..c63d156 100644
                  self.push(
                      Item::Fill {
                          shape: FillShape::Path(shape_path(r, w.radii, false)),
+@@ -401,7 +401,7 @@ impl Flattener<'_> {
+                     let cut = shape.clips_fill() && drawn(&rest_bar);
+                     if cut {
+                         let clip = self.marker(Item::PushClip(rounded(rest_bar)));
+-                        self.group_bounds(clip, cover(rest_bar));
++                        self.out.items[clip].bounds = cover(rest_bar);
+                     }
+                     self.push(
+                         Item::Fill {
