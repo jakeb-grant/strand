@@ -741,8 +741,13 @@ fn a_daemon_restart_reconnects() {
     );
     w.guard = true;
     pw.kill_wireplumber();
+    let gone = Instant::now();
     std::thread::sleep(Duration::from_millis(300));
     pw.start_wireplumber();
+    // The time the session manager was away, as the machine made it:
+    // the defaults shown stay for `SETTLE` and no longer, by design.
+    let away = gone.elapsed();
+    eprintln!("the session manager was away {away:?}");
     w.until_or(
         10,
         "the default",
@@ -751,11 +756,25 @@ fn a_daemon_restart_reconnects() {
     );
     std::thread::sleep(Duration::from_millis(500));
     w.poll();
-    assert!(
-        w.gaps.is_empty(),
-        "a quick session manager restart showed gaps: {:#?}",
-        w.gaps
-    );
+    // A restart the machine stretched to `SETTLE` shows the empty
+    // default the service is meant to show by then, and says nothing of
+    // a quick one: the nightly's stress job read that as a failure, on
+    // three nights in sixteen (decisions.md nightly-green). Within a
+    // second of `SETTLE` it is the machine's speed, a gate.
+    if away + Duration::from_secs(1) < SETTLE {
+        assert!(
+            w.gaps.is_empty(),
+            "a quick session manager restart ({away:?}) showed gaps: {:#?}",
+            w.gaps
+        );
+    } else {
+        gates.check(w.gaps.is_empty(), || {
+            format!(
+                "the session manager took {away:?} to come back, `SETTLE` is {SETTLE:?}, and \
+                 the default went meanwhile"
+            )
+        });
+    }
     gates.hold();
 }
 
@@ -1158,6 +1177,54 @@ fn peak_meters_run_only_while_asked_for() {
     std::thread::sleep(Duration::from_millis(700));
     w.poll();
     assert_eq!(w.levels.len(), quiet, "readings while silent");
+}
+
+/// A meter's stream is another client's than the one that follows the
+/// session. PipeWire stops reading a client that waits for another's
+/// pong: a bind of the session manager's metadata waits for the session
+/// manager, and the session manager setting a stream's format waits for
+/// the stream's client. One client doing both, each waited for the other
+/// for good and the session went deaf: WirePlumber linked nothing more
+/// and every tool that binds the metadata hung (`pw-cli ls Node never
+/// ended: the session is stuck`, three runs in a hundred under load;
+/// decisions.md nightly-green).
+#[test]
+fn a_meters_stream_is_not_the_metadata_readers_client() {
+    let Some(pw) = PipeWire::start("a_meters_stream_is_not_the_metadata_readers_client") else {
+        return;
+    };
+    let mut w = Watch::start(pw.config());
+    w.until(10, "the devices", ready);
+    // One connection follows the session: the registry and the `default`
+    // metadata are its.
+    let follows = pw.clients_of(std::process::id());
+    assert_eq!(follows.len(), 1, "{follows:?}");
+    w.audio.set_levels([LevelTarget::DefaultSink]);
+    assert!(
+        strand_test_support::wait::within(
+            Duration::from_secs(5),
+            Duration::from_millis(50),
+            || pw.has_node("strand-levels")
+        ),
+        "the meter stream never appeared"
+    );
+    let meter = pw.client_of_node("strand-levels").expect("its client");
+    assert!(
+        !follows.contains(&meter),
+        "the meter's stream is client {meter}'s, which reads the metadata"
+    );
+    assert!(pw.clients_of(std::process::id()).contains(&meter));
+    // No meter, no second client.
+    w.audio.set_levels([]);
+    assert!(
+        strand_test_support::wait::within(
+            Duration::from_secs(5),
+            Duration::from_millis(50),
+            || pw.clients_of(std::process::id()) == follows
+        ),
+        "the meters' connection stayed: {:?}",
+        pw.clients_of(std::process::id())
+    );
 }
 
 #[test]

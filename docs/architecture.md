@@ -3519,7 +3519,11 @@ itself.
   device as it is when refused or unseen within `audio::ANSWER_WAIT`
   (1 s); answers go in write order per cell. Streams (`audio.streams`,
   keyed by `object.serial`) are bound only while watched; this shell's
-  own meters are left out. (audio-routing) `AudioDeviceAction::{MoveTo,
+  own meters are left out. (nightly-green) The meters' streams ride a
+  connection of their own, made with the first meter and closed with
+  the last: a stream never shares the client that binds the `default`
+  metadata, since PipeWire stops reading each while it waits for the
+  other's pong. (audio-routing) `AudioDeviceAction::{MoveTo,
   Select}` map `st.move_to(dev)` (refused, logged, when the stream item
   or the device item names one that left, as `make_default()` is) and
   `p.select()` to `MoveStream` and `SetProfile`; the thread's refusals

@@ -379,7 +379,7 @@ run time, also by a release build:
 Every other `STRAND_*` is one of two things. A test or script reads it, and
 its name is explained where it is read (`STRAND_REQUIRE_*`,
 `STRAND_UPDATE_REFS`, `STRAND_BLESS`, `STRAND_FUZZ_*`, `STRAND_LOCK_VM*`,
-`STRAND_MATRIX*`, the benches' counts, and `STRAND_FAULT` and
+`STRAND_MATRIX*`, `STRAND_TEST_PIPEWIRE_*`, the benches' counts, and `STRAND_FAULT` and
 `STRAND_AUTH_PAM_CONFDIR`, compiled only with `strand-auth`'s `faults`
 feature). Or it is not a variable at all: `STRAND_MIME`,
 `STRAND_SELECTION_MIME` and `STRAND_REFUSED` are constants,
