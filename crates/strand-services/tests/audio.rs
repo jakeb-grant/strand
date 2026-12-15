@@ -1048,10 +1048,15 @@ fn peak_meters_run_only_while_asked_for() {
     assert!(w.levels.is_empty(), "levels while silent: {:?}", w.levels);
 
     let mut player = pw.play(&wav, "strand-sink-a");
-    w.until(10, "a reading of the square wave", |m| {
-        m.levels(LevelTarget::DefaultSink)
-            .is_some_and(|l| (l.peak() - 0.5).abs() < 0.01)
-    });
+    w.until_or(
+        10,
+        "a reading of the square wave",
+        |m| {
+            m.levels(LevelTarget::DefaultSink)
+                .is_some_and(|l| (l.peak() - 0.5).abs() < 0.01)
+        },
+        || pw.playing_state(&mut player),
+    );
     let l = w.mirror.levels(LevelTarget::DefaultSink).cloned().unwrap();
     assert_eq!(l.device, a.id);
     assert_eq!(l.peaks.len(), 2);
@@ -1169,10 +1174,15 @@ fn peak_readings_are_capped_at_the_frame_rate() {
     // A low-latency client shrinks the graph's cycle to 64 samples
     // (1.3 ms, 750 cycles a second).
     let mut player = pw.play_with(&wav, "strand-sink-a", &["--latency", "64"]);
-    w.until(10, "a reading", |m| {
-        m.levels(LevelTarget::Device(a.id))
-            .is_some_and(|l| l.peak() > 0.4)
-    });
+    w.until_or(
+        10,
+        "a reading",
+        |m| {
+            m.levels(LevelTarget::Device(a.id))
+                .is_some_and(|l| l.peak() > 0.4)
+        },
+        || pw.playing_state(&mut player),
+    );
     std::thread::sleep(Duration::from_millis(300));
     w.poll();
     let (batches, readings) = (w.batches, w.levels.len());

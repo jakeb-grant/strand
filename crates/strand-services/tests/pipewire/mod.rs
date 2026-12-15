@@ -464,14 +464,82 @@ impl PipeWire {
 
     /// [`PipeWire::play`] with more `pw-play` arguments.
     pub fn play_with(&self, wav: &Path, target: &str, args: &[&str]) -> Child {
-        self.command("pw-play")
-            .arg("--target")
+        let mut cmd = self.command("pw-play");
+        // What it says goes to a file `playing_state` reads.
+        if let Ok(log) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.player_log())
+        {
+            cmd.stderr(log);
+        }
+        cmd.arg("--target")
             .arg(target)
             .args(["-P", "{ node.dont-reconnect = true }"])
             .args(args)
             .arg(wav)
             .spawn()
             .expect("pw-play starts")
+    }
+
+    fn player_log(&self) -> PathBuf {
+        self.dir.path().join("pw-play.log")
+    }
+
+    /// What a timeout waiting for a playing sound's reading prints, so it
+    /// names its side: the player (ended, or what it said), the session
+    /// (no link from the player to the sink, or into the meter's
+    /// `strand-levels`, or `pw-link` itself never answering), or the
+    /// service (everything linked and no reading). The nightly's stress
+    /// job timed out there with nothing to tell them apart
+    /// (decisions.md nightly-green).
+    pub fn playing_state(&self, player: &mut Child) -> String {
+        let said = std::fs::read_to_string(self.player_log()).unwrap_or_default();
+        format!(
+            "pw-play: {:?}\npw-play said:\n{said}\npw-link -l:\n{}\npw-cli ls Node:\n{}",
+            player.try_wait(),
+            self.answer("pw-link", &["-l"]),
+            self.answer("pw-cli", &["ls", "Node"]),
+        )
+    }
+
+    /// `program`'s output, or that it did not end in ten seconds: for a
+    /// failure's message, where a stuck session is itself the answer.
+    fn answer(&self, program: &str, args: &[&str]) -> String {
+        use std::io::Read;
+        let Ok(mut child) = self
+            .command(program)
+            .args(args)
+            .stdout(Stdio::piped())
+            .spawn()
+        else {
+            return format!("{program} did not start");
+        };
+        let out = child.stdout.take().map(|mut r| {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                let _ = r.read_to_end(&mut bytes);
+                bytes
+            })
+        });
+        let ended = strand_test_support::wait::within(
+            Duration::from_secs(10),
+            Duration::from_millis(20),
+            || !matches!(child.try_wait(), Ok(None)),
+        );
+        if !ended {
+            let _ = child.kill();
+        }
+        let _ = child.wait();
+        let text = out
+            .and_then(|t| t.join().ok())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
+        if ended {
+            text
+        } else {
+            format!("{program} {args:?} did not end in 10 s; it had said:\n{text}")
+        }
     }
 
     /// (audio-routing) Plays `wav` as program `app` (its `node.name` and
