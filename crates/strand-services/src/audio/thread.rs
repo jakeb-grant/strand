@@ -479,9 +479,25 @@ impl Seen {
 /// One connection to the daemon and what it follows.
 struct Session {
     number: u64,
-    // Drop order: meters (streams), proxies and listeners, then the
-    // registry and the core.
+    // Drop order: meters (streams) and their connection, proxies and
+    // listeners, then the registry and the core.
     meters: Vec<Meter>,
+    /// The meters' own connection, made with the first meter: a stream
+    /// never rides `core`, the connection that binds the `default`
+    /// metadata.
+    ///
+    /// PipeWire (1.0.5) stops reading a client while that client waits
+    /// for another's pong. A bind of the session manager's metadata
+    /// waits for the session manager's (`module-metadata`), and the
+    /// session manager setting a stream's format waits for the stream's
+    /// client (`node_set_param`). One client doing both, each waits for
+    /// the other for good: WirePlumber links nothing more, every program
+    /// that binds the metadata hangs (`wpctl`, `pw-cli`, a mixer), and
+    /// the session is deaf until this client leaves. It took a meter
+    /// starting within the milliseconds of a metadata read ([`REREAD`]):
+    /// three runs in a hundred of the audio tests on a loaded machine
+    /// (decisions.md nightly-green).
+    meter_core: Option<CoreRc>,
     nodes: BTreeMap<u32, NodeEntry>,
     /// (services-round) Every program's audio stream node the registry
     /// announced, bound (into `nodes`) only while streams are followed.
@@ -1550,6 +1566,7 @@ impl Driver<'_> {
         Ok(Session {
             number,
             meters: Vec::new(),
+            meter_core: None,
             nodes: BTreeMap::new(),
             stream_globals: BTreeMap::new(),
             video: BTreeMap::new(),
@@ -2096,6 +2113,23 @@ impl Driver<'_> {
                 continue;
             };
             let Some(wake) = &self.wake else { continue };
+            let core = match &s.meter_core {
+                Some(core) => core.clone(),
+                None => {
+                    let props = self.config.remote.as_ref().map(|r| {
+                        let mut p = PropertiesBox::new();
+                        p.insert("remote.name", r.as_str());
+                        p
+                    });
+                    match self.context.connect_rc(props) {
+                        Ok(core) => s.meter_core.insert(core).clone(),
+                        Err(e) => {
+                            log::warn!("audio: no connection for a meter: {e}");
+                            continue;
+                        }
+                    }
+                }
+            };
             self.meters += 1;
             let t = MeterTarget {
                 id: device.id,
@@ -2103,7 +2137,7 @@ impl Driver<'_> {
                 serial: node.serial.as_deref(),
                 direction: node.direction,
             };
-            match Meter::start(&s.core, self.meters, target, &t, &self.q, wake, failures) {
+            match Meter::start(&core, self.meters, target, &t, &self.q, wake, failures) {
                 Ok(m) => {
                     // Info: a spectrum that never lifts says whether its
                     // meter started, and on what (m4-audit).
@@ -2125,6 +2159,10 @@ impl Driver<'_> {
             self.out.extend(m.pause().map(AudioChange::Levels));
         }
         s.meters = keep;
+        // No meter, no second client in the session.
+        if s.meters.is_empty() {
+            s.meter_core = None;
+        }
     }
 
     /// Reads the meters: those whose data thread heard sound (`wake`), or

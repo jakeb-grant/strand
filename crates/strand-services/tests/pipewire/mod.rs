@@ -108,6 +108,43 @@ const DEVICES: [&str; 3] = [
      audio.position=[FL FR] priority.session=1000 object.linger=true }",
 ];
 
+/// Each thread of `pid`, from `/proc`: its id, name and state, the system
+/// call it is in with its arguments, and the file a first argument that
+/// is a descriptor names.
+fn threads_of(pid: u32) -> String {
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return "  gone\n".to_owned();
+    };
+    let mut tids: Vec<String> = tasks
+        .flatten()
+        .map(|t| t.file_name().to_string_lossy().into_owned())
+        .collect();
+    tids.sort();
+    let mut out = String::new();
+    for tid in tids {
+        let read = |f: &str| {
+            std::fs::read_to_string(format!("/proc/{pid}/task/{tid}/{f}"))
+                .map(|t| t.trim().to_owned())
+                .unwrap_or_else(|e| format!("({e})"))
+        };
+        let state = read("status")
+            .lines()
+            .find_map(|l| l.strip_prefix("State:").map(|v| v.trim().to_owned()))
+            .unwrap_or_default();
+        let syscall = read("syscall");
+        let fd = syscall
+            .split_whitespace()
+            .nth(1)
+            .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
+            .filter(|fd| *fd < 4096)
+            .and_then(|fd| std::fs::read_link(format!("/proc/{pid}/fd/{fd}")).ok())
+            .map(|l| format!(" [{}]", l.display()))
+            .unwrap_or_default();
+        out += &format!("  {tid} {} {state}: {syscall}{fd}\n", read("comm"));
+    }
+    out
+}
+
 /// Whether a missing tool fails the test instead of skipping it (CI).
 fn required() -> bool {
     ["STRAND_REQUIRE_PIPEWIRE", "STRAND_REQUIRE_DBUS"]
@@ -238,12 +275,14 @@ impl PipeWire {
     fn spawn_daemon(&mut self, file: &str, config: String) {
         let conf = self.dir.path().join(file);
         std::fs::write(&conf, config).expect("the config");
-        let child = self
-            .command("pipewire")
-            .arg("-c")
-            .arg(&conf)
-            .spawn()
-            .expect("pipewire starts");
+        let mut cmd = self.command("pipewire");
+        // `STRAND_TEST_PIPEWIRE_DEBUG=4` (a `PIPEWIRE_DEBUG` value): the
+        // daemon logs to a file whose end `stuck_state` prints.
+        if let Ok(level) = std::env::var("STRAND_TEST_PIPEWIRE_DEBUG") {
+            cmd.env("PIPEWIRE_DEBUG", level)
+                .env("PIPEWIRE_LOG", self.daemon_log());
+        }
+        let child = cmd.arg("-c").arg(&conf).spawn().expect("pipewire starts");
         self.pipewire = Some(child);
         // Connectable, not merely there: a crashed daemon leaves its
         // socket behind.
@@ -343,9 +382,12 @@ impl PipeWire {
 
     /// Runs a tool and returns its output; panics when it fails.
     ///
-    /// A tool that doesn't end fails here, not at nextest's 15 minutes: now and
-    /// then a session stops answering a bind, and `pw-cli`, `wpctl` and `pw-dump`
-    /// all wait for good (decisions.md robustness).
+    /// A tool that doesn't end fails here, not at nextest's 15 minutes: a
+    /// session could stop answering a bind, and `pw-cli`, `wpctl` and `pw-dump`
+    /// all waited for good (decisions.md robustness). That was the service's
+    /// own client and WirePlumber each waiting for the other (decisions.md
+    /// nightly-green); should one stick again, the failure says what every
+    /// thread of the session was doing ([`PipeWire::stuck_state`]).
     pub fn run(&self, program: &str, args: &[&str]) -> String {
         use std::io::Read;
         let mut child = self
@@ -369,6 +411,15 @@ impl PipeWire {
             Duration::from_millis(5),
             || !matches!(child.try_wait(), Ok(None)),
         );
+        // Read while the tool still waits: its threads are part of it.
+        let stuck = (!ended).then(|| {
+            format!(
+                "{program} (pid {}):\n{}{}",
+                child.id(),
+                threads_of(child.id()),
+                self.stuck_state()
+            )
+        });
         if !ended {
             let _ = child.kill();
         }
@@ -376,7 +427,10 @@ impl PipeWire {
         let (out, err) = (out.join().unwrap(), err.join().unwrap());
         assert!(
             ended,
-            "{program} {args:?} never ended: the session is stuck"
+            "{program} {args:?} never ended: the session is stuck; it had said:\n{}\n{}\n{}",
+            String::from_utf8_lossy(&out),
+            String::from_utf8_lossy(&err),
+            stuck.unwrap_or_default()
         );
         assert!(
             status.success(),
@@ -496,10 +550,11 @@ impl PipeWire {
     pub fn playing_state(&self, player: &mut Child) -> String {
         let said = std::fs::read_to_string(self.player_log()).unwrap_or_default();
         format!(
-            "pw-play: {:?}\npw-play said:\n{said}\npw-link -l:\n{}\npw-cli ls Node:\n{}",
+            "pw-play: {:?}\npw-play said:\n{said}\npw-link -l:\n{}\npw-cli ls Node:\n{}\n{}",
             player.try_wait(),
             self.answer("pw-link", &["-l"]),
             self.answer("pw-cli", &["ls", "Node"]),
+            self.stuck_state(),
         )
     }
 
@@ -538,8 +593,52 @@ impl PipeWire {
         if ended {
             text
         } else {
-            format!("{program} {args:?} did not end in 10 s; it had said:\n{text}")
+            format!(
+                "{program} {args:?} did not end in 10 s; it had said:\n{text}\n{}",
+                self.stuck_state()
+            )
         }
+    }
+
+    /// What each thread of the daemon, of WirePlumber and of this test
+    /// (the service's threads among them) is doing, from `/proc`: its
+    /// name, its state and the system call it is in, with the file a
+    /// first argument that is a descriptor names. For a session that
+    /// stopped answering (`PipeWire::run`): robustness left "which of its
+    /// clients is the cause isn't known", and this is what says whether
+    /// the daemon is blocked (on whom), spinning, or idle and deaf.
+    pub fn stuck_state(&self) -> String {
+        let procs = [
+            ("pipewire", self.pipewire.as_ref().map(Child::id)),
+            ("wireplumber", self.wireplumber.as_ref().map(Child::id)),
+            ("this test", Some(std::process::id())),
+        ];
+        let mut out = String::from("threads (tid name state: syscall args, its first fd):\n");
+        for (name, pid) in procs {
+            match pid {
+                Some(pid) => out += &format!("{name} (pid {pid}):\n{}", threads_of(pid)),
+                None => out += &format!("{name}: not running\n"),
+            }
+        }
+        if let Ok(log) = std::fs::read_to_string(self.daemon_log()) {
+            // `STRAND_TEST_PIPEWIRE_KEEP=dir`: the whole log is kept there.
+            if let Ok(dir) = std::env::var("STRAND_TEST_PIPEWIRE_KEEP") {
+                let to = Path::new(&dir).join(format!("pipewire-{}.log", std::process::id()));
+                let _ = std::fs::write(&to, &log);
+                out += &format!("the daemon's whole log: {}\n", to.display());
+            }
+            let lines: Vec<&str> = log.lines().collect();
+            out += &format!(
+                "the daemon's log, its last lines of {}:\n{}\n",
+                lines.len(),
+                lines[lines.len().saturating_sub(400)..].join("\n")
+            );
+        }
+        out
+    }
+
+    fn daemon_log(&self) -> PathBuf {
+        self.dir.path().join("pipewire.log")
     }
 
     /// (audio-routing) Plays `wav` as program `app` (its `node.name` and
@@ -556,6 +655,38 @@ impl PipeWire {
             .arg(wav)
             .spawn()
             .expect("pw-play starts")
+    }
+
+    /// Every object of the session (`pw-dump`).
+    fn dump(&self) -> Vec<serde_json::Value> {
+        serde_json::from_str(&self.run("pw-dump", &[])).expect("pw-dump prints JSON")
+    }
+
+    /// The ids of the clients process `pid` has in the session.
+    pub fn clients_of(&self, pid: u32) -> Vec<u64> {
+        let number = |v: &serde_json::Value| {
+            v.as_u64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        };
+        self.dump()
+            .iter()
+            .filter(|o| o["type"] == "PipeWire:Interface:Client")
+            .filter(|o| number(&o["info"]["props"]["pipewire.sec.pid"]) == Some(u64::from(pid)))
+            .filter_map(|o| o["id"].as_u64())
+            .collect()
+    }
+
+    /// The client whose node is named `name`.
+    pub fn client_of_node(&self, name: &str) -> Option<u64> {
+        self.dump()
+            .iter()
+            .filter(|o| o["type"] == "PipeWire:Interface:Node")
+            .find(|o| o["info"]["props"]["node.name"] == name)
+            .and_then(|o| {
+                let id = &o["info"]["props"]["client.id"];
+                id.as_u64()
+                    .or_else(|| id.as_str().and_then(|s| s.parse().ok()))
+            })
     }
 
     /// `pw-cli create-node` of a lingering null sink named `name`.
