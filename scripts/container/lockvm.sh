@@ -52,7 +52,17 @@ hash=$(cat "$HERE/Dockerfile.lockvm" "$HERE"/lockvm/* | sha256sum | cut -c1-12)
 IMAGE=strand-lockvm:$hash
 if [ "${LOCKVM_REBUILD:-}" = 1 ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   echo "building $IMAGE" >&2
-  docker build -t "$IMAGE" -f "$HERE/Dockerfile.lockvm" "$HERE" >&2 || exit 1
+  # The build reads ubuntu:24.04 from Docker Hub and Ubuntu's archive: a
+  # refusal there (Docker Hub's token service answered 403 on GitHub on
+  # 2026-12-15, and the nightly's lock-vm job failed with no test run) is
+  # tried again, three times in all, a minute apart.
+  attempt=1
+  until docker build -t "$IMAGE" -f "$HERE/Dockerfile.lockvm" "$HERE" >&2; do
+    [ "$attempt" -lt 3 ] || exit 1
+    echo "lockvm.sh: the build of $IMAGE failed (attempt $attempt of 3); again in 60 s" >&2
+    attempt=$((attempt + 1))
+    sleep 60
+  done
 fi
 
 [ "$#" -gt 0 ] || set -- bash scripts/container/lockvm/smoke.sh

@@ -3771,13 +3771,23 @@ service early {
                 texts(&["/bin/sh", "/bin/bash"])
             );
             assert_eq!(live.value("pids", "all"), Value::list(Vec::new()));
-            let said: Vec<String> = live
-                .real
-                .services
-                .take_diagnostics()
-                .into_iter()
-                .map(|d| d.message)
-                .collect();
+            // `pids.all` is empty before its command has answered and
+            // after, so nothing above waited for it: its report is
+            // (failed once in 24 on two of GitHub's stress nights with
+            // only the ports' report in hand).
+            let said = std::cell::RefCell::new(Vec::<String>::new());
+            live.until("the report of the pids' line", |l| {
+                let mut said = said.borrow_mut();
+                said.extend(
+                    l.real
+                        .services
+                        .take_diagnostics()
+                        .into_iter()
+                        .map(|d| d.message),
+                );
+                said.iter().any(|m| m.contains("`pids.all`"))
+            });
+            let said = said.into_inner();
             let port = said
                 .iter()
                 .filter(|m| m.contains("`ports.open`"))

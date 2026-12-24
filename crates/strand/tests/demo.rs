@@ -19,6 +19,33 @@ use support::{keyboard, pointer, poll};
 
 struct Proc(Child);
 
+/// Each thread of `pid`, from `/proc`: its id, name, state and the system
+/// call it is in, for a failure that says where a process waits.
+fn threads_of(pid: u32) -> String {
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return "  gone\n".to_owned();
+    };
+    let mut tids: Vec<String> = tasks
+        .flatten()
+        .map(|t| t.file_name().to_string_lossy().into_owned())
+        .collect();
+    tids.sort();
+    let mut out = String::new();
+    for tid in tids {
+        let read = |f: &str| {
+            std::fs::read_to_string(format!("/proc/{pid}/task/{tid}/{f}"))
+                .map(|t| t.trim().to_owned())
+                .unwrap_or_else(|e| format!("({e})"))
+        };
+        let state = read("status")
+            .lines()
+            .find_map(|l| l.strip_prefix("State:").map(|v| v.trim().to_owned()))
+            .unwrap_or_default();
+        out += &format!("  {tid} {} {state}: {}\n", read("comm"), read("syscall"));
+    }
+    out
+}
+
 impl Drop for Proc {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -2344,12 +2371,22 @@ fn strand_run_keeps_a_replugged_monitors_bar() {
             .unwrap()
             .success()
     );
-    let deadline = Instant::now() + Duration::from_secs(10);
+    // 30 s, as the test's other waits have 20: 10 s passed twice in 16
+    // runs on GitHub's stress job of 2026-12-19, on a runner half as
+    // fast as most nights', with nothing kept that said where the exit
+    // was (not once in 210 runs here, 12 at a time on 2 cores beside 8
+    // spinning processes). A run that is still there says where now.
+    let deadline = Instant::now() + Duration::from_secs(30);
     let status = loop {
         if let Some(s) = strand.0.try_wait().unwrap() {
             break s;
         }
-        assert!(Instant::now() < deadline, "strand ignored SIGTERM");
+        assert!(
+            Instant::now() < deadline,
+            "strand ignored SIGTERM; its threads:\n{}its log:\n{}",
+            threads_of(strand.0.id()),
+            text()
+        );
         std::thread::sleep(Duration::from_millis(20));
     };
     assert!(status.success(), "{status:?}: {}", text());

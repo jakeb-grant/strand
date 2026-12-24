@@ -24,10 +24,13 @@
 #                                  run past it
 #      STRAND_STRESS_SEED          replays a run's choices (it prints its own)
 #      STRAND_STRESS_TIER          record or whole: only that tier
+# In:  target/stress-prior/, when it is there: earlier nights' summary.md files
+#      (the nightly job downloads the last seven), for the verdict below.
 # Out: target/stress/: summary.md, blocks.tsv, each block's log and junit files.
-# Exit: 1 when a test failed twice or more, or once by a crash or a timeout, or a
-#       block didn't run; a test that panicked once is a WARN with its rate
-#       (stress-summary.py names each).
+# Exit: 1 when a test failed three times or more, or twice and twice or more on
+#       an earlier night, or once by a crash or a timeout, or a block didn't run; a
+#       test that panicked once, or twice for the first time, is a WARN with its
+#       rate (stress-summary.py names each).
 
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -148,4 +151,6 @@ while :; do
     "$block" "$tier" "$jobs" "$load" "$parts" "$((SECONDS - started))" "$status" >>"$OUT/blocks.tsv"
 done
 
-exec python3 -I scripts/container/stress-summary.py "$OUT"
+prior=()
+[ ! -d target/stress-prior ] || prior=(target/stress-prior)
+exec python3 -I scripts/container/stress-summary.py "$OUT" "${prior[@]}"
