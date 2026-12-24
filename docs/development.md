@@ -309,7 +309,10 @@ The nightly `stress` job runs the tests over and over with no retry and the
 CPU deliberately short, for three hours, through nextest's stress mode:
 mostly the tests that talk to a compositor or a bus and the ones
 `decisions.md` records failing under load, and the whole workspace one block
-in four. Its job summary names each test that failed, with its rate. It runs
+in four. Its job summary names each test that failed, with its rate; the night
+is red when one failed three times, or twice and twice on one of the seven
+nights before, or once by a crash or a timeout, and a failure short of that is
+a warning. It runs
 here as `scripts/container/run.sh scripts/container/stress.sh`
 (`STRAND_STRESS_MINUTES`, 30 by default; `STRAND_STRESS_TIER=record` for one
 tier; `STRAND_STRESS_SEED` replays a night's choices). It holds up no push. A

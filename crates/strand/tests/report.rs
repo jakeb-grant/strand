@@ -317,7 +317,33 @@ impl Desk {
                 .count()
                 >= 2
         });
+        // A damage line is printed before the compositor has mapped the
+        // commit, so a click sent at once can find no surface under it
+        // and is lost ("the click counted" never came, once in a night
+        // on three of ten of GitHub's stress nights, with no frame of
+        // the button after it in the log): the screen showing the bar's
+        // button says the bar is there to be clicked.
+        desk.wait("the compositor shows the bar", Desk::shows_the_button);
         Some(desk)
+    }
+
+    /// The compositor's own capture has the bar's button (blue, or green
+    /// once clicked) at its middle.
+    fn shows_the_button(&self) -> bool {
+        let shot = self.dir.join("mapped.png");
+        let taken = Command::new("grim")
+            .args(["-g", "0,0 80x40"])
+            .arg(&shot)
+            .envs(self.env())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !taken {
+            return false;
+        }
+        let (w, _, rgba) = decode_png(&shot);
+        let px = &rgba[(20 * w as usize + 40) * 4..][..3];
+        px[0] < 40 && (px[1] > 200) != (px[2] > 200)
     }
 
     fn env(&self) -> Vec<(&'static str, PathBuf)> {

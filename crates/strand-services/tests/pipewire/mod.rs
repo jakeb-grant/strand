@@ -657,9 +657,24 @@ impl PipeWire {
             .expect("pw-play starts")
     }
 
-    /// Every object of the session (`pw-dump`).
+    /// Every object of the session (`pw-dump`). The tool can print more
+    /// than one array (2 runs in 28 on GitHub's stress job of 2026-12-21,
+    /// "trailing characters" after a first array of 6 lines and after one
+    /// of 3407; never seen here): each array's objects are taken, a later
+    /// copy of an object replacing the earlier one.
     fn dump(&self) -> Vec<serde_json::Value> {
-        serde_json::from_str(&self.run("pw-dump", &[])).expect("pw-dump prints JSON")
+        let text = self.run("pw-dump", &[]);
+        let mut objects: Vec<serde_json::Value> = Vec::new();
+        for array in serde_json::Deserializer::from_str(&text).into_iter::<Vec<serde_json::Value>>()
+        {
+            for object in array.unwrap_or_else(|e| panic!("pw-dump prints JSON: {e}:\n{text}")) {
+                match objects.iter_mut().find(|o| o["id"] == object["id"]) {
+                    Some(old) => *old = object,
+                    None => objects.push(object),
+                }
+            }
+        }
+        objects
     }
 
     /// The ids of the clients process `pid` has in the session.

@@ -1152,15 +1152,34 @@ jobs:
   # 270 minutes hold with the build and a block running over. The job summary
   # names each failure with its rate, and the logs go up as `stress-logs`. No push
   # waits on it: deploy and release name their jobs, and a push doesn't run this.
-  # It is red when a test fails twice or more, or once by a crash or a timeout; a
-  # test failing once is a warning with its rate. A red night files the issue below.
+  # It is red when a test fails three times or more, or twice and twice or more on
+  # one of the seven scheduled nights before (their summaries, downloaded first), or
+  # once by a crash or a timeout; a test failing once, or twice for the first time,
+  # is a warning with its rate (decisions.md nightly-green). A red night files the
+  # issue below.
   stress:
     needs: image-publish
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 270
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@v7
+      # A night that can't be had counts as a night with no failure.
+      - name: The stress summaries of the last seven scheduled nights
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p target/stress-prior
+          timeout 60 gh run list --workflow ci.yml --event schedule --status completed \
+            --limit 7 --json databaseId --jq '.[].databaseId' >target/stress-prior/runs || true
+          while read -r run; do
+            timeout 60 gh run download "$run" --name nightly-summary-stress \
+              --dir "target/stress-prior/$run" || echo "::notice::no stress summary of run $run"
+          done <target/stress-prior/runs
+          ls -R target/stress-prior
       # The test job's dependencies, read only, as lock-vm.
       - uses: ./.github/actions/setup
         with:

@@ -2,13 +2,17 @@
 summary: each test that failed with its rate and where, what each block ran, and
 the wall-clock gates missed under the load, apart, as they say nothing there.
 
-Reads DIR/blocks.tsv and DIR/block-*.xml; writes DIR/summary.md, adds it to
-$GITHUB_STEP_SUMMARY and names each failure in an annotation under GITHUB_ACTIONS.
-Exits 1 when a test failed twice or more, a test failed other than by its own
-panic (a crash, a timeout), a block didn't run or no test ran, so a run that never
-happened can't pass as a clean one. A test that panicked once in the night is a
-WARN with its rate: at this load a long night always has one somewhere, and a
-night red for that every time is a night nobody reads (decisions.md robustness). Self-test: scripts/container/test-stress-summary.sh
+Reads DIR/blocks.tsv and DIR/block-*.xml, and the summaries of earlier nights
+under PRIOR when it is given (any `*.md` below it); writes DIR/summary.md, adds it
+to $GITHUB_STEP_SUMMARY and names each failure in an annotation under
+GITHUB_ACTIONS.
+Exits 1 when a test failed RED_AT times or more, or twice and also twice or more on
+one of the earlier nights, or other than by its own panic (a crash, a timeout), or a
+block didn't run or no test ran, so a run that never happened can't pass as a clean
+one. A test that panicked once in the night is a WARN with its rate, and so is one
+that panicked twice for the first time in those nights: at this load a long night
+always has a failure somewhere and now and then the same one twice, and a night red
+for that is a night nobody reads (decisions.md robustness, nightly-green). Self-test: scripts/container/test-stress-summary.sh
 """
 
 import csv
@@ -17,6 +21,32 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
+
+# How many panics of one test in one night make the night red by themselves. Two
+# do only with two or more on an earlier night (PRIOR): ten tests each failed one
+# to three runs in about 240 over ten nights of this load, a test runs about 24
+# times a night, and at those rates one of them fails twice in a night about one
+# night in ten, while the same one twice tonight and on one of seven nights before
+# is about one night in fifty. The faults this job found failed twice or more on
+# a night in five to eight (decisions.md nightly-green).
+RED_AT = 3
+# A row of the "Failed" table of a summary: the test and how often it failed.
+FAILED_ROW = re.compile(r"^\| `([^`]+)` \| (\d+)/\d+ ")
+
+
+def earlier_repeats(prior):
+    """The tests ("binary name") that failed twice or more on a night under `prior`."""
+    names = set()
+    for path in glob.glob(os.path.join(prior, "**", "*.md"), recursive=True):
+        table = False
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("**"):
+                    table = line.startswith("**Failed**")
+                row = FAILED_ROW.match(line) if table else None
+                if row and int(row.group(2)) >= 2:
+                    names.add(row.group(1))
+    return names
 
 GATE_MARK = "timing gate missed"
 
@@ -79,31 +109,40 @@ def rate(part, whole):
     return f"{part}/{whole} ({100 * part / whole:.1f}%)"
 
 
-def report(tests, blocks, runs):
+def report(tests, blocks, runs, repeats=frozenset()):
     failed = sorted(
         ((k, r) for k, r in tests.items() if r["failed"]),
         key=lambda item: -item[1]["failed"] / item[1]["ran"],
     )
-    red = [(k, r) for k, r in failed if r["failed"] >= 2 or r["panics"] < r["failed"]]
+    again = {k for k, r in failed if r["failed"] >= 2 and " ".join(k) in repeats}
+    red = [
+        (k, r)
+        for k, r in failed
+        if r["failed"] >= RED_AT or k in again or r["panics"] < r["failed"]
+    ]
     gates = sorted((k, r) for k, r in tests.items() if r["gates"])
     broken = [row for row in blocks.values() if row["status"] != "0"]
     seconds = sum(int(row["seconds"]) for row in blocks.values())
     out = [
         "### Stress run\n",
         f"{runs} test runs of {len(tests)} tests in {len(blocks)} blocks, "
-        f"{seconds / 60:.0f} min: {len(failed)} tests failed ({len(red)} twice or more "
-        f"or by a crash or timeout, the rest once), {len(gates)} missed a wall-clock gate.\n",
+        f"{seconds / 60:.0f} min: {len(failed)} tests failed ({len(red)} of them "
+        f"fail the night), {len(gates)} missed a wall-clock gate.\n",
     ]
     if failed:
         out += [
-            "**Failed** (once by a panic: WARN; twice or more, or a crash or timeout: fails)\n",
+            f"**Failed** ({RED_AT} times or more, twice and twice on an earlier night, or a "
+            "crash or timeout: fails; once, or twice for the first time: WARN)\n",
             "| test | failed | under | first failure |",
             "|---|---|---|---|",
         ]
         for (binary, name), r in failed:
             under = ", ".join(f"{w}: {n}" for w, n in sorted(r["where"].items()))
             first = r["first"].replace("|", "\\|")
-            out.append(f"| `{binary} {name}` | {rate(r['failed'], r['ran'])} | {under} | {first} |")
+            rated = rate(r["failed"], r["ran"])
+            if (binary, name) in again:
+                rated += ", and twice or more on an earlier night"
+            out.append(f"| `{binary} {name}` | {rated} | {under} | {first} |")
         out.append("")
     if gates:
         out += ["**Gates missed under the load (not failures)**\n", "| test | missed |", "|---|---|"]
@@ -125,9 +164,10 @@ def report(tests, blocks, runs):
     return "\n".join(out) + "\n", failed, red, broken
 
 
-def main(directory):
+def main(directory, prior=None):
     tests, blocks, runs = read(directory)
-    text, failed, red, broken = report(tests, blocks, runs)
+    repeats = earlier_repeats(prior) if prior else frozenset()
+    text, failed, red, broken = report(tests, blocks, runs, repeats)
     print(text)
     with open(os.path.join(directory, "summary.md"), "w", encoding="utf-8") as f:
         f.write(text)
@@ -145,4 +185,4 @@ def main(directory):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:3]))
