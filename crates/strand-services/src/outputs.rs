@@ -2703,10 +2703,10 @@ mod tests {
             output_id(
                 "Ancor Communications Inc",
                 "ASUS VS239",
-                "Ancor Communications Inc ASUS VS239 L3LMTF263862 (DP-6)",
+                "Ancor Communications Inc ASUS VS239 SERIAL000001 (DP-6)",
                 "DP-6"
             ),
-            "Ancor Communications Inc | ASUS VS239 | Ancor Communications Inc ASUS VS239 L3LMTF263862"
+            "Ancor Communications Inc | ASUS VS239 | Ancor Communications Inc ASUS VS239 SERIAL000001"
         );
         let mut all: Vec<Output> = ["NESTED-2", "NESTED-1"]
             .iter()
@@ -2882,7 +2882,7 @@ mod tests {
     /// connector it left.
     #[test]
     fn ids_are_given_only_while_a_run_is_up() {
-        let dell = "Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 6Y1ZW13";
+        let dell = "Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 1A2B3C4";
         let out = |name: &str, id: &str| Output {
             name: name.into(),
             id: id.into(),

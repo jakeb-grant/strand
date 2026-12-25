@@ -9,6 +9,12 @@ follows.
 [Guide](https://strand.jacobgrant.dev/guide/index.html) ·
 [Playground](https://strand.jacobgrant.dev/playground.html)
 
+![The shell the guide builds, in use: the workspace changes, the launcher filters its list, the control centre opens and the volume moves, the accent colour changes and everything follows, a notification arrives](docs/images/shell.gif)
+
+That is the shell the [guide](https://strand.jacobgrant.dev/guide/index.html)
+builds, drawn by Strand from the guide's own files. The first bar takes
+eight lines:
+
 ```
 bar Top {
   edge: top; height: 32
@@ -45,38 +51,43 @@ the battery.
 Strand is for the shell you use all day. It puts function first: a
 bar that tells you what you need, a launcher, notifications and a lock
 screen, each doing its job and then getting out of the way. Its
-builtin services cover the desktop
-(windows and workspaces, audio, network, Bluetooth, notifications,
-the tray, media, power, drives, the clipboard and more), and a config
-can declare a service of its own over D-Bus, a file or a command. The
-aim is a shell that does anything you would reasonably ask of one,
-and stays pleasant to look at for eight hours.
+builtin services cover the desktop (windows and workspaces, audio,
+network, Bluetooth, notifications, the tray, media, power, drives, the
+clipboard and more), and a config can declare a service of its own
+over D-Bus, a file or a command. The aim is a shell that does anything
+you would reasonably ask of one, and stays pleasant to look at for
+eight hours.
 
-## Status
+## Install
 
-Strand is young: the language may still change before 1.0. Install it
-for your user, or update it, with the install script
-([install](https://strand.jacobgrant.dev/start/install.html)):
+Strand is young, and the language may still change before 1.0. The
+install script installs it for your user, or updates it:
 
 ```sh
 curl -fsSL https://strand.jacobgrant.dev/install.sh | sh
 ```
 
-It installs the newest release from GitHub (`--edge` the newest build
-of `main`) on x86\_64 Linux with glibc 2.39 or newer. Strand needs a
-Wayland compositor with layer shell, and four libraries a Wayland
-desktop already has: PipeWire's, xkbcommon, Wayland's client library
-and fontconfig
-([what you need](https://strand.jacobgrant.dev/start/install.html#what-you-need)).
-[CHANGELOG.md](CHANGELOG.md) lists what changed between releases,
-and what a config needs edited for a new one. Elsewhere, build it from
-this repository:
+Then write a first config, the bar above, and run it:
 
 ```sh
-git clone https://github.com/jakeb-grant/strand
-cd strand
-cargo build --release -p strand -p strand-auth
+strand new    # writes ~/.config/strand/bar.strand
+strand run
 ```
+
+[Start it and bind keys](https://strand.jacobgrant.dev/start/running.html)
+has the lines that start it with your compositor.
+
+The script installs the newest release from GitHub (`--edge` the newest
+build of `main`) on x86\_64 Linux with glibc 2.39 or newer. Strand
+needs a Wayland compositor with layer shell, which sway, Hyprland, niri
+and labwc have and GNOME does not, and four libraries a Wayland desktop
+already has: PipeWire's, xkbcommon, Wayland's client library and
+fontconfig
+([what you need](https://strand.jacobgrant.dev/start/install.html#what-you-need)).
+On any other system,
+[build it from source](https://strand.jacobgrant.dev/start/install.html#build-from-source).
+[CHANGELOG.md](CHANGELOG.md) lists what changed between releases, and
+what a config needs edited for a new one.
 
 ## Contributing
 

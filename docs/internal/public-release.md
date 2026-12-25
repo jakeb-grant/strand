@@ -3,7 +3,7 @@
 The working checklist, started 2026-12-24. A box is ticked when the thing
 is done and checked, with the commit or the setting that did it. An item
 that needs the maintainer (an account, a recording, a choice) says so and
-stays open until he has done it.
+stays open until it is done.
 
 Details of a security fault stay out of this file until the fault is
 fixed: an open fault is named here by its area only.
@@ -39,6 +39,12 @@ Read 2026-12-24. What each read found and what was done about it is in
       as the trust model (`SECURITY.md`, guide level 5)
 - [x] Every fault the review found is fixed with a test, or listed in
       SECURITY.md as a known limit
+- [x] The fixes themselves reviewed by a second reader (2026-12-25): two
+      were short (a report still copied a file a notification named, and
+      a "show password" switch still showed the password), and are fixed
+      with a test that fails without them
+- [x] The public documents held against the code (2026-12-25): the
+      systemd unit, what a report holds, what the session bus can reach
 
 ### Supply chain and repository settings
 
@@ -74,8 +80,8 @@ Read 2026-12-24. What each read found and what was done about it is in
       packaging), that pull requests are for small fixes to an accepted
       issue, the checks to run, that a contributor answers for what
       they submit
-- [ ] `CODE_OF_CONDUCT.md` (Contributor Covenant). **Needs the
-      maintainer:** the contact a report goes to
+- [x] `CODE_OF_CONDUCT.md` (Contributor Covenant). A report goes through
+      GitHub's private advisory form (2026-12-25)
 - [x] Issue forms: a bug report (compositor, version, `strand check`,
       a report capture and the warning to read it first), and a chooser
       that sends questions and ideas to Discussions
@@ -101,11 +107,14 @@ Read 2026-12-24. What each read found and what was done about it is in
       drafted and the maintainer declined it (2026-12-25): AI is used
       here, the commits show it, and it needs no statement
 - [x] What it needs to run (compositors, libraries) is in the README
-- [ ] A looping clip of save-and-reload at the top of the README
+- [x] A looping clip at the top of the README (2026-12-25): the shell
+      the guide builds, in use (`scripts/site/readme-clip.sh`)
+- [x] The README and the installer say what to do after installing
 - [ ] A gallery of whole shells to copy. **Needs the maintainer:** which
-      of his own shell goes in
-- [ ] A social preview image. **Needs the maintainer:** uploading it in
-      the repository's settings
+      of their own shells goes in
+- [x] A link to the site shows a title, a description and a picture
+- [ ] A social preview image. **Needs the maintainer:** uploading
+      `site/assets/social.png` in the repository's settings
 - [x] `CHANGELOG.md`, with breaking language changes called out
 
 ## 4. Distribution
@@ -114,8 +123,11 @@ Read 2026-12-24. What each read found and what was done about it is in
       (`packaging/aur/strand-bin`: built with `makepkg` and installed in
       a fresh Arch container, 2026-12-24; `strand` finds its helper in
       `/usr/lib/strand` and the lock gets `/etc/pam.d/strand`). **Needs
-      the maintainer:** his AUR account to publish it, and his name on
+      the maintainer:** an AUR account to publish it, and a name on
       its first line
+- [ ] A release with this work in it. The installer's default is 0.1.0
+      (2026-10-30), which has none of the security fixes the changelog
+      lists. **Needs the maintainer:** the word to tag 0.2.0
 - [ ] A Nix flake
 - [x] The crate name on crates.io: checked 2026-12-24, and it cannot be
       held. `strand` is an unrelated crate from 2015, and another project
@@ -126,7 +138,7 @@ Read 2026-12-24. What each read found and what was done about it is in
       and plugins depend on the git repository, so nothing breaks; the
       AUR has no `strand`, `strand-bin` or `strand-git`. **For the
       maintainer to weigh:** whether sharing the name with that project
-      matters to him
+      matters
 
 ## 5. The repository's own records
 
@@ -134,7 +146,8 @@ Read 2026-12-24. What each read found and what was done about it is in
       `decisions.md`, `features.md`, `benchmarks.md` and the guide's
       `target-checklist.md`. `eval.md` and `live-examples.md` stay in
       `docs/`: they specify two components, as `architecture.md` does
-      the crates. The roadmap stays in design.md, which it is part of
+      the crates. The roadmap left design.md
+      for a short "Toward 1.0" (2026-12-25)
 - [x] `docs/internal/README.md` says what they are and why they are kept
 - [x] Every citation of a moved file still resolves (code comments,
       scripts, `site/claims.toml`, CLAUDE.md, the tests that read docs)
@@ -144,7 +157,7 @@ Read 2026-12-24. What each read found and what was done about it is in
 - [x] "The owner", week numbers and one machine's details are out of what
       a visitor reads first (README, CONTRIBUTING, SECURITY, CHANGELOG,
       the site, the guide, `docs/development.md`). design.md and spec.md
-      still say "the owner's ruling" where a decision was his, and
+      still say "the owner's ruling" where a decision was the owner's, and
       `docs/internal/README.md` says who that is
 - [x] `spikes/` removed
 - [x] The milestone scripts (`scripts/m0-exit.sh`, `m2-exit.sh`,

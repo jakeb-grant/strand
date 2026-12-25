@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use crate::html::{esc, relative, root};
-use crate::{GITHUB, GITHUB_BLOB};
+use crate::{GITHUB, GITHUB_BLOB, SITE};
 
 /// A sidebar section, its entries as (label, output page).
 #[derive(Debug, Clone)]
@@ -62,14 +62,20 @@ fn head(o: &mut String, title: &str, out: &str, description: &str, markdown: boo
         o,
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n\
-         <title>{}</title>\n<meta name=\"description\" content=\"{}\">\n{THEME_BOOT}\n\
+         <title>{title}</title>\n<meta name=\"description\" content=\"{description}\">\n\
+         <meta property=\"og:type\" content=\"website\">\n<meta property=\"og:site_name\" content=\"Strand\">\n\
+         <meta property=\"og:title\" content=\"{title}\">\n\
+         <meta property=\"og:description\" content=\"{description}\">\n\
+         <meta property=\"og:url\" content=\"{SITE}{out}\">\n\
+         <meta property=\"og:image\" content=\"{SITE}assets/social.png\">\n\
+         <meta name=\"twitter:card\" content=\"summary_large_image\">\n{THEME_BOOT}\n\
          <link rel=\"stylesheet\" href=\"{r}theme.css\">\n<link rel=\"stylesheet\" href=\"{r}assets/site.css\">\n\
          <link rel=\"icon\" href=\"{r}assets/mark.svg\" type=\"image/svg+xml\">\n\
          {alternate}<link rel=\"help\" type=\"text/markdown\" href=\"{r}llms.txt\" title=\"llms.txt\">\n\
          <script src=\"{r}{manifest}\" defer></script>\n\
          <script src=\"{r}assets/site.js\" defer></script>\n</head>\n",
-        esc(title),
-        esc(description),
+        title = esc(title),
+        description = esc(description),
         manifest = crate::example::MANIFEST,
     );
 }

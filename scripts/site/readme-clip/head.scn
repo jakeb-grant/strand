@@ -1,0 +1,9 @@
+id     = "readme-shell"
+about  = """The shell the guide builds, whole: every file word for word as
+the guide's levels leave it, over a drawn wallpaper."""
+screen = { width = 960, height = 560, scale = 1.75 }
+warmup = 1200
+
+[services]
+"system.accent" = "#2f6f8f"
+"system.dark" = true

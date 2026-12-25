@@ -67,6 +67,7 @@ nolibs)
 oldglibc)
   check "an old glibc: refused" bash -c '! sh '"$INSTALL"' >'"$W/out"' 2>&1'
   check "it says which glibc" said "need glibc 2.39 or newer, and this system has 2.3"
+  check "and where to go instead" said "/start/install.html#build-from-source"
   check "nothing installed" nothing_installed
   ;;
 full)
@@ -84,6 +85,7 @@ full)
   check "  strand-auth is beside strand, not linked" bash -c '[ -x "$0/versions/0.1.0/strand-auth" ] && [ ! -e "$1/strand-auth" ]' "$DATA" "$BIN"
   check "  the licenses are there" test -s "$DATA/versions/0.1.0/THIRD-PARTY-LICENSES.txt"
   check "  says ~/.local/bin is not on PATH" said "is not on your PATH"
+  check "  says what to do next" said "strand new"
   check "  the channel is release" test "$(cat "$DATA/channel")" = release
 
   check "again: up to date" run

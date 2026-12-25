@@ -3,7 +3,9 @@
 //! `strand-site cli BIN` captures `BIN`'s help for that page
 //! (scripts/site/cli.sh); `strand-site media <name> <light-run>
 //! [<dark-run>]` renders an example's media from eval runs of its
-//! scenario (scripts/site/media.sh); `strand-site live` prints every
+//! scenario (scripts/site/media.sh); `strand-site clip <run> <backdrop>
+//! <out>` writes a run as whole pictures for a video encoder
+//! (scripts/site/readme-clip.sh); `strand-site live` prints every
 //! example the playground names as it runs it (scripts/wasm/build.sh).
 
 use std::path::{Path, PathBuf};
@@ -16,7 +18,8 @@ fn repo() -> PathBuf {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: strand-site build [--out DIR] [--strand BIN]\n       strand-site cli BIN\n       \
-         strand-site twin <name>\n       strand-site live\n       strand-site media [--check] <name> <light-run-dir> <dark-run-dir>"
+         strand-site twin <name>\n       strand-site live\n       strand-site media [--check] <name> <light-run-dir> <dark-run-dir>\n       \
+         strand-site clip <run-dir> <backdrop.png> <out-dir>"
     );
     ExitCode::from(2)
 }
@@ -90,6 +93,18 @@ fn main() -> ExitCode {
                 strand_site::media::render(&root, name, light, dark)
             };
             match done {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Some("clip") => {
+            let [run, backdrop, out] = &args[1..] else {
+                return usage();
+            };
+            match strand_site::media::clip(Path::new(run), Path::new(backdrop), Path::new(out)) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("error: {e}");

@@ -343,19 +343,41 @@ fn resizes(run: &Run) -> Result<bool, String> {
     Ok(false)
 }
 
+/// The place in [`layers`] of an overlay, and of a surface with no layer
+/// of its own (a popup, a window).
+const OVERLAY: u8 = 3;
+
+/// Each surface's layer, from the back: a wallpaper lies under a bar
+/// whichever of them the run made first.
+fn layers(run: &Run) -> HashMap<u64, u8> {
+    let all = run.trace["surfaces"].as_array().into_iter().flatten();
+    all.filter_map(|s| {
+        let layer = match s["places"][0]["layer"].as_str()? {
+            "background" => 0,
+            "bottom" => 1,
+            "top" => 2,
+            _ => OVERLAY,
+        };
+        Some((s["id"].as_u64()?, layer))
+    })
+    .collect()
+}
+
 /// Each tick's frame of a run that draws several surfaces (a bar and
 /// its popup): the shown surfaces' latest buffers, each where it lies on
-/// the output (`origins`), in the order the run made them (a popup over
-/// its parent), on one transparent picture as large as every place they
-/// held. Its ticks index the distinct pictures, and the size is in
+/// the output (`origins`), by layer and then in the order the run made
+/// them (a popup over its parent), on one transparent picture as large as
+/// every place they held. Its ticks index the distinct pictures, and the size is in
 /// logical px.
 #[allow(clippy::type_complexity)]
 fn composed(run: &Run) -> Result<(Vec<usize>, Vec<Image>, [f64; 2]), String> {
     let scale = run.trace["scenario"]["scale"].as_f64().unwrap_or(1.0);
     let mut cache: HashMap<String, Image> = HashMap::new();
     let mut latest: HashMap<String, String> = HashMap::new();
-    // Per tick, the shown surfaces as (id, buffer, x, y) in device px.
-    let mut ticks: Vec<Vec<(u64, String, i64, i64)>> = Vec::new();
+    // Per tick, the shown surfaces as ((layer, id), buffer, x, y) in
+    // device px.
+    let mut ticks: Vec<Vec<((u8, u64), String, i64, i64)>> = Vec::new();
+    let layers = layers(run);
     for f in frames(run)? {
         if let Some(png) = f["png"].as_object() {
             for (sid, p) in png {
@@ -372,7 +394,9 @@ fn composed(run: &Run) -> Result<(Vec<usize>, Vec<Image>, [f64; 2]), String> {
             }
             let o = &f["origins"][sid];
             let at = |i: usize| (o[i].as_f64().unwrap_or(0.0) * scale).round() as i64;
-            shown.push((sid.parse().unwrap_or(0), p.clone(), at(0), at(1)));
+            let id = sid.parse().unwrap_or(0);
+            let layer = layers.get(&id).copied().unwrap_or(OVERLAY);
+            shown.push(((layer, id), p.clone(), at(0), at(1)));
         }
         shown.sort();
         ticks.push(shown);
@@ -392,7 +416,7 @@ fn composed(run: &Run) -> Result<(Vec<usize>, Vec<Image>, [f64; 2]), String> {
         ));
     }
     let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
-    let mut index: HashMap<Vec<(u64, String, i64, i64)>, usize> = HashMap::new();
+    let mut index: HashMap<Vec<((u8, u64), String, i64, i64)>, usize> = HashMap::new();
     let mut images = Vec::new();
     let mut at = Vec::new();
     for shown in ticks {
@@ -706,6 +730,58 @@ pub fn render(root: &Path, name: &str, light: &Path, dark: &Path) -> Result<(), 
     render_into(root, name, light, dark, &root.join(example::MEDIA)).map(|_| ())
 }
 
+/// (public-release) A run as whole pictures for a video encoder: each
+/// distinct frame over `backdrop` as `out/<n>.png`, and `out/frames.txt`,
+/// which gives ffmpeg's concat demuxer their order and how long each
+/// shows (scripts/site/readme-clip.sh).
+pub fn clip(run: &Path, backdrop: &Path, out: &Path) -> Result<(), String> {
+    let run = read_run(run)?;
+    let hz = run.trace["scenario"]["hz"].as_f64().unwrap_or(60.0);
+    let ticks = painted(&run)?;
+    let (at, images, _) = composed(&run)?;
+    let back = decode(backdrop)?;
+    let io = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    std::fs::create_dir_all(out).map_err(|e| io(out, e))?;
+    for (n, i) in images.iter().enumerate() {
+        // The backdrop is the screen: a surface placed at half a pixel
+        // rounds up to one past its edge.
+        if i.w.abs_diff(back.w) > 1 || i.h.abs_diff(back.h) > 1 {
+            return Err(format!(
+                "the backdrop is {}x{} and the frames {}x{}",
+                back.w, back.h, i.w, i.h
+            ));
+        }
+        let mut pic = back.crop(0, 0, back.w, back.h);
+        over(
+            &mut pic,
+            &i.crop(0, 0, i.w.min(back.w), i.h.min(back.h)),
+            0,
+            0,
+        );
+        write_strip(&out.join(format!("{n}.png")), &[pic])?;
+    }
+    let path = out.join("frames.txt");
+    std::fs::write(&path, concat_list(&ticks, &at, hz)).map_err(|e| io(&path, e))
+}
+
+/// How long the last frame of a clip shows before it starts again.
+const LAST: f64 = 1.0;
+
+/// ffmpeg's concat list: picture `at[i]` from tick `ticks[i]` to the
+/// next. The last file is named again, since the demuxer drops the last
+/// entry's duration.
+fn concat_list(ticks: &[u64], at: &[usize], hz: f64) -> String {
+    let mut text = String::from("ffconcat version 1.0\n");
+    for (i, (k, n)) in ticks.iter().zip(at).enumerate() {
+        let secs = ticks.get(i + 1).map_or(LAST, |next| (next - k) as f64 / hz);
+        text.push_str(&format!("file {n}.png\nduration {secs:.6}\n"));
+    }
+    if let Some(n) = at.last() {
+        text.push_str(&format!("file {n}.png\n"));
+    }
+    text
+}
+
 /// Renders example `name`'s media again from fresh runs, elsewhere, and
 /// says how they differ from the committed ones: a renderer that now
 /// draws other pixels, or other ticks, fails here.
@@ -833,6 +909,46 @@ mod tests {
         };
         assert!(!resizes(&still).unwrap());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// (public-release) A wallpaper made after the bar is composed under
+    /// it, and a clip's list shows each picture until the next tick
+    /// painted.
+    #[test]
+    fn a_clip_stacks_surfaces_by_layer_and_keeps_their_times() {
+        let dir = std::env::temp_dir().join(format!("strand-site-clip-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("frames")).unwrap();
+        let bar = image(4, 1, |_, _| [200, 0, 0, 255]);
+        let wall = image(4, 3, |_, _| [0, 0, 200, 255]);
+        write_strip(&dir.join("frames/bar.png"), std::slice::from_ref(&bar)).unwrap();
+        write_strip(&dir.join("frames/wall.png"), std::slice::from_ref(&wall)).unwrap();
+        let run = Run {
+            trace: json!({
+                "schema": 1,
+                "scenario": {"scale": 1.0},
+                "surfaces": [
+                    {"id": 1, "places": [{"layer": "top"}]},
+                    {"id": 2, "places": [{"layer": "background"}]},
+                ],
+                "frames": [{"k": 1, "sizes": {"1": [4, 1], "2": [4, 3]},
+                    "origins": {"1": [0, 0], "2": [0, 0]},
+                    "png": {"1": "frames/bar.png", "2": "frames/wall.png"}}],
+            }),
+            dir: dir.clone(),
+        };
+        let (_, images, _) = composed(&run).unwrap();
+        assert_eq!(&images[0].rgba[..4], [200, 0, 0, 255], "the bar on top");
+        assert_eq!(
+            &images[0].rgba[16..20],
+            [0, 0, 200, 255],
+            "the wallpaper under it"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            concat_list(&[10, 13, 73], &[0, 1, 0], 60.0),
+            "ffconcat version 1.0\nfile 0.png\nduration 0.050000\nfile 1.png\n\
+             duration 1.000000\nfile 0.png\nduration 1.000000\nfile 0.png\n"
+        );
     }
 
     #[test]
