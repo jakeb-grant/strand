@@ -1,7 +1,6 @@
 /// Memory use, sampled once a second while a reader is visible. While
-/// none is but a `graph` keeps history of it, it samples at the coarser
-/// of that and a twentieth of the graph's `history` (at least 2 s);
-/// otherwise not at all.
+/// none is, it is sampled only for a `graph` that keeps history of it:
+/// every twentieth of the graph's `history`, and at least 2 s apart.
 service memory {
   /// The fraction in use, 0 to 1.
   usage: float

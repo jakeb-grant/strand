@@ -1,8 +1,7 @@
-// notes.strand: the launcher's Notifications page (Alt+I), drawn in the launcher
-// (launcher.strand): do not disturb, Clear all, and every notification kept,
-// newest first, the one selected read whole beside the list. notify.strand shows
-// them as they come. The launcher reads what is here as notes.found_notes and
-// notes.picked_note.
+// notes.strand: the launcher's Notifications page (Alt+I): do not disturb, Clear all, and
+// every notification kept, newest first, with the selected one shown beside the list.
+// notify.strand shows them as they arrive. launcher.strand draws this page, and reads
+// notes.found_notes and notes.picked_note.
 
 let sans = island.sans
 
@@ -50,8 +49,8 @@ fn when_of(n: Notification) -> text {
   n.time.format("%F") == clock.format("%F") ? n.time.format("%H:%M") : n.time.format("%d %b")
 }
 
-// a notification whole, read from the top: who sent it and when, all it says,
-// its buttons at the foot. With none selected, a line for each app.
+// the selected notification: who sent it and when, up to six lines of its text, and its
+// buttons. With none selected, a line for each of the last five apps that sent one.
 component NotePane(n: Notification?) {
   let senders = notifications.all.reverse().map(x => x.app.name).distinct().take(5)
   Pane {

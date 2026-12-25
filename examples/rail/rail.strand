@@ -1,9 +1,9 @@
-// rail.strand: a slim rail down one edge of each monitor, for a compositor whose
-// windows scroll (niri) and at home on Hyprland, sway and labwc. From the top: the
-// workspaces as stops on a line, the one you are on opened into a map of its
-// windows; then what is going on, and the clock. Everything else slides out from
-// behind the rail: a drawer with a page for each thing (point at it, click it, or a
-// key), a command palette, and notifications.
+// rail.strand: a slim rail down one edge of each monitor, made for a compositor whose
+// windows scroll sideways (niri); it works on Hyprland, sway and labwc too. From the top:
+// the workspaces as stops on a line, the one you are on opened into a map of its windows;
+// then the status symbols, and the clock. Three things slide out from behind the rail: a
+// drawer with pages for windows, notifications, media, network, sound and the system (point
+// at a symbol, click it, or press a key), a command palette, and new notifications.
 //
 // It needs the fonts Adwaita Sans and Material Symbols Rounded. The settings are in
 // rail.toml, the colours and sizes in theme.strand.
@@ -23,7 +23,8 @@
 //   hl.bind("SUPER + N", hl.dsp.exec_cmd("strand toggle cards.open_key"))
 //   hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("strand set audio.sink.volume +5%"), { locked = true, repeating = true })
 // A key for one page: `strand set drawer.go sound` (or spaces, notes, player,
-// networks, machine). The files say what the keys do once something is open.
+// networks, machine). The keys that work inside the drawer are listed in drawer.strand,
+// the palette's in finder.strand.
 
 enum Side { left, right }
 

@@ -1,7 +1,7 @@
-// status.strand: what is going on, at the foot of the rail. Each symbol is the door
-// to a page of the drawer: point at it for a look, click it to keep the page open
-// (and take the keyboard). The wheel over the speaker sets the volume, over the
-// battery the brightness, and over the note the song. The order is the one below.
+// status.strand: the status symbols at the foot of the rail. Each opens a page of the
+// drawer: point at it for a look, click it to keep the page open (and give it the keyboard).
+// The wheel over the speaker sets the volume, over the battery the brightness, and over the
+// note the song. To reorder them, move the `Door`s below.
 
 component Status(s: Screen) {
   col { gap: 2; align: center

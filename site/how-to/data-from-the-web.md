@@ -145,23 +145,26 @@ fields, found by name:
 - a key in quotes is one name exactly as written: `= "dc:creator"`,
   `= "@href"` for the attribute alone.
 
-The root element is the document, so a key starts below it. A key's
-first name is searched for further down when the root has none: `=
-item` finds the items under RSS 2.0's `channel` and beside RSS 1.0's.
-The first element found holding that name gives all its matches, not
-every one in the document: a GPX track paused once has two
-`<trkseg>`s, so `= trkpt` reads the first one's points, and a list of
-a `type Seg { trkpt: [Point] }` reads both.
+The root element is the document, so a key starts below it. When the
+root does not hold a key's first name, Strand looks for it further down:
+`= item` finds the items under RSS 2.0's `channel` and beside RSS 1.0's.
+The key then reads the matches inside the first element that holds that
+name, not every match in the document. A GPX track paused once has two
+`<trkseg>`s, so `= trkpt` reads only the first one's points. To read
+both, declare `type Seg { trkpt: [Point] }` and read a list of it.
 
 The type you declare decides the shape. A field typed as a list takes
 every element of its name, one or many; a single type takes the first.
-A command's output or a file that is text, read as a list, is its
-lines, an item each: a port per line read as `[int]` is `[22, 80,
-443]`, blank lines are none, and JSON lines (`jq -c`) read as a list of
-your `type` are a record each. A line is one value: `pidof` printing
-PIDs separated by spaces, read as `[int]`, is reported and left out,
-so print one per line (`pgrep`). Inside a JSON or XML document, text
-of several values is not one item of a list of numbers either.
+
+Plain text read as a list, from a command or a file, gives one item per
+line. A port per line read as `[int]` is `[22, 80, 443]`, blank lines
+are skipped, and JSON lines (`jq -c`) read as a list of your `type` give
+a record each. Each line must hold one value: `pidof` prints its PIDs on
+one line, separated by spaces, so read as `[int]` that line is reported
+and left out. Use a command that prints one per line, such as `pgrep`.
+In a JSON or XML document too, a text holding several values is not an
+item of a list of numbers.
+
 An element read as `text`, a number or a `Date` is its text, so
 `<title>` is a `text` and `<size units="bytes">42</size>` an `int`;
 read as a record, the same element gives its attributes and children.
@@ -197,23 +200,27 @@ default, an item that does not convert is left out of its list, and
 A command or a file can also hold markup meant to be shown, not data:
 an HTML fragment, or the Pango `<span foreground="#e06c75">92%</span>`
 that bar scripts print. A field typed `text` reads such a document as
-written, tags and all, when it holds none of the service's fields or is
-a single element of text, such as `<b>CPU</b>`. A field named `text`
-reading the element's own text does not count as one held, so `{ text:
-text }` keeps the script's markup. Show it with `markup: html`, which
-draws bold, italics, links and the other styles of
-[Showing HTML text](html-text.md). A `span`'s attributes are not
+written, tags and all, in two cases: the document holds none of the
+service's fields, or it is a single element of text, such as
+`<b>CPU</b>`. A field named `text` can also mean an element's own text,
+but that does not make the document hold the field, so `{ text: text }`
+keeps the script's markup.
+
+Show it with `markup: html`, which draws bold, italics, links and the
+other styles of [Showing HTML text](html-text.md). A `span`'s attributes are not
 drawn: Pango's `foreground` and `size` are not HTML, so
 `<span foreground="#e06c75">92%</span>` shows `92%` in the text's own
 `color`. To colour a value, have the script print it as data, such as
 `{"text": "92%", "alert": true}`, and pick the colour in the config.
 `markup: basic` knows only `b`, `i`, `u`, `a` and `img`, and shows a
-`span`'s tags as written. A document that holds any of the fields is
-data: a `text` field it lacks is empty, and a `from listen` line keeps
-that field's last value. So is a document that starts with an XML
-declaration (`<?xml …?>`) or a DOCTYPE: its element gives its text. A
-`text?` field reads `null` for a key the document lacks, as it would in
-JSON.
+`span`'s tags as written.
+
+A document that holds any of the fields is data. So is one that starts
+with an XML declaration (`<?xml …?>`) or a DOCTYPE, and its element
+gives its text without the tags. In data, a `text` field the document
+lacks is empty, and a `from listen` line keeps that field's last value.
+A `text?` field reads `null` for a key the document lacks, as it would
+in JSON.
 
 ## Dates
 

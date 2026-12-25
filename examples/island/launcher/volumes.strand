@@ -1,8 +1,7 @@
-// volumes.strand: the launcher's Drives page (Alt+D, offered while a drive is
-// plugged in), drawn in the launcher (launcher.strand): each drive's filesystems,
-// Enter mounting or unmounting one, and the drive made safe to remove. Named
-// volumes since `drives` is Strand's service. The launcher reads what is here as
-// volumes.found_drives and volumes.picked_volume.
+// volumes.strand: the launcher's Drives page (Alt+D, offered while a drive is plugged in):
+// each drive's filesystems, which Enter mounts or unmounts, and a row that ejects the drive.
+// The file can't be named drives.strand, since `drives` is one of Strand's own services.
+// launcher.strand draws the page, and reads volumes.found_drives and volumes.picked_volume.
 
 let mono = island.mono
 

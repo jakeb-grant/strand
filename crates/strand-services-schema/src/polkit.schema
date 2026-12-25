@@ -79,9 +79,9 @@ service polkit {
   /// answer was typed). An answer typed before the dialog closed is never
   /// given to the next request; what is typed after it opened again is
   /// the new request's, so clear the input in `on show` and when you
-  /// `choose` another user. After a refusal an answer typed before the check
-  /// asks again waits for that question, and only a secret one (not
-  /// `echo`) takes it. Pass a password to nothing else: the config is
+  /// `choose` another user. After a refusal, an answer sent before the check
+  /// asks again waits for its next question, and is used only if that is a
+  /// secret one (not `echo`). Pass a password to nothing else: the config is
   /// trusted code, and a declared action's arguments can be read by
   /// every user in the process list.
   action respond(answer: text)

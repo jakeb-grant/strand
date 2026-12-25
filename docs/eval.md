@@ -8,10 +8,10 @@ as "a node whose layout does not move is not drawn elsewhere while
 something else animates". Each run leaves a page a person can scrub
 through and a text trace a program can read.
 
-It exists because two animation bugs were found only by eye, in a shell in
-daily use. Both were a few frames of bars dipping out of an island and
-coming back. The regression scenarios reproduce them, and the
-mutants prove the scenarios catch them. Curated scenarios, the regression
+It is for glitches that last a few frames, such as bars that dip out of
+the box that holds them and come back. The regression scenarios reproduce
+bugs Strand has had, and the mutants, patches that put such a bug back,
+prove the scenarios catch them. Curated scenarios, the regression
 scenarios and an effect matrix catch the next bug of that kind before it
 ships. The checks catch the breakage they predict; every scenario and
 matrix cell is also held to an approved recording of its run, which
@@ -36,6 +36,13 @@ strand-render through its `eval-hooks` feature, and its surface leg runs
 strand-surface against the fake compositor strand-fake-wayland, which is
 only ever a dev-dependency of the root's crates. docs/internal/decisions.md
 (`eval-sandbox`) records why each part is the way it is.
+
+A name in parentheses below, such as (eval-rules-4), is the track of
+decisions.md that records that part. "Set D" and the like are held-out
+sets: scenarios written without sight of the rules, to test them
+([internal/eval-triage.md](internal/eval-triage.md)). "Bug 24" and the
+like cite a retired testing log, which
+[internal/README.md](internal/README.md) says how to read.
 
 ## Quick start
 
@@ -174,7 +181,7 @@ expect still #after
 
 A committed scenario is any scenario outside `eval/scenarios/local/`. It
 may name only files inside `eval/` and the bundled fonts. The parser
-refuses anything else, so an owner's config or fonts never reach a gate.
+refuses anything else, so your own config and fonts never reach a gate.
 eval/fixtures/images/ holds the images scenarios draw: `art.png` (60 × 40,
 four coloured quarters and a dot), `app.png` (24 × 32), `ramp.png` (a
 27 × 13 ramp) and `spinner.gif` (four 16 × 16 frames of a quarter ring
@@ -281,8 +288,7 @@ advance the clock.
   and hands render in its diff, as in the shell (so does `set
   system.reduced_motion …`). It works both ways against the header: a
   scenario whose header says `reduce_motion = true` starts reduced and a
-  `reduce-motion off` step turns motion back on (eval-rules-5; before,
-  the header held render reduced for the whole run). Only the twin
+  `reduce-motion off` step turns motion back on (eval-rules-5). Only the twin
   (`--reduced-motion`) is reduced whatever the steps say.
 - `scale S` (with `screens`: the main screen's).
 - `screen NAME` (fidelity): the focused screen, by name; a step on a
@@ -493,10 +499,7 @@ size or detached (a centred panel that shrinks moves; a bar's zone moves
 the panels after it), and a popup moves with its parent. Its buffer is
 the configured size at the screen's scale as the surface manager sizes it
 (`buffer_size`: times the scale, rounded half away from zero at a
-fractional one, as `wp_fractional_scale_v1` says). Before, every layer
-surface lay at 0,0 and buffers were rounded up, so a centred panel's
-shrink and a 1.25 buffer one pixel wide differed from the compositor's
-(held-out set D's launcher-filter and edge-shift-centre).
+fractional one, as `wp_fractional_scale_v1` says).
 
 **Posed margins** (eval-rules-6). With `compositor_poses`, a layer
 surface's frame commits with the margins the surface manager sends for
@@ -509,9 +512,8 @@ tells render where it lies (as the host's `send_origin` does after
 no offset (the manager sends none). The trace keeps `origins` at rest
 and records how far the compositor put each posed surface from there
 (`shifts`); the checks' view of the screen moves a posed surface by its
-`shifts`, not by the offset render asked for. Before, the trace moved it
-by the offset itself and nothing read the margins, so a wrong sign in
-them (held-out set H's bottom-anchor mutant) was invisible.
+`shifts`, not by the offset render asked for, so a wrong sign in the
+margins shows.
 
 ## Trace
 
@@ -674,7 +676,7 @@ and `placement`'s `pose` read (eval-rules-6):
 - per frame, `shifts` (see Driver).
 
 All but `flow` are in the digest when a frame has any; none is in a
-recording, so no reference changed with them.
+recording.
 
 What `continuity`'s `track` and `still`, `twin`'s `still` and
 `coherence`'s `reach` read (eval-rules-8):
@@ -893,7 +895,7 @@ says a node moves, not how, so it does not exempt from them; only an
   outside 0..1; linear and bounce easings none), so a critically damped
   `$motion.effects` colour never passes its end and none passes back
   past where it started. With no sample naming its curve, or an elastic
-  easing, the old -0.5..1.5 holds. A moving target (eval-finish): a
+  easing, the range -0.5..1.5 holds. A moving target (eval-finish): a
   colour sent to a token the same change's theme swap re-resolves (a
   tile lit with `$accent` by the click that swaps the palette) chases
   a target that springs too, and a spring from rest draws a weighted sum
@@ -966,10 +968,10 @@ says a node moves, not how, so it does not exempt from them; only an
   motion of its own or inherited that carries it (a glide, a slide, a
   lift, a scroll, a fling, keyframes, time; not a size spring or a
   stagger, which lay out), authored geometry, or a scroll. A clip a
-  springing size sets is `held`'s to judge. Set E's module swap: an
-  exiting text whose width springs to 0 wraps taller, and the bar's other
-  modules are laid out below its 30 px for seven frames; set E's
-  correct scenarios, the gate and the matrix lay nothing so. `give way`: a full row's children give way by
+  springing size sets is `held`'s to judge. This catches, for example, an
+  exiting text that wraps taller as its width springs to 0, so that the
+  bar's other modules are laid out below its 30 px.
+  `give way`: a full row's children give way by
   `shrink`, an ellipsised text's min-content is 0 and a surface root never
   widens to its content (design.md "Layout", decisions.md wave3-pixels),
   so an ellipsised text drawn whole is never laid past its surface's
@@ -987,8 +989,8 @@ says a node moves, not how, so it does not exempt from them; only an
   more (`loose`), an ellipsised text, a `col` or `box` all of whose
   children could, or a `row` that holds one and is not full itself.
   Computed from the declared props and the boxes drawn, never by the
-  product's layout. A long label that stopped wrapping pushed a card's
-  children past its row (held-out set G's wrap mutant). A child with a
+  product's layout. This catches a long label that stops wrapping and
+  pushes a card's children past its row. A child with a
   width of its own counts as rigid even though CSS lets it shrink to its
   content, so a row that overflows beside one is not judged. `held`
   (eval-rules-2): "a node whose size springs clips its content while it
@@ -1018,9 +1020,7 @@ says a node moves, not how, so it does not exempt from them; only an
   under the node on its way (held on the frame, or a row under it not
   shaped: a box is laid out without a text that has not landed,
   late-text-dip; unshaped-enter), and so is a pose with no rest frame
-  beside it. Until unshaped-enter the trace recorded an `enter` pose's
-  opacity, offset and scale only, so `other axis` held exits alone; it
-  records an enter's width and height now, as an exit's. `shadow`
+  beside it. `shadow`
   (eval-rules-2): "Shadows enlarge the buffer but not the input region"
   (design.md "Layout"): the buffer keeps an overhang for its shadows'
   reach at rest (decisions.md wave3-pixels), so a box at rest (no
@@ -1061,9 +1061,9 @@ says a node moves, not how, so it does not exempt from them; only an
   eval-coverage-4), unless a list's window mounted them since they were
   last gone (a row a list's window brings back does not play its enter;
   integration-r7: the driver records each node logic created with
-  `window` set, a declared fact, where eval-coverage-4 read the
-  renderer's own `ENTER` bits, so a remount that skipped its enter was
-  excused). Child `n` is due `n` steps (at most
+  `window` set, a declared fact, since the renderer's own `ENTER` bits
+  would excuse a remount that skipped its enter). Child `n` is due `n`
+  steps (at most
   1 s) after the batch's change, a period before its first frame but
   never before its surface's previous paint (eval-finish): on a
   surface's first frame (a panel opening with its children, or opened
@@ -1090,9 +1090,7 @@ says a node moves, not how, so it does not exempt from them; only an
   shows at rest and plays no enter, as `vanish` reads it) and reduced
   motion. A child waiting for its turn is hidden at opacity 0 at its
   pose, and the trace records a hidden row's own scale and turn (the
-  pose's), so it is read as on its pose until it moves (eval-finish:
-  the row was recorded at scale 1, which read as leaving a scale pose on
-  its first frame).
+  pose's), so it is read as on its pose until it moves (eval-finish).
 - **`pop-out`** (in `vanish`). "A removed subtree plays `exit`, then
   unmounts" (design.md "Poses"). The last frame an exiting node is drawn
   in shows it at its exit pose (its `exit`, else its `enter`): its own
@@ -1186,21 +1184,21 @@ says a node moves, not how, so it does not exempt from them; only an
   the folding slots' sizes plus `tol`, and starts no glide over a step
   within the parent (a glide's jump less the parent's move: one that
   carries the whole parent, a centred panel shrinking once a fold
-  ends, is not one). Set E's enter-from-zero mutant opened the gap at
-  once and glided the siblings over it. A sibling that shows nothing at
+  ends, is not one). This catches a gap that opens at once with the
+  siblings gliding over it. A sibling that shows nothing at
   both frames (no area, or no opacity), and one whose place among its
   staying siblings changed (a reorder moved it; FLIP glides it), are not
   judged (integration-r5). Its parent too (eval-coverage-3): a parent
   sized by what it holds is laid, across the frame a slot unmounts at
   zero, no larger or smaller than the slots then took plus `tol`, unless
   its own size moves by itself (it springs, exits, or keyframes or time
-  drive it); unmounting a last row whose gap was never folded dropped
-  that gap at once (`wifi-last-row-fold-2`; two neighbours leaving
-  together did so in `toast-stack` and `unhold-flip` until strand-render
-  laid such slots a hair above zero, decisions.md eval-coverage-3). The
-  frame a slot mounts from zero is not judged on the parent: a
-  content-sized parent takes its size at rest then, which is the
-  growth rule the owner is deciding. And on every frame between
+  drive it). This catches a last row whose gap never folds, so that
+  unmounting it drops the gap at once (`wifi-last-row-fold-2`; for two
+  neighbours leaving together, `toast-stack` and `unhold-flip`;
+  decisions.md eval-coverage-3). The frame a slot mounts from zero is not
+  judged on the parent: what a content-sized parent is laid at then is the
+  growth rule's (decisions.md growth), not the fold's. And on every frame
+  between
   (eval-rules-6), from each flex container's `gap:` and the laid boxes
   of its children in order: the gap beside a slot whose size springs to
   or from zero (or that exits to a pose of size zero on the axis) is
@@ -1212,9 +1210,8 @@ says a node moves, not how, so it does not exempt from them; only an
   gives the size). Not judged: a container with `justify: space_*` or a
   child out of flow, a pair either of which has a margin of its own, a
   text not shaped yet, a gap two folding slots share, and a way met in
-  flight. Held-out sets G and H's gap-jump mutants dropped the gap the
-  frame a slot started to fold; the siblings slid by it at once and only
-  references saw it.
+  flight. This catches a gap dropped on the frame a slot starts to fold,
+  which slides its siblings by it at once.
 - **`placement`** (eval-rules-4). The expectation is worked out from the
   declared props (`places`), design.md, spec.md 5.1 and the protocols'
   semantics, never by strand-surface's placement code. The tolerance is
@@ -1297,9 +1294,8 @@ says a node moves, not how, so it does not exempt from them; only an
   is kept only where the outline's point lies on it (kurbo's cubic
   solver returns a spurious root where a corner arc's chord runs along a
   bisector). Not judged: a border along a `shape:` outline or squircle
-  corners, and a `radius:` form it does not read. Held-out sets G and H's
-  inner-radius mutants drew a ring thicker at its corners; only a
-  reference's pixels could see it.
+  corners, and a `radius:` form it does not read. This catches a ring
+  drawn thicker at its corners.
 - **`track`** (in `continuity`, eval-rules-8). A `keyframes` block a
   node plays is a CSS track (design.md "Motion and time", spec.md 6.6):
   at each stop's fraction of a run a prop is that stop's value; between
@@ -1320,9 +1316,9 @@ says a node moves, not how, so it does not exempt from them; only an
   easing, a play from the frame motion is reduced in it, and a frame
   where something else moves the prop (its own spring, an enter or exit,
   a morph, a lean, a jelly, a lift, a prop that reads time). A frame
-  within 1 µs of a run's boundary may read either side. Held-out set
-  I's segment-span mutant eased each segment over the whole run, so a
-  three-stop track snapped 3 px at its stops; only a reference saw it.
+  within 1 µs of a run's boundary may read either side. This catches each
+  segment eased over the whole run, which makes a three-stop track snap at
+  its stops.
 - **`still`** (in `continuity` and `twin`, eval-rules-8). "`reduced_motion`
   turns off loops, time signals and effects" (design.md): a node time
   drives as declared (a `play`, or a prop that reads `t`, `wave(…)`,
@@ -1334,9 +1330,8 @@ says a node moves, not how, so it does not exempt from them; only an
   laid box and its laid size (2 quanta), own opacity (1/255), scale
   (1e-3), turn (0.1°) and the colours and shadows it paints; one finding
   per node and segment. `continuity` holds the run's own reduced frames,
-  `twin` every frame of its reduced re-run, waits included: before, a
-  loop that never settled was compared nowhere (held-out set J's j18
-  pulsed on through a reduced `wait`).
+  `twin` every frame of its reduced re-run, waits included, so a loop
+  that never settles is compared too.
 - **`reach`** (in `coherence`, eval-rules-8). A shadow is CSS's
   box-shadow: the casting box moved by its offset and grown by its
   spread, blurred by a Gaussian of standard deviation half its blur,
@@ -1348,8 +1343,7 @@ says a node moves, not how, so it does not exempt from them; only an
   level (`alpha × (1 − Φ(d/σ)) ≥ 0.5/255`, `σ = blur × s / 2`) and no
   further than `4σ + 2` px, within 4 quanta at the scale and 0.05 px.
   Worked out from the props, never from the flattener's own reach.
-  Held-out set I's blur-ignores-scale mutant blurred by the logical blur
-  at every scale; only references saw it.
+  This catches a shadow blurred by its logical blur at every scale.
 
 `$STRAND_EVAL_RULE_STATS` set (run.sh passes `STRAND_*` in) makes each
 eval-rules-2, -3, -4 and -6 arm say on stderr how much of a run it held
@@ -1376,7 +1370,7 @@ an arm that saw nothing.
   If the check passes, it is an XPASS, which fails the gate until the line
   is removed.
 
-None of these is for making a real finding pass. A finding the owner
+None of these is for making a real finding pass. A finding the maintainer
 accepts gets a scenario that says why.
 
 ## Reference recordings
@@ -1469,51 +1463,11 @@ A node's first line leaves out what is at its default: the first surface,
 (`bg`, `bd`, `sh`, `fg`, `gl`, `pt`, `im`). Several of one kind are joined with `/`
 in paint order; `gl` is a JSON list.
 
-Everything together stays under 6.5 MiB. With each node's paint and glyph
-sources (eval-coverage) it was 4.15 MB, and with the integration's
-scenarios (eval-r3) 4.18 MB. With the scroll, control, placement and
-theme scenarios, the controls' parts and the two input effects
-(eval-coverage-2), and round 4's integration (integration-r4) it was
-5.09 MB; with eval-rules-3's nine scenarios 5.13 MB, and at round 5's
-integration 5.15 MB. With eval-coverage-3's nine scenarios, the image
-effect and the deeper nested FLIP it was 5.58 MB; at round 6's
-integration (integration-r6), with round 6's three regressions, it was
-5.60 MB. With eval-coverage-4's five scenarios, the scroll cells' flick
-and the slider cells' offset box it was 5.96 MB; at round 7's
-integration (integration-r7), with eval-rules-5's and eval-rules-6's six
-scenarios and the round's two regressions, it was 5.99 MB; after its
-second part (the round's fixes and four more regressions), 6.01 MB. With
-eval-coverage-5's twenty scenarios (147 kB: thirteen promoted from round
-8's practice corpus, seven written for the round's gaps, none over 27 kB)
-it was 6.16 MB (6,156,883 bytes). At round 8's integration
-(integration-r8), with E3's and P's regressions and the integration's
-five (scaled-gradient-redraw, glow-overhang, insert-above-view,
-popup-click-away and nested-morph, 35 kB), it was 6.22 MB (6,223,318
-bytes); with eval-finish's three (k-media-card, k-qs-toggles and
-l-app-grid-stagger, 18 kB) it was 6,242,526 bytes; with the review's two
-(call-id-chain and l-grid-reopen-plain-box, 15 kB) and the re-approvals'
-notes written out again it was 6,260,955 bytes; with the stagger cells
-re-recorded for a stagger that numbers only children with an `enter`
-(their batch settles a step sooner, so their recordings are shorter, and
-their notes longer) it was 6,265,539 bytes; with the stagger review's
-two regressions (stagger-plain-turn and stagger-preset-turn, 7 kB) and
-the keyframes cells' notes read again it was 6,273,496 bytes, 18 kB under
-the tripwire: the 155 scenarios 1.14 MB,
-`matrix-60.ref` 2.06 MB and `matrix-144.ref` 3.06 MB, 496 cells each.
-With growth's two regressions (snapped-growth-cut and held-grow-glide,
-19 kB) and the 36 scenarios and 60 matrix cells whose boxes now spring
-over a step re-recorded (longer, with their notes) it is 6,322,836
-bytes: the 163 scenarios 1.18 MB, `matrix-60.ref` 2.07 MB and
-`matrix-144.ref` 3.07 MB, so the tripwire is 6.5 MiB since 2026-10-22
-(decisions.md growth).
 Paint costs little because a field is written only on the ticks it
-changes. Compressed, as git stores it, that was about 530 kB before
-eval-coverage-5, whose files add 44 kB gzipped, and the integration's
-five 9 kB. eval/tests/refs.rs
-holds the total to 6.5 MiB (5 MiB until integration-r4, when the
-references reached 97% of it, and 6 MiB until growth passed it), a scenario's file to 64 KiB and a matrix
-file to 8 KiB a cell. Each is a tripwire for a recording that stopped
-being compact, not a cap on scenarios.
+changes. eval/tests/refs.rs holds everything together to 6.5 MiB, a
+scenario's file to 64 KiB and a matrix file to 8 KiB a cell. Each is a
+tripwire for a recording that stopped being compact, not a cap on
+scenarios.
 
 ### CHANGED
 
@@ -1615,7 +1569,7 @@ The seal is an unkeyed hash of its block. It catches a hand edit made by
 mistake, and nothing more: anyone can recompute it, as `approve` does. The
 approver is a name, not a signature. What makes an approval trustworthy
 is review: the reference diff and its note are in the commit, and the
-owner reads them before a merge.
+maintainer reads them before a merge.
 
 ## Reports
 
@@ -1793,9 +1747,8 @@ scripts/container/run.sh eval promote target/eval/matrix/<cell>@<hz> --as <name>
 `promote` writes a cell's scenario, exactly as it ran, to
 `eval/scenarios/regressions/<name>.scn`. Add `--xfail CHECK --note "why"`
 when the finding stays open. The whole matrix, at 60 and 144 Hz, runs on
-every push as scripts/eval/ci.sh step 6 (about 110 s on the laptop for
-both rates' 930 cells with eval-coverage-2's two input effects, 90 s
-before them), so a branch whose change moves a cell cannot pass CI until that
+every push as scripts/eval/ci.sh step 6 (about 110 s on a laptop for
+both rates), so a branch whose change moves a cell cannot pass CI until that
 cell's new recording is approved. It also runs nightly and on demand in
 `.github/workflows/eval-matrix.yml`, with the mutants.
 
@@ -1806,8 +1759,8 @@ runner. Each run must pass on its own, held to its approved references
 (so a recording that differs from the reference fails that run as
 CHANGED), and every scenario's and cell's trace digest in every run must
 be the first run's: a run that differs anywhere fails the job, and its
-summary names the run and the scenario or cell. A recording the laptop's
-container holds but another machine's lavapipe or scheduler wavers on
+summary names the run and the scenario or cell. A recording that holds in
+one machine's container and wavers under another's lavapipe or scheduler
 shows up there. Locally, `scripts/container/run.sh eval repeat N` (at
 60 and 144 Hz; matrix flags such as `--effects a,b` follow N) runs the
 same, under
@@ -1816,84 +1769,15 @@ for the build.
 
 ## Mutants
 
-`eval/mutants/mutants.txt` pairs patches with regression scenarios. Each
-patch reverts a fix in the product's crates, for example bug 24's flip-open
-and bug 25's hidden-text in crates/strand-render, and bug 23's gpu-regions
-in crates/strand-surface and crates/strand (see Surface leg), popup-still-pose's
-exit-due fix in crates/strand-render (decisions.md eval-r3; its card is `hit:
-none`, since a hit box leaving keeps a surface dirty without the fix,
-decisions.md robustness), and round 4's
-fade-layer-redraw (`redraw`), gradient-far-hue (`cpu-gpu`) and roll-rate
-(`settle`, in crates/strand-scene) fixes (decisions.md shadow-redraw,
-gradient-cpu-gpu and roll-rate), and round 5's border-fade-snap
-(`continuity`, decisions.md border-eps) and text-exit-squeeze (`contain`,
-`expect`; decisions.md bar-blank-on-exit) and clip-carries-rows (`vanish`,
-decisions.md clip-blink) and shrink-keeps-edge (`bystander`, `expect`;
-decisions.md bottom-osd-shrink), and unhold-flip (the same revert as
-shrink-keeps-edge's, on a held centred launcher letting go: `envelope`,
-`contain`; decisions.md integration-r5), and round 6's damage-fraction
-(`redraw`, decisions.md damage-fraction) and, on one regression,
-cross-surface-morph (`expect`, and since eval-rules-5 `coherence`'s
-morph arrival) and morph-group-bounds (`redraw`;
-decisions.md cross-surface-morph), and unshaped-enter (`vanish`; decisions.md
-unshaped-enter), and eval-coverage-3's six coverage mutants, a bug
-planted where that round's curated scenarios reach, each caught by a rule
-on its scenario: standin-stretched (`placement` fit, media-art-expand),
-submenu-parent-geometry (`placement` anchor, tray-submenu-shadow),
-edge-overhang-swapped (`placement` margin, osd-shadow-edges-1_5),
-nested-glide-y (`envelope`, `teleport`, notif-groups-reorder),
-last-fold-half (`continuity` fold, wifi-last-row-fold-2) and
-text-width-rounded-scale (`ink`, bar-split-title-1_25; decisions.md
-integration-r6), and round 7's png-aspect (`placement`), image-redraw
-(`redraw`), dock-drag (`redraw`) and stand-in-fit (`placement` cover;
-decisions.md of each name), eval-rules-6's four (ring-corners-swapped,
-fold-gap-late, ellipsis-min-content-natural and pose-margin-unsent, each a
-second case of a rule that round added) and round 7's owner-shell triage:
-reopen-enters (`vanish`; decisions.md launcher-reopen) and, on one
-regression, flip-undrawn-pass (`bystander`) and frame-lead (`continuity`,
-in crates/strand-scene; decisions.md launcher-flip-pass), eval-rules-8's
-three, each a second case of a rule that round added:
-keyframe-ease-linear (`continuity` track), shadow-offset-unscaled
-(`coherence` reach) and signal-runs-reduced (`continuity` still), and
-round 8's shadow-lift-gaps (`contain` shadow; decisions.md shadow-buffer),
-morph-back-after-idle (`coherence` morph arrival; decisions.md
-morph-memory), and integration-r8's scaled-gradient-redraw (`redraw`),
-glow-overhang (`contain` shadow), insert-above-view (`twin`),
-popup-click-away (`expect`) and nested-morph (`coherence` morph arrival;
-all five decisions.md integration-r8), and eval-finish's four:
-call-id-root (k-media-card) and call-id-chain (the call-id-chain
-regression), each caught where the run stops at the `intend` whose `#id`
-the reverted identity no longer names, hidden-row-look (`stagger`,
-l-app-grid-stagger) and colour-srgb (`colour`, k-qs-toggles: colour
-springs in premultiplied sRGB), and the stagger review's three:
-stagger-plain-turn (the stagger decision's filter undone: every child
-entering together numbered again; `stagger`, the stagger-plain-turn
-regression), stagger-turn-early and stagger-turn-skipped (a turn early
-or skipped, on preset tiles; `stagger`, stagger-preset-turn), and evalfix's offset-retarget-snap
-(`teleport`, offset-out-and-back: a spring retargeted in flight snaps)
-and sizing-clip-open (`contain`, reveal-enter: a `clip: true` box whose
-size springs stops clipping) and ghost-children-undrawn (`vanish`,
-ghost-passengers: a removed subtree's children are not drawn while its
-root plays its exit), and the evalfix review's three: offset-retarget-snap
-again (`continuity`, offset-early-callback: called back before half way
-out, its snap home is less than 0.75 of the excursion `teleport` gives it),
-offset-spring-doubled (`coherence`, offset-out-and-back: an offset's
-spring drawn twice; `teleport` does not catch it there, the doubled
-overshoot widening the segment's travel, decisions.md replay-owner) and exit-dropped (`vanish`, ghost-passengers:
-a removed node with an `exit` gets no ghost), and growth's six, each a
-part of a content-sized box springing over a step of its content undone
-(decisions.md growth): growth-step-flip (`teleport`, osd-edge-margins:
-the pass that starts a step glides only what a change named, so the
-meter jumps with the box's left edge), growth-fill-drawn (`teleport`,
-held-grow-glide: a crossfade's one box left is taken for a fill and
-squeezed with the panel), growth-overshoot-cut (`expect`,
-popup-shrink-centred: the card's overshoot past the buffer squeezed),
-growth-keep-far and growth-exact-origin (`expect`, osd-bottom-grow-1_5:
-a bottom OSD's rows kept to its near edge, or its box placed off the
-exact origin the buffer's resize gives it, move as it grows), and growth-step-clip (`contain`,
-snapped-growth-cut: the boxes that follow the spring stop clipping what
-they hold): 62 in all. A patch listed
-again against another scenario runs as `<name>-<scenario id>`. In a detached worktree of HEAD, each scenario
+`eval/mutants/mutants.txt` pairs patches with the scenarios that must
+catch them. A patch reverts a fix in the product's crates, for example bug
+24's flip-open and bug 25's hidden-text in crates/strand-render, and bug
+23's gpu-regions in crates/strand-surface and crates/strand (see Surface
+leg), or plants a bug for a check to catch. Each line of the file gives a
+patch, its scenario and the checks that must fail under it, and the
+comments say what each patch undoes or plants. A patch listed again
+against another scenario runs as `<name>-<scenario id>`. In a detached
+worktree of HEAD, each scenario
 must pass on HEAD and fail under its patch with at least the checks listed,
 or, for an expected failure written `unmatched:SELECTOR`, stop because
 that selector matches no node (how a name the product loses shows).
@@ -2199,7 +2083,7 @@ and the host's font directories (`/usr/share/fonts`,
 copied, and no other command sees them. It prints what it mounted.
 
 `check --gate` refuses local scenarios, and nothing from them is ever
-committed: a finding in an owner's config becomes a committed scenario
+committed: a finding in your own config becomes a committed scenario
 written from scratch, in the smallest shape that shows it.
 
 ## Live sandbox
@@ -2298,7 +2182,7 @@ scripts/container/run.sh eval approve target/eval/latest/live-shell --note "why"
 ```
 
 A scenario that is to be committed is moved to `eval/scenarios/curated/`
-(or written from scratch from it, for an owner's config) and given an
+(or written from scratch from it, for your own config) and given an
 `about`.
 
 **Driving it without a window's keyboard.** It reads commands on stdin,
@@ -2314,15 +2198,15 @@ own, with a virtual pointer and keyboard, and reads grim's shots.
 
 ## Replaying a glitch report
 
-Built (decisions.md report; features.md "Glitch reports"). The owner
-types `strand report <words>` on the live shell (design.md "Reporting
-a glitch") and may replay it on the desktop; the agent reads the same
-files, or replays it in the container:
+You type `strand report <words>` on the live shell (design.md "Reporting
+a glitch") and can replay the report on the desktop. A coding agent reads
+the same files, or replays the report in the container (decisions.md
+report; features.md "Glitch reports"):
 
 ```text
-strand replay [report-dir] [--no-open] [options]    # the owner; default: the newest report
+strand replay [report-dir] [--no-open] [options]    # default: the newest report
 strand replay clip [report-dir] --from T [--to T] [--node SEL]... [--note TEXT] [--json] [--save FILE.zip]
-                                                    # (replay-clip) a clip of it for the agent ("A clip")
+                                                    # (replay-clip) a clip of it for a coding agent ("A clip")
 scripts/report-view.sh [--no-open] [bundle-dir] [--out DIR]   # an agent, in the container
 ```
 
@@ -2362,8 +2246,8 @@ frames) and opens the viewer in the browser unless
 `--no-open` is given. Agents and tests always pass `--no-open`;
 (replayfix) `--out DIR` copies the run into DIR instead and leaves the
 bundle as it is (someone else's evidence, read only). It
-exits non-zero only when the replay could not run; findings are the
-point, not a failure. It runs the same subcommand as `strand replay`,
+exits non-zero only when the replay could not run; findings do not fail
+it. It runs the same subcommand as `strand replay`,
 with `--out` into the checkout (the bundle is mounted read-only),
 `--no-open` (it opens the copy itself) and `--gpu` (CI's image has
 lavapipe).
@@ -2690,8 +2574,7 @@ frame while anything on it is in flight, a colour's spring too), and
 a motion's end is as uncertain on the replay's clock as its start, so
 it is held to the replay's last paint up to two ticks past the tick
 nearest `drawn_ns`: the replay at rest too, not a frame short of it with a
-spring's last step of colour, which no box shows (the busy session's
-focused chip, 9 levels of blue off on 2,976 px). A replay paint that
+spring's last step of colour, which no box shows. A replay paint that
 damaged nothing keeps no image; its pixels are the image kept before
 it. It names each row as `nodes.json` does, with its own
 travel and fade (the larger of its move since the frame before and
@@ -2776,8 +2659,7 @@ and says where it first parts from it:
   back as the same length read back as the same `x`s, so the replay
   starts the cell with the later entry of each, and a note names the
   cell and how many entries it lost (`vm::json::keys_read_as_one`,
-  `ReplayLog::keys_read_as_one`; the owner's answer, decisions.md
-  dictionary);
+  `ReplayLog::keys_read_as_one`; decisions.md dictionary);
 - (services) each config's write to a service the ring recorded (a
   `WRITE`: `audio.sink.muted = true`; from version 3 an item's write,
   a `LOCAL` keyed record) against the writes the replay's own handlers
@@ -2888,9 +2770,9 @@ in the theme's tokens, light and dark; at a phone's width nothing
 scrolls the page sideways.
 
 **A clip** (replay-clip; `eval/viewer/clip.js`, `replay::clip`,
-decisions.md replay-clip 2026-10-22). What the owner hands the agent
-about a glitch seen in a replay: these elements, these frames, where
-each was drawn and where it rests. On the page:
+decisions.md replay-clip 2026-10-22). What you hand a coding agent about
+a glitch seen in a replay: these elements, these frames, where each was
+drawn and where it rests. On the page:
 
 - **When**: drag across the timeline (the slice is a band on it), or
   press `[` and `]` while scrubbing (`Start here [`, `End here ]`);
@@ -3035,7 +2917,7 @@ A trace from a strand-eval before these says, per block, `not in this
 trace` (`strand replay <report>` again records them); the input is
 still listed, each move's place read from its step.
 
-**Its fidelity, honestly.** For each surface the clip is of: the frames
+**Its fidelity.** For each surface the clip is of: the frames
 the slice shows of it (their paint ticks: those painted in the slice,
 and apart, the one drawn before it and held at its start); the verdict
 compared one frame of a surface with the live shell, the last before
@@ -3096,7 +2978,7 @@ from its data URIs by clip.js; the parity test holds the two equal.
 **A replay's report, packed** (replayfix; `report::pack`, decisions.md
 replayfix 2026-10-21). A minute of a real shell is a thousand painted
 frames, each repeating almost every node row and almost every pixel of
-the one before: the owner's 80.6 s bundle wrote 273–336 MB per replay
+the one before: unpacked, one 80.6 s bundle wrote 273–336 MB per replay
 (index.html 94–110 MB with the whole trace inline and no image that
 fitted its 15 MB budget, so every frame was a wireframe; trace.json
 101–109 MB; 1,089–1,312 whole frame PNGs, 118 MB), and twenty reports
@@ -3133,13 +3015,12 @@ are kept. A replay's report keeps each thing once:
   stay data URIs (a page opened from `file://` that drew images loaded
   beside it could not read their pixels back for its difference views).
 
-Measured on the owner's bundle (container, the whole window): 15.5 MB
-(index.html 7.9 MB, trace.json 3.5 MB, 1,312 frame files 3.8 MB, of
-which 6 whole), from 336 MB by the same build unpacked; every frame
-drawn from its pixels; the page shows its first frame 0.7 s after
-loading in headless Chromium, with a 40 MB heap. Every other run's
-report, the references and the digests are as before: the packing is
-only how a replay's report is written.
+Packed, that bundle's replay (in the container, the whole window) is
+15.5 MB (index.html 7.9 MB, trace.json 3.5 MB, 1,312 frame files 3.8 MB, of
+which 6 whole), from 336 MB by the same build unpacked. Every frame is
+drawn from its pixels, and the page shows its first frame 0.7 s after
+loading in headless Chromium, with a 40 MB heap. Only a replay's report is
+packed: every other run's report, the references and the digests are not.
 
 **Findings are hints** (replay-owner; decisions.md owner-2026-10-21).
 In a replay the checks' findings come after the verdict and the
@@ -3188,23 +3069,19 @@ only a replay that cannot run does.
   frames (4 px on a bottom OSD); only an `expect still` holds it, since
   the label is laid elsewhere in the resized surface and carried by its
   parent's glide, which `bystander`, `envelope` and `pushed` excuse.
-- **Growth on a content-sized surface** (integration-r5; decided at
-  growth, 2026-10-22). The growth glide (`glide_origin`) is gone: the
-  owner chose a box that springs over the step (design.md "Growth
-  springs"), so a bottom panel growing no longer glides its card past
-  its bottom and a centred card no longer glides by half the growth;
-  held-glides' scenarios (`snapped-growth-cut`, `held-grow-glide`) are
-  in the gate. The label nudged by a parent's glide (above) and
-  `osd-edge-margins`' cut were read with the growth glide and were not
-  probed again. A shrink is fixed (bottom-osd-shrink); at scale 1.5 a
-  held bottom OSD's last row is laid 1 px off on two frames as its row
-  folds (the held root's placement rounding, popup-shrink's rule).
+- **Growth on a content-sized surface** (decisions.md growth). A
+  content-sized box springs over a step of its content's size (design.md
+  "Growth springs"); `snapped-growth-cut` and `held-grow-glide` hold it in
+  the gate. The label nudged by a parent's glide and `osd-edge-margins`' cut
+  (both above) were measured with an earlier growth glide, since removed,
+  and have not been probed again. At scale 1.5 a held bottom OSD's last row
+  is laid 1 px off on two frames as its row folds (the held root's placement
+  rounding, popup-shrink's rule).
 
 - **An image's pixels are not recorded** (eval-coverage-3). `im` holds
   where a decode is drawn and at what size, and `placement`'s `fit` judges that
   placement against the file's own size; what the decode holds is not
-  seen. (`decode_png`'s per-side rounding, which this left open, is fixed
-  and caught: png-aspect.)
+  seen.
 - **A morph's arrival is read from its first frame and its steps**
   (`coherence` morph arrival, eval-rules-5). The trace carries each
   node's `morph` name and each surface's origin, so a card that pops in
@@ -3232,9 +3109,7 @@ only a replay that cannot run does.
   `drag:` source lifts it and moves it, but the release delivers no
   `drop:` to the target under it (the run notes "a drop is not delivered
   by the sandbox yet"), so a reorder by drag and drop runs only as far
-  as the lift and the flight. A dock dragged that way found a partial
-  redraw that leaves a strip of the sibling it flies over (decisions.md
-  eval-coverage-4), left out of the gate until it is fixed.
+  as the lift and the flight.
 - **What the eye sees of a posed surface** (eval-rules-5). A row is cut
   by its buffer where it is drawn in it and by the output (the
   scenario's `screen`) where the compositor's pose puts it; a
@@ -3281,7 +3156,7 @@ only a replay that cannot run does.
   and each node's fills, borders, shadows, text colours and glyph
   sources as the flattened scene gives them, not a pixel hash. vello_cpu
   picks its SIMD level from the CPU it runs on, and nothing here shows
-  one hash agreeing between the laptop's container and GitHub's runners.
+  one hash agreeing between a local container and GitHub's runners.
   So a colour that snaps instead of springing, springs the wrong way or
   ends wrong, a shadow left behind its box, a crossfade's weight and a
   roll drawing the wrong text are CHANGED; what the raster then does with
@@ -3347,8 +3222,7 @@ only a replay that cannot run does.
   so damage widened by older frames (ages 2 and 3) is not compared.
   On the GPU leg it compares against a fresh device, allows one step per
   channel, and only synthetic traces have shown it failing there. The
-  step was measured on the laptop's lavapipe: the first nightly on
-  GitHub's runners must show no `redraw` failure on the GPU leg.
+  step was measured on one laptop's lavapipe.
 - **The live sandbox runs the CPU leg, live** (eval-live). No surface
   leg, no GPU, no twin or determinism run: those are `check`'s, on the
   recording. Surfaces are drawn at buffer scale 1 to the stage whatever
@@ -3361,19 +3235,17 @@ only a replay that cannot run does.
   ring keeps the last `--ring` frames; a session stops at `--max-frames`
   painted frames (record and restart). The checks run when paused (or
   every two seconds while playing), over the whole session so far.
-- **A replay is as faithful as its report** (built, decisions.md
-  report). See "Replaying a glitch report" for what a replay cannot
-  reproduce and how it says so.
-- **Gaps the blind sets K and L left** (eval-finish, for later; none
-  is fixed). No rule holds a text's alignment inside its box, so a label
-  drawn at the wrong side of its own box passes the rules (L's m-l13).
-  `tiling` misses a 1 px seam from rounding at a fractional scale (L's
-  m-l08). No gate scenario has a shadowed surface under a pose the
-  compositor applies at a scale (L's m-l15). A new shadow layer that
-  starts at its resting strength instead of growing in is caught only by
-  references (K's m-k12). An image sliding off-centre in its box is
-  caught only by references, and the CHANGED summary does not name the
-  image (K's m-k19).
+- **A replay is as faithful as its report** (decisions.md report). See
+  "Replaying a glitch report" for what a replay cannot reproduce and how it
+  says so.
+- **Known gaps in the rules** (eval-finish; none is fixed). No rule holds
+  a text's alignment inside its box, so a label drawn at the wrong side of
+  its own box passes the rules. `tiling` misses a 1 px seam from rounding at
+  a fractional scale. No gate scenario has a shadowed surface under a pose
+  the compositor applies at a scale. A new shadow layer that starts at its
+  resting strength instead of growing in is caught only by references. An
+  image sliding off-centre in its box is caught only by references, and the
+  CHANGED summary does not name the image.
 - **The renderer's other wall-clock reads stay wall-clock**: an exit's
   stall, GPU promotion and device retries, the busy window. Their waits
   are set so they never fire in a run.

@@ -136,7 +136,7 @@ pub enum AppsCall {
 )]
 #[derive(Store, Clone, Debug, Default, PartialEq)]
 pub struct Apps {
-    /// Every installed app, keyed by `id`, by name.
+    /// Every installed app, keyed by `id`, sorted by name.
     #[store(keyed)]
     pub all: Vec<App>,
 }

@@ -1,6 +1,6 @@
 // network.strand: the drawer's page for the network and Bluetooth: both switches, the
 // networks in reach and the devices known and near. Enter joins or leaves; a network
-// that wants a password asks for it on its row, and Esc there changes your mind.
+// that wants a password asks for it on its row, and Esc there cancels.
 
 state asking = ""             // the network whose password is being asked for
 state secret = ""

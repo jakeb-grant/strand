@@ -20,11 +20,10 @@ strand --version
 prints the version and the commit it was built from, such as
 `strand 0.1.0 (a764f45c0d1e)`.
 
-This site follows the newest build of `main`, and a release can be
-older than its pages: an example that names something a release does
-not have gives load errors there. To build from the pages as they
-are, install the newest build of `main` instead,
-[edge](#releases-and-edge):
+These pages describe the newest build of `main`. A release can be older,
+and an example that uses something your release does not have yet gives
+errors when you load it. To have everything the pages describe, install
+the newest build of `main`, called [edge](#releases-and-edge):
 
 ```sh
 curl -fsSL https://strand.jacobgrant.dev/install.sh | sh -s -- --edge
@@ -78,8 +77,8 @@ lists its options.
   ([the lock screen's helper](#the-lock-screens-helper)).
 - `strand-dev` is the language server and the inspector
   ([Editor setup](../tools/editor.md)).
-- `strand-eval` is the sandbox `strand replay` runs
-  ([Reporting a glitch](../tools/reporting.md)).
+- `strand-eval` is the program `strand replay` uses to play back a saved
+  glitch report ([Reporting a glitch](../tools/reporting.md)).
 
 `$XDG_DATA_HOME/strand` takes the place of `~/.local/share/strand` when
 `XDG_DATA_HOME` is set, and `--bin-dir DIR` puts the links in another
@@ -123,8 +122,8 @@ There are two channels:
 
 - **Releases** are tagged `v0.1.0` and so on, on GitHub. The script
   installs the newest one unless you ask for another.
-- **Edge** is the newest build of `main`. A push to `main` that passes
-  CI replaces it, unless a newer push has come by then.
+- **Edge** is the newest build of `main`. It is replaced as changes land
+  there and pass CI.
 
 ```sh
 curl -fsSL https://strand.jacobgrant.dev/install.sh | sh -s -- --edge
@@ -135,12 +134,10 @@ updates to the newest edge build, until `--release` switches back.
 `--version 0.1.0` installs that release and switches back too. An edge
 build names its channel: `strand 0.1.0 (edge, a764f45c0d1e)`.
 
-A build on either channel passed CI first, including the compositor
-matrix and this script installing, updating and removing it on fresh
-Ubuntu and Arch systems. Every release also passed the lock screen's
-tests in their VM. So did every edge build: they run on each commit
-`main` publishes, on its branch or on `main`, and on `main` every night as
-well.
+Both channels publish only builds that passed CI. It tests Strand on
+sway, Hyprland, niri and labwc, tests the lock screen, and installs,
+updates and removes Strand with this script on fresh Ubuntu and Arch
+systems.
 
 ### Checking a download
 
@@ -195,7 +192,7 @@ Ubuntu.
 
 ### What you need to build it
 
-- **Rust 1.97 or newer.** The workspace sets `rust-version = "1.97"`.
+- **Rust 1.97 or newer.**
 - **The development files of fontconfig, xkbcommon, Wayland, PipeWire
   (with SPA) and PAM**, found through `pkg-config`, plus clang and
   libclang. On Ubuntu 24.04:
@@ -218,8 +215,8 @@ cargo build --release -p strand -p strand-auth
 This writes two programs into `target/release/`:
 
 - `strand`, the shell and its command line;
-- `strand-auth`, the lock screen's helper. It is the only program in
-  the workspace that links libpam.
+- `strand-auth`, the lock screen's helper, and the only one of the two
+  that needs PAM.
 
 Put both in the same directory on your `PATH`, for example:
 
@@ -229,11 +226,9 @@ cp target/release/strand target/release/strand-auth ~/bin/
 strand --version
 ```
 
-When the helper is missing, `strand run` and `strand check` say where
-to put it: beside the `strand` that is running, with `cargo install
---locked --path crates/strand-auth --root <prefix>` when that `strand`
-is in `<prefix>/bin`, else by copying `target/release/strand-auth` into
-its directory.
+If your config has a `lock` and the helper is missing, `strand run` and
+`strand check` print the command that builds it and the directory to put
+it in, beside your `strand`.
 
 ### Without the GPU backend
 
@@ -254,7 +249,7 @@ Two more programs live in the same repository, outside the shell:
   `cargo build --release -p strand-dev`. See
   [Editor setup](../tools/editor.md) and
   [the inspector](../tools/inspector.md).
-- `strand-eval`, the sandbox that replays a glitch report:
+- `strand-eval`, which replays a glitch report:
   `cargo build --release --manifest-path eval/Cargo.toml`. It is a
   workspace of its own, so it lands in `eval/target/release/`. Put it
   beside `strand`. See [Reporting a glitch](../tools/reporting.md).
@@ -277,9 +272,8 @@ Some features need one more protocol:
 Hyprland blurs layer surfaces through its own layer rules instead:
 `strand compositor-rules` prints the rules for your config, to paste
 into your Hyprland config. Strand never applies them itself. They are
-Lua (`hl.layer_rule`) by default, and `--classic` prints hyprlang
-`layerrule` lines for a hyprlang config, which Hyprland reads no more
-from 0.57.
+Lua (`hl.layer_rule`) by default. `--classic` prints `layerrule` lines
+for a hyprlang config, which Hyprland 0.57 and later do not read.
 
 On Hyprland, paste them before anything else. Hyprland fades and slides
 layer surfaces as they appear and change, over the motion Strand draws,
@@ -295,8 +289,8 @@ Strand also uses these when the compositor offers them:
 compositor offers, with its version.
 
 The `workspaces`, `windows` and `wm` services read sway's, Hyprland's
-and niri's own IPC. On a compositor without one of those adapters, the
-windows and workspaces come from the standard protocols:
+and niri's own IPC. On any other compositor, the windows and workspaces
+come from the standard protocols:
 `ext-foreign-toplevel-list-v1`, `zwlr_foreign_toplevel_management_v1`
 and `ext-workspace-v1`.
 

@@ -240,10 +240,9 @@ pub fn page(helps: &[Help]) -> Result<String, String> {
     }
     let mut o = String::from(
         "# The `strand` command\n\n\
-         Everything `strand` does is one of its commands: `strand <command> [args]`. \
-         This page is made from what the binary prints for `strand --help` and for each \
-         command's own `--help`, and the site's build checks it against the binary, so it \
-         lists exactly the commands and flags `strand` has.\n\n## Commands\n\n\
+         Run a command as `strand <command> [args]`. `strand --help` prints this list in \
+         a terminal, and `strand <command> --help` what one command takes.\n\n\
+         ## Commands\n\n\
          | Command | What it does |\n| --- | --- |\n",
     );
     for (name, about) in &commands {

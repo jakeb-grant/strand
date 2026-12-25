@@ -2,7 +2,7 @@
 
 # Elements
 
-Every element is written `kind [positional] { props; children }` (spec.md, section 6.1). `element text(text -> text)` means the positional is a `text` that fills the `text` prop. A prop marked `<->` may be bound two-way; an inherited prop reaches every descendant.
+Every element is written `kind [positional] { props; children }` ([spec.md, section 6.1](../spec.md#61-elements-and-the-call-shape)). `element text(text -> text)` means the positional is a `text` that fills the `text` prop. A prop marked `<->` may be bound two-way; an inherited prop reaches every descendant.
 
 ## Prop groups
 
@@ -52,7 +52,7 @@ What every element accepts. Every visual prop springs; `x`, `y`,
 | `blur_fallback` | `BlurFallback` | What to draw when the compositor cannot blur. |
 | `backdrop` | `Filter` | A filter over your own content behind it: `backdrop: blur(16)`. |
 | `clip` | `bool` | Clips its children to its rounded shape. |
-| `hit` | `HitArea \| none` | Its hit area: `hit: grow(6)` enlarges it for small targets; `hit: none` takes no input in its own box (the pointer passes through to what is below), while its children take theirs. On a surface's root it lets the pointer through to what is behind the surface wherever none of its nodes takes input: write it among the surface's own props, and on each box inside that should let the pointer through too, since a box without it, a plain `col` included, takes the pointer across its whole box whether it draws or not: `panel P { width: 300; height: 200; hit: none; col { hit: none; button "Send" { on click { … } } } }` takes the pointer only on the button. On a `trigger: hover` popup that draws nothing, a top-level element with `hit: none` gives the popup's input region its children's boxes instead of its own. |
+| `hit` | `HitArea \| none` | Its hit area: `hit: grow(6)` enlarges it for small targets; `hit: none` takes no input in its own box (the pointer passes through to what is below), while its children take theirs. To let the pointer through to what is behind a surface wherever none of its nodes takes input, write `hit: none` among the surface's own props and on each box inside that should let it through. A box without it, a plain `col` included, takes the pointer across its whole box whether it draws or not: `panel P { width: 300; height: 200; hit: none; col { hit: none; button "Send" { on click { … } } } }` takes the pointer only on the button. On a `trigger: hover` popup that draws nothing, a top-level element with `hit: none` gives the popup's input region its children's boxes instead of its own. |
 | `cursor` | `CursorShape` | The pointer's shape while it is over it: `cursor: pointer` on a link, `grab` on a handle (`when pressed { cursor: grabbing }`), `ew_resize` on a grip. The innermost node under the pointer with one decides, and while a press is held the one it went down on does; an `input` shows `text` unless it says otherwise, anything else the default arrow. Set through `wp_cursor_shape_v1`, or the cursor theme where the compositor lacks it. |
 | `tooltip` | `text` | A tooltip shown on hover. |
 | `filter` | `Filter \| [Filter]` | Colour filters on its subtree: `filter: grayscale(1)`, or a list. |
@@ -71,8 +71,8 @@ What every element accepts. Every visual prop springs; `x`, `y`,
 | `stroke.wave` | `float, length` | A wavy stroke: its amplitude and wavelength. |
 | `stroke.cap` | `Cap` | The line caps. |
 | `stroke.dash` | `length, length` | Dash and gap lengths. |
-| `focus` | `bool` | Makes it focusable, with any value: Tab, Shift+Tab and a click reach it (`input`, `list`, `button`, `slider` and `segmented` are focusable without it). True, it takes keyboard focus when shown, and again whenever it turns true while its surface has the keyboard (`focus: mode == search`). Focused, Return or space runs its `on activate` if it has one, else `on click`; an `input` and a `list` have their own Return, which runs `on activate` once a press as well, space types in an `input`, and on a `scroll` or `list` it pages and clicks nothing. |
-| `arrows` | `Arrows` | Arrow keys inside it move focus to the nearest focusable element that way, by their laid-out boxes: `arrows: focus`, and `focus_wrap` to go round from one end to the other. They stay inside the nearest one, and an element that uses an arrow itself keeps it: a focused `input`'s caret, a `list`, a `slider`, a `segmented`'s Left and Right, and a `scroll` along the way it runs. A `scroll` that holds the next element shows it. |
+| `focus` | `bool` | Makes it focusable, with any value: Tab, Shift+Tab and a click reach it (`input`, `list`, `button`, `slider` and `segmented` are focusable without it). When true, it takes keyboard focus when shown, and again whenever it turns true while its surface has the keyboard (`focus: mode == search`). While it is focused, Return or space runs its `on activate` if it has one, else its `on click`, once a press. In an `input` or a `list` Return has its own meaning, which also runs `on activate` once a press. Space types in an `input`, and pages a `scroll` or `list` without clicking. |
+| `arrows` | `Arrows` | Arrow keys inside it move focus to the nearest focusable element that way, by their laid-out boxes: `arrows: focus`, and `focus_wrap` to go round from one end to the other. Inside nested elements with `arrows`, focus stays in the innermost one. An element that uses an arrow itself keeps it: a focused `input`'s caret, a `list`, a `slider`, a `segmented`'s Left and Right, and a `scroll` along the way it runs. A `scroll` around the element that gets focus scrolls to show it. |
 | `enter` | `Pose \| PoseName` | The pose it enters from: `enter { opacity: 0 }`, `popin(0.8)`, `slide(top)`, `fade` or `slidefade`. `exit` mirrors it unless given. |
 | `exit` | `Pose \| PoseName` | The pose it leaves by; the subtree unmounts once it has played. |
 | `transition` | `SwapTransition \| SwapKind` | How its content swaps on `if`, `pages` and image changes: `wipe(left)`, `disc`, `dissolve` or `pixelate`; `none` for no mask. |
@@ -85,7 +85,7 @@ What every element accepts. Every visual prop springs; `x`, `y`,
 | `on middle` | A middle click. |
 | `on scroll(dy: float, dx: float)` | A scroll: `on scroll(dy) { … }`. |
 | `on drop(value: any, at: int)` | Something was dropped on it: a `drag:` source's value or a `Drop` from another program, and the index it landed at. |
-| `on key(key: Key)` | A key press (and each repeat) while it or something in it has focus. `on key(k) { … }` only observes: the key still does its default. With patterns it claims the keys: `on key "ctrl+n", "down" { … }` runs for those, the innermost claim first, and stops their default and every other handler; `(k)` after the patterns gives the key, and `propagate()` passes it to the next claim out, with the default still stopped. Modifiers are `ctrl`, `shift`, `alt` and `super`, exact; a letter is `"a"` or `"shift+a"`; a single other character (`"?"`, `"1"`) is what the key types, written with no `shift`; named keys are a table of xkb's in any case (`Escape`, `Page_Down`, `F5`; spec.md 6.7 lists it), `esc`, `enter`, `tab`, `space`, `up`, `down`, `left`, `right`, `pgup`, `pgdn`, `backspace` and `del`, and any name starting `XF86` or `dead_`, unchecked. With Ctrl, Alt or Super a key also matches by its Latin name. |
+| `on key(key: Key)` | A key press (and each repeat) while it or something in it has focus. `on key(k) { … }` only observes: the key still does its default. With patterns it claims the keys: `on key "ctrl+n", "down" { … }` runs for those, the innermost claim first, and stops their default and every other handler; `(k)` after the patterns gives the key, and `propagate()` passes it to the next claim out, with the default still stopped. Modifiers are `ctrl`, `shift`, `alt` and `super`, and match exactly: `"n"` is not Ctrl+N. A letter is `"a"` or `"shift+a"`. Any other single character (`"?"`, `"1"`) is what the key types, written with no `shift`. Other keys go by name, in any case: `esc`, `enter`, `tab`, `space`, `up`, `down`, `left`, `right`, `pgup`, `pgdn`, `backspace`, `del`, or an xkb name such as `Escape`, `Page_Down` or `F5`. An unknown name is a load error that suggests the closest, but any name starting `XF86` or `dead_` is taken unchecked. With Ctrl, Alt or Super a key also matches by its Latin name, so `ctrl+n` works on a Russian layout. |
 | `on key_release(key: Key)` | A key let go while it or something in it has focus. It only observes. |
 | `on activate` | It was chosen: a click or Return on a `list`'s row (the row's handler, or the list's if it has none), Return in an `input` with no `nav:` list, or Return or space on any other focused node, though space only types in an `input` and pages a `scroll` or `list`. A pointer's click runs it only on a `list`'s row: elsewhere it runs `on click`, so a `button` the mouse should press needs `on click`. One press of a key runs it once, however long the key is held. |
 
@@ -107,7 +107,7 @@ Also every prop and event of [`node`](#node).
 | `keyboard` | `Keyboard` | Keyboard focus: `none`, `on_demand` or `exclusive`. |
 | `anchor` | `Anchor` | Where it sits on the screen: `anchor: top_right`. |
 | `attach` | `Edge` | Grows out of an edge with concave fillets: `attach: top`. |
-| `scrim` | `color` | A colour dimming what is behind it, on a `popup` or `panel`: `scrim: $shadow.alpha(0.3)`. A single-pixel buffer, so it costs nothing; a gradient has no single-pixel form. |
+| `scrim` | `color` | A colour dimming what is behind it, on a `popup` or `panel`: `scrim: $shadow.alpha(0.3)`. It takes a plain colour, not a gradient, and costs nothing to draw. |
 | `inhibit_idle` | `bool` | While it is shown, the compositor does not go idle (no screensaver, dimming or lock by timeout): `bar Top { inhibit_idle: caffeine }`. |
 
 | Event | |
@@ -127,9 +127,9 @@ An arc or ring gauge: `arc { value: cpu.usage; sweep: 270deg; stroke:
 4, $accent }`. Its line is its `stroke:`: the width (4 px unset), the
 value's paint (else `color`, else `$accent`) and the styles (`cap`,
 `dash`). Its box is square, `size:` (24 px unset), drawn on its
-smaller side; `width` and `height` size the box too, never the line
-(one `width` beside a `size:` and no `stroke:` is warned, its fix
-`stroke`).
+smaller side; `width` and `height` size the box too, never the line.
+`strand check` warns about a `width` beside a `size:` with no `stroke:`
+and suggests `stroke`.
 
 It takes no children.
 
@@ -148,7 +148,8 @@ Also every prop and event of [`node`](#node).
 element bar: surface
 ```
 
-A bar, on every monitor with `screen` in scope.
+A bar, on every monitor by default: one instance per monitor, with that
+monitor in scope as `screen`.
 
 It is a surface, written at the top level of a file.
 
@@ -270,8 +271,8 @@ element file(text -> path)
 Keeps a file in step with the theme: `file "~/.cache/strand/colors.css"
 { template: "colors.css.tmpl"; run: ["reload-colors"] }`. Allowed at
 the top level as well as in a tree, where `when` can change its
-props; it draws nothing. Written atomically when its text would
-change, and caught up at boot.
+props; it draws nothing. It is written atomically, when its text
+changes, and when the shell starts if the file on disk differs.
 
 It takes no children.
 
@@ -288,19 +289,21 @@ element graph(float | [float] -> value): node
 ```
 
 A sparkline with its own history: `graph cpu.usage { history: 60s }`.
-Only the new column repaints. Of a value that exists at file scope (a
-service field, or an expression over service fields, file-level
-`let`s, `state`s and settings, and constants) it shows the last
-`history` as soon as it mounts, with time asleep as a gap; of one
-tied to a list item, a component's parameter or `let`, an element's
-state or the animation clock, or with a `history` that is not a
-constant (a literal, or a file-level `let` of one), what came since
-it mounted. A list is several series in one graph, each with its own
-history, drawn over one another against one `range`, the first at the
-back: `graph cpu.cores`, `graph [cpu.usage, memory.usage] { color:
-$accent, $tertiary }`. Its columns are whole periods of the boot
-clock, the same columns whenever its frames come, and its value does
-not spring: `smooth` eases it.
+Only the new column repaints.
+
+It shows the last `history` as soon as it mounts, with time asleep as
+a gap, when two things hold: its value exists at file scope (a service
+field, or an expression over service fields, file-level `let`s,
+`state`s and settings, and constants), and its `history` is a constant
+(a literal, or a file-level `let` of one). Otherwise it shows what came
+since it mounted: a value tied to a list item, a component's parameter
+or `let`, an element's state or the animation clock is not kept.
+
+A list is several series in one graph, each with its own history,
+drawn over one another against one `range`, the first at the back:
+`graph cpu.cores`, `graph [cpu.usage, memory.usage] { color: $accent,
+$tertiary }`. Its columns are fixed steps of time, whatever the frame
+rate, and its value does not spring: `smooth` eases it.
 
 It takes no children.
 
@@ -309,7 +312,7 @@ Also every prop and event of [`node`](#node).
 | Prop | Type | |
 | --- | --- | --- |
 | `history` | `duration` | How much history it keeps and shows (60 s when unset). |
-| `range` | `(float \| auto, float \| auto) \| auto` | The values its bottom and top stand for: `range: 0, 100`; `auto` (or `auto` for one end, `range: 0, auto`) fits what it shows, on a 1, 2, 5 ladder, growing at once and narrowing only once the values shown fit four fifths of a smaller step (0 to 1 when unset). A value outside a fixed range is drawn at its nearer end. |
+| `range` | `(float \| auto, float \| auto) \| auto` | The values its bottom and top stand for: `range: 0, 100` (0 to 1 when unset). `auto`, or `auto` for one end (`range: 0, auto`), fits what it shows, in round steps (1, 2, 5, 10, 20, 50 and so on). It grows at once, and narrows only once the values shown fit four fifths of a smaller step. A value outside a fixed range is drawn at its nearer end. |
 | `style` | `GraphStyle` | `line` (a line through its values), `steps` (each value held flat across its column, snapped to whole pixels, with square risers) or `bars` (a bar per value, `line_width` wide and `gap` apart). |
 | `color` | `color \| [color]` | The line's colour (inherited when unset, as every node's), or a list, one per series (taken in turn when there are more series than colours; one colour serves them all). |
 | `fill` | `paint \| [paint]` | The paint under the line, laid over the graph's box (a gradient fades as written: `linear(180deg, $accent.alpha(0.4), $accent.alpha(0))`), or a list, one per series; under `style: bars`, the bars' own paint. |
@@ -417,8 +420,9 @@ Also every prop and event of [`node`](#node).
 element list: node
 ```
 
-Virtualised; arrow keys move the selection, and `axis` and `columns`
-lay it out as a strip or a grid, the arrows following.
+A scrolling list of rows with a selection. It is virtualised: only the
+rows near the view are mounted. `axis` lays it out as a strip and
+`columns` as a grid, and the arrow keys follow that layout.
 
 Focused, arrows move its selection, Return activates the selected row, once
 a press however long it is held, and Right (Down on a horizontal list) opens
@@ -431,9 +435,9 @@ Also every prop and event of [`node`](#node).
 | Prop | Type | |
 | --- | --- | --- |
 | `snap` | `bool` | A wheel step or a touchpad's lift settles with a row's start at the view's start, as a `scroll`'s `snap`, rows not mounted yet included. |
-| `selected_index` | `int?` | The row its selection starts on, from 0, in place of the first: `selected_index: names.index_of(n => n == current)`. It is selected where the list would start on its first row (it mounts, its page comes back, its `nav:` input's text changes), and again whenever the value changes, until the user moves the selection. A row not there yet is waited for: nothing is selected meanwhile, `selected_index` reads the row, and it is selected when the row arrives. Null starts as a list without it does. `results.selected_index` reads a start in the tick that sets it, so what reads that shows the start's row from the first frame, except when a `nav:` list's surface gets the keyboard again: it starts on its start as the keyboard enters, which `results.selected_index` reads a tick later, as it reads the keys. |
+| `selected_index` | `int?` | The row its selection starts on, from 0, in place of the first: `selected_index: names.index_of(n => n == current)`. It is selected whenever the list would start on its first row (it mounts, its page comes back, its `nav:` input's text changes), and again whenever the value changes, until the user moves the selection. If the list does not have that row yet, nothing is selected until the row arrives, though `results.selected_index` (for `id: results`) already reads its number. With null the list starts as one without this prop does. What reads `results.selected_index` shows the starting row from the first frame, except when a `nav:` list's surface gets the keyboard again: then it follows a tick later. |
 | `wrap` | `bool` | Arrows and `next()` and `prev()` go round from one end to the other. Page keys, Home and End stop at the ends. |
-| `axis` | `Axis` | Which way its rows run: `vertical` (the default) or `horizontal`, a strip scrolled and virtualised along x, as tall as its tallest row laid out unless given a height, with each row filling that height unless it has its own. On a horizontal list Left and Right move the selection, Up and Down don't, and Down opens a popup the row holds, and Up closes one opened from another. In an `input` with `nav:` to one, Left and Right stay the caret's, unless a claim takes them. `both` is a check error, since a list has one line of rows to move along. |
+| `axis` | `Axis` | Which way its rows run: `vertical` (the default) or `horizontal`, a strip scrolled and virtualised along x, as tall as its tallest row laid out unless given a height, with each row filling that height unless it has its own. On a horizontal list Left and Right move the selection. Up and Down don't: Down opens a popup the row holds, and Up closes a popup opened from another. In an `input` with `nav:` to one, Left and Right stay the caret's, unless an `on key "left"` claims them. `both` is a check error, since a list has one line of rows to move along. |
 | `columns` | `int` | A grid in one list: `columns: 4` puts four rows on each line, each a fourth of the list's width with `gap` between, on lines as tall as their tallest row. Up and Down move a line, Left and Right one row and not past a line's end, except with `wrap`, Page keys a view of lines, and `next()` and `prev()` one row. Down from above an empty cell of a short last line goes to the last row. In an `input` with `nav:` to one, Left and Right stay the caret's. With `axis: horizontal`, a check error. |
 
 ### `lock`
@@ -444,8 +448,10 @@ element lock: surface
 
 The lock screen, on `ext-session-lock`: on every monitor its
 `screens:` picks (every one by default), one instance a monitor
-sharing the lock's `state`s, timers and `on change` handlers. It is
-exempt from reload and fails closed.
+sharing the lock's `state`s, timers and `on change` handlers. An edit
+to it waits until the session is unlocked. If the lock itself fails, the
+session stays locked and a built-in password field is shown; if it fails
+on one of several monitors, that one shows a plain background.
 
 It is a surface, written at the top level of a file.
 
@@ -502,7 +508,7 @@ Also every prop and event of [`node`](#node).
 | Prop | Type | |
 | --- | --- | --- |
 | `value` | `float` | How full it is, in `range` (0 to 1 when unset); a value outside it is drawn at its nearer end. |
-| `range` | `(float \| auto, float \| auto) \| auto` | The values its ends stand for: `range: 0, 100`; `auto` (or `auto` for one end, `range: 0, auto`) follows the values it showed in the last minute, on a 1, 2, 5 ladder (0 to 1 when unset); it moves when the meter draws, so it narrows at the first change after a burst is a minute old. |
+| `range` | `(float \| auto, float \| auto) \| auto` | The values its ends stand for: `range: 0, 100` (0 to 1 when unset). `auto`, or `auto` for one end (`range: 0, auto`), fits the values it showed in the last minute, in round steps (1, 2, 5, 10, 20, 50 and so on). It is worked out when the meter draws, so after a burst it narrows at the first change once the burst is a minute old. |
 | `track` | `paint` | The paint of the unfilled part. |
 | `wave` | `float` | A wavy fill's amplitude; 0 is flat: `wave: media.playing ? 3 : 0`. |
 
@@ -599,7 +605,8 @@ Also every prop and event of [`node`](#node).
 element popup: surface
 ```
 
-Anchored to its parent element; nests (tray menus).
+A small surface anchored to its parent element, such as a menu. Popups
+nest, as a tray menu's submenus do.
 
 It mounts its children only while shown.
 
@@ -610,7 +617,7 @@ Also every prop and event of [`surface`](#surface).
 | `trigger` | `PopupTrigger` | What opens it: `open` (the default), its `open:` prop; `hover`, the pointer. A `trigger: hover` popup opens while the pointer is on the element it is anchored to (after `delay`), stays open while the pointer is on that element or on the popup (popups opened from it too), and 200 ms more to cross the gap, or while a drag that started in it goes on. It never takes the keyboard, and opening one closes the other `trigger: hover` popup open from the same surface. Its `open:` (never two-way) opens it from code and holds it open while true; then the pointer holds it as usual. |
 | `delay` | `duration` | How long the pointer rests on the element before a `trigger: hover` popup opens. At once by default. |
 | `grace` | `duration` | How long a `trigger: hover` popup stays open after the pointer leaves both it and its element, to cross the gap. 200 ms by default. |
-| `anchor` | `Anchor \| PopupAnchor` | Where it opens: below the element it is anchored to (the default; a submenu beside its row, on the side `left`, `right`, `top` or `bottom` names), or `pointer`, where the press on its element that opened it went down: a context menu at the click, down and to the right of it, kept inside the screen. Opened with no press (a key, a timer, a hover) it opens at its element; a later press on its element that leaves it open moves it there. |
+| `anchor` | `Anchor \| PopupAnchor` | Where it opens. Unset, that is below the element it is anchored to (on a bar, away from the bar's edge). A popup inside a popup, such as a submenu, opens beside its row, on the side `left`, `right`, `top` or `bottom` names. `pointer` opens it where the press on its element went down, for a context menu at the click: down and to the right of it, kept inside the screen. Opened with no press (a key, a timer, a hover) it opens at its element; a later press on its element that leaves it open moves it there. |
 
 | Event | |
 | --- | --- |
@@ -692,12 +699,12 @@ element slider: node
 A slider: `slider { value: <-> audio.sink.volume }`. Dragged, it
 writes values in its `range`: `slider { value: <-> percent; range: 0,
 100 }`. Laid out taller than wide (`width: 24; height: 160`), it runs
-upward: its value grows from the bottom (its written `width` and
-`height` decide, else its laid-out box; one growing from a written 0,
-`width: 0; grow: 1`, runs along that axis; a drag keeps the way it
-began). Focused: Left and Down step down, Right and Up step up, Page keys
-go ten steps and Home and End to the ends, a step being its `step:`, else
-a hundredth of its range.
+upward: its value grows from the bottom. Its written `width` and
+`height` decide that, else its laid-out box. With one written 0 and a
+`grow` (`width: 0; grow: 1`) it runs along that axis. A drag keeps the
+direction it began in. Focused: Left and Down step down, Right and Up
+step up, Page keys go ten steps and Home and End to the ends, a step
+being its `step:`, else a hundredth of its range.
 
 It draws a track, its filled part and a knob in the middle of its
 box, and its look is a few props: `color` paints the filled part and
@@ -836,8 +843,8 @@ element thumbnail(Window | Screen -> source): node
 A live thumbnail of a window (`thumbnail w`), or a still of a screen,
 taken each time it is shown (`thumbnail screen`). The still is taken
 before the surface showing it appears, so on its own screen it shows
-what was there, not that surface; one shown later in a surface
-already on screen is taken then, and holds that surface. Inside a
+what was there, not that surface. One shown later, in a surface
+already on screen, is taken then and includes that surface. Inside a
 `lock` it is the still taken just before the lock covered the
 screen; a monitor plugged in while locked (a replug included) has
 none, and draws nothing, so the lock's own `bg` shows there. With

@@ -20,8 +20,9 @@
 
 ## Changes move on springs
 
-Change a value and its prop moves there. Spring curves are theme tokens
-you can retune, and a prop can choose its own after `~`.
+When a value changes, whatever it controls animates to the new one. Spring
+curves are theme tokens you can retune, and a single property can use its
+own, written after `~`.
 
 <p><a href="concepts/motion.html">Motion</a></p>
 
@@ -41,9 +42,9 @@ Strand watches your config. When you save, what you changed animates to
 its new value, and the rest keeps its state, an open popup or the text
 typed into a launcher.
 
-Every name, field and type is known before the shell starts. A save that
-does not check leaves the last good shell running, and the check says
-what is wrong and where, and usually how to fix it.
+Every name, field and type is known before the shell starts. A save with
+errors leaves the last good version running, and the check says what is
+wrong and where, and usually how to fix it.
 
 <p><a href="concepts/live-reload.html">Live reload</a></p>
 
@@ -71,7 +72,7 @@ bar Top {
 <a href="reference/elements/index.html"><b>Reference</b><span>Every element, service, type and function.</span></a>
 </nav>
 
-<p class="note">Rather start from a finished shell? <a href="gallery.html">Four whole ones to copy</a>, each a folder of files.</p>
+<p class="note">Rather start from a finished shell? <a href="gallery.html">Four complete shells to copy</a>.</p>
 
 <p class="note">Strand runs on sway, Hyprland, niri and labwc, and every build is tested on all four.</p>
 

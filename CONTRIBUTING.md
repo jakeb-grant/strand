@@ -1,11 +1,10 @@
 # Contributing to Strand
 
-Strand is a toolkit for desktop shells that people live in all day: a
-bar, a launcher, notifications, a lock screen. It favours function over
-spectacle, and it aims to let a shell do anything a person would
-reasonably want from one. Strand has one maintainer, and that shapes
-what follows: bug reports are welcome today, and code from outside is
-taken in small pieces.
+Strand is a toolkit for building desktop shells: a bar, a launcher,
+notifications, a lock screen. It puts function ahead of visual effects,
+and aims to let a shell do anything a person would reasonably want from
+one. One person maintains it, so bug reports are the most useful thing
+you can send, and pull requests need to be small and agreed on first.
 
 ## What helps most
 
@@ -20,19 +19,17 @@ taken in small pieces.
 
 ## What Strand declines
 
-The builtin services already cover most of a desktop, so the bar for a
-new one is high. A service starts as a declaration in a config
-(`from dbus`, `from poll`, `from listen`, `from file`) or as a
-[plugin](https://strand.jacobgrant.dev/guide/plugins.html). It becomes
-a builtin only when those cannot express it and most desktops have the
-thing it talks to.
+New builtin services are rarely added, because a config can already
+declare its own (`from dbus`, `from poll`, `from listen`, `from file`) or
+use a [plugin](https://strand.jacobgrant.dev/guide/plugins.html). A
+service becomes a builtin only when neither of those can do the job and
+most desktops have the thing it talks to.
 
-The language changes rarely. A proposal has to pass the question
-`docs/design.md` asks of every change: does it remove a concept, or add
-one?
+The language also changes rarely. A change that removes a concept from it
+is easier to accept than one that adds a concept.
 
 Strand is for Wayland compositors on Linux. X11, other operating
-systems and effects that exist only to be looked at are out of scope.
+systems and purely decorative effects are out of scope.
 
 ## Reporting a bug
 
@@ -50,9 +47,9 @@ A saved report holds a recording of the shell's input, every service's
 state, a picture of each surface, the picture files the config draws
 and a copy of the config with its settings and theme files, comments
 included. The recording leaves out typed characters, and nothing from
-the lock screen is in it. Window titles, notification text, network and
-device names, the host name and whatever text a surface showed are.
-Read it before attaching it to a public issue.
+the lock screen is in it. It does contain window titles, notification
+text, network and device names, the host name and any text a surface
+showed. Read it before attaching it to a public issue.
 
 A fault in the lock screen, the admin password dialog, the login screen
 or the installer is not for the issue tracker. [SECURITY.md](SECURITY.md)
@@ -93,13 +90,13 @@ CI runs the whole suite on the pull request.
 
 ## Answering for what you submit
 
-Which tools you write with is your business, AI tools included. What
-matters is who answers for the work:
+Use any tools you like, AI tools included, as long as you can answer for
+the result:
 
 - Submit only what you have read, understood and run. A pull request
   whose author cannot explain it is closed.
-- Write issues and comments yourself. Text pasted into the tracker
-  unread wastes the one maintainer's time.
+- Write issues and comments yourself, and do not paste in generated text
+  you have not read.
 
 ## Licence
 

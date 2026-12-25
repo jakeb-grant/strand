@@ -1,24 +1,23 @@
-// lock.strand: the lock screen, on every monitor. It grows out of the island over the
-// desktop as it was: a blurred, dimmed copy of the screen fades in over it, the island
-// swells and drops to the middle, and the time, the date and a field for your password
-// rise into it one after another. Left alone a few seconds it rests: the field slips away
-// and the island settles round the time; any key or touch wakes it, and the key you
-// pressed is already in the field. It glows softly as you type, flares red and shakes at
-// a wrong password, and opens its padlock as it lets you in: the island shrinks back up
-// into the bar and the blur fades off the desktop, then the session unlocks (Strand waits
-// at most a second for that). While music plays, what is playing hangs under it.
-// Nothing moves while nothing happens, so a locked laptop left alone draws nothing.
-// Only your password takes it down. If anything in it breaks, Strand shows its own
-// password field instead. Everything you would tune is in the first block.
+// lock.strand: the lock screen, on every monitor, over a blurred and dimmed picture of the
+// desktop. The island grows to the middle of the screen and shows the time, the date and a
+// field for your password. After `lock_rest` without input it shrinks to the time and the
+// date; any key or touch brings the field back, and the key you pressed is already in it. A
+// wrong password turns it red and shakes it. While music plays, the track shows under it.
 //
-// The launcher's Lock, `loginctl lock-session` and whatever locks on idle or sleep all
-// ask logind, and logind's request puts it up. Try it with a second way in at hand (a
-// text console: Ctrl+Alt+F2) before you rely on it.
+// Only your password takes it down. The closing animation plays before the session unlocks
+// (Strand waits at most a second for it). If anything in this file breaks, Strand shows its
+// own password field instead.
+//
+// The colours, sizes and timings to change are the `let`s at the top.
+//
+// It comes up when logind is asked to lock: by the launcher's Lock, by
+// `loginctl lock-session`, or by whatever locks your session on idle or sleep. Before you
+// rely on it, try it with a second way in at hand, such as a text console (Ctrl+Alt+F2).
 
 // colour (island.strand's palette)
 let lock_ink   = $surface_lowest              // the island
 let lock_edge  = linear(180deg, $fg.alpha(0.16), $fg.alpha(0.05))   // its hairline, lit from above
-let lock_night = $shadow                      // behind it all, where a monitor has no still
+let lock_night = $shadow                      // shown where there's no picture of the desktop
 let lock_glow  = $accent                      // the light it gives off as you type and as it opens
 
 // the desktop behind it
@@ -64,8 +63,8 @@ on change secret after 900ms { listening = false }
 // PAM takes a moment to refuse one; what was typed meanwhile goes as soon as it has
 on change auth.busy { if !auth.busy && queued { queued = false; if secret != "" { auth.submit(secret); secret = "" } } }
 
-// at rest only while there is nothing to say: no half-typed password, no check under way, no PAM text
-// (a refusal keeps until you type again, but it rests over it)
+// at rest only with no half-typed password, no check under way and no message from PAM.
+// After a wrong password it still rests, and shows the refusal again when it wakes
 let resting = locked && idle.after(lock_rest) && secret == "" && !auth.busy && auth.message == ""
 let card_now = resting ? rest_h : card_h
 let halo = !locked ? lock_glow.alpha(0.5) : flare ? $red.alpha(0.4) : lock_glow.alpha(listening ? 0.2 : 0)
@@ -95,8 +94,8 @@ lock {
       y: (screen.height / 2 - card_now / 2 - lock_gap_top) ~ lock_swell
       x: (nudge ? 10 : 0) ~ lock_shake
       opacity: 1 ~ lock_mist
-      // it fades in as it grows: at full strength from the first frame, it would blank the island's
-      // icons on the still before dropping off them
+      // it fades in as it grows: solid from the first frame, it would cover the island in the
+      // picture of the desktop before it has moved away from it
       enter { width: lock_island_w; height: lock_island_h; y: 0; opacity: 0 }
       exit { width: lock_island_w; height: lock_island_h; y: 0; opacity: 0 }
       stack { width: 100%; height: 100%; clip: true

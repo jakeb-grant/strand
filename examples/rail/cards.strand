@@ -1,7 +1,7 @@
-// cards.strand: a notification is a card that slides out of the rail, beside the bell,
-// the newest at the bottom and three at most. A click opens it, a right click clears
-// it, and one left alone goes after its time to wait in the drawer; the pointer on a
-// card holds it. The open drawer takes their place.
+// cards.strand: new notifications, as cards that slide out of the rail beside the bell, the
+// newest at the bottom and three at most. A click opens one, a right click clears it. One
+// left alone goes after its time, but not while the pointer is on it, and stays listed in
+// the drawer. No cards show while the drawer or the palette is open.
 //
 // Bind in the compositor:  strand toggle cards.open_key    (the newest opens)
 //                          strand toggle cards.clear_key   (the newest goes)

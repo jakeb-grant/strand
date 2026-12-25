@@ -1,6 +1,6 @@
 // line.strand: the workspaces of a monitor as stops on a line down the rail. An
 // empty one is a dot, one with windows its number, and the one on screen opens into
-// a map of its windows. A click goes there, the wheel goes to the next or the last,
+// a map of its windows. A click goes there, the wheel goes to the next or the previous one,
 // and pointing at a stop shows its windows in the drawer.
 //
 // The map is the screen turned to run down the rail: left is up. Where the

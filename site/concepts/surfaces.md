@@ -111,23 +111,23 @@ declared at the top level of a file is one for the whole shell.
 
 ## A panel the size of what it holds
 
-A compositor may animate every resize of a surface, so a panel that resizes to open
-or close can twitch at both ends. A panel or OSD whose content sizes it avoids
-resizing in two ways:
+Some compositors animate every resize of a surface, so a panel that resizes as it
+opens or closes can twitch. There are two ways to keep a panel or OSD that is sized by
+its content from resizing:
 
-- **It spans.** Anchored to one edge and sized by its content along that edge
-  (`anchor: top` with no `width`), it takes the whole monitor that way from its first
-  frame and never resizes there. Only its box takes the pointer. A panel centred on
-  both axes does not span, since it would then take the whole monitor both ways.
-- **It keeps.** With a `~` on its size (`size: auto ~ $motion.spatial`), it keeps the
-  largest size it has had, on the axes its content sizes, across restarts, wherever it
-  is anchored. Only the first open under a config resizes, and a save that changes the
-  config starts again.
+- **Anchor it to one edge**, with no size along that edge (`anchor: top` with no
+  `width`). Its surface takes the whole monitor in that direction from its first frame
+  and never resizes there. Only its box takes the pointer. A panel centred on both axes
+  does not do this, since its surface would cover the whole monitor.
+- **Put a `~` on its size** (`size: auto ~ $motion.spatial`), wherever it is anchored.
+  Its surface keeps the largest size it has had, on the axes its content sizes, across
+  restarts. Only the first open resizes, and the first one after you save a change to
+  the config.
 
-`exclusive: true` and `~ instant` do not keep, and a size you write out with a `~`
-(`height: open ? 200 : 28 ~ 100ms`) resizes at each change. For a panel that must not
-resize, let its content size it and write `size: auto ~ $motion.spatial`, or `~` with
-any curve but `instant`.
+With `exclusive: true` or `~ instant` the surface does not keep its size, and a size
+you write out with a `~` (`height: open ? 200 : 28 ~ 100ms`) resizes at each change.
+For a panel that must not resize, let its content size it and write
+`size: auto ~ $motion.spatial`, or `~` with any curve but `instant`.
 
 ## Popups
 
@@ -163,7 +163,7 @@ compositor, while `w.move()`, `w.maximize()` and `w.close()` ask it.
 
 `lock { … }` is the lock screen, on the `ext-session-lock` protocol. It
 is on every monitor its `screens:` picks, all of them by default, and a
-monitor it does not pick shows a solid in the lock's `bg`. There is one
+monitor it does not pick shows only the lock's `bg` colour. There is one
 password shared between them, and something in it must call `auth.submit`, or it is a load error, since
 it would have no way out. It fails closed: if anything in it faults, a built-in password field takes
 its place. A save that changes it waits until you unlock. The guide's

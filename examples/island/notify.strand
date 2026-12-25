@@ -1,9 +1,8 @@
-// notify.strand: a notification is the island swelling into a card on the focused
-// monitor: the sender's icon, what it says, a line of what it adds. A new one takes
-// the place of the one showing. Each goes after a few seconds, urgent ones after a
-// few more, held while the pointer is on it. A click opens it, a right click clears
-// it. Until it is opened or cleared it waits on the launcher's Notifications page,
-// and the island shows a bell.
+// notify.strand: notifications. The island on the focused monitor grows into a card with the
+// sender's icon, the summary and one line of the body. A new one takes the place of the one
+// showing. Each goes after `wait` (an urgent one after `urgent_wait`), but not while the
+// pointer is on it. A click opens it, a right click clears it. Until then it is kept on the
+// launcher's Notifications page, and the island shows a bell.
 //
 // Bind in the compositor:  strand toggle notify.open_key   (the one showing opens)
 //                          strand toggle notify.clear_key  (the one showing goes)
@@ -21,8 +20,8 @@ let sans     = island.sans
 let mono     = island.mono
 
 // time (the swell and settle are the island's Swell)
-let fill   = 140ms             // the box this far grown before what it says shows
-let fold   = 360ms             // going, from emptying to back in the island
+let fill   = 140ms             // the text appears this long after the card starts to grow
+let fold   = 360ms             // the card is gone this long after it starts to close
 let wait   = 5s                // how long one shows, at most
 let urgent_wait = 10s          // an urgent one
 

@@ -1,5 +1,5 @@
-// dialogs.strand: what stops you to ask: the password an app needs to change
-// the system (polkit), and the code of a Bluetooth device that is pairing.
+// dialogs.strand: two dialogs: the administrator's password an app needs to change the
+// system (polkit), and the code of a Bluetooth device that is pairing.
 
 component Dialog(glyph: text, label: text, said: text = "") {
   col { width: 400; pad: $space.5; gap: $space.4; radius: $radius.xl; bg: $panel; color: $fg; font: $font.ui

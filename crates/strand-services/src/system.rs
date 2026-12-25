@@ -134,7 +134,8 @@ pub struct System {
     #[store(stream)]
     pub uptime: Duration,
     /// The glitch-report recording is on: Strand keeps the last minute or
-    /// so of what drove the shell in memory for `strand report`.
+    /// so of input and service changes in memory, for `strand report` to
+    /// save.
     /// Writable; false empties it at once, and the choice is kept across
     /// restarts.
     #[store(rw)]

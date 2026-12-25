@@ -1,9 +1,9 @@
 # Services
 
-A **service** is the system as values: the battery, the audio devices,
-the workspaces, the clock. You read its fields in expressions, as you
-read state, and the screen follows them as they change. You never poll
-or subscribe.
+A **service** gives you one part of the system as values: the battery,
+the audio devices, the workspaces, the clock. You read its fields in
+expressions, as you read state, and the screen follows them as they
+change. You never poll or subscribe.
 
 ```strand fragment
 text pct(battery.percent)                        // follows the battery
@@ -35,7 +35,7 @@ field, function, action and event.
 | `keyboard` | Lock keys, layouts and modifiers |
 | `media` | The media players, over MPRIS |
 | `network` | The network, from NetworkManager or iwd |
-| `notifications` | The notification server, which the shell is |
+| `notifications` | The notifications apps send; your shell is the notification server |
 | `outputs` | The monitors' configuration |
 | `polkit` | The admin password dialog, as the session's polkit agent |
 | `power` | The power profile, from power-profiles-daemon |
@@ -81,23 +81,23 @@ UDisks2, power-profiles-daemon, the backlight), the service's
 `available` field says whether it answers, so a config can hide what
 cannot work. A missing daemon never stops the shell.
 
-Every service, built in or your own, also has `ready`: true once a run
-of it is up and has answered, and false before its first values and
-while it is not running. The few the shell fills itself, with no run
-(`screens`, `clock`, `calendar`), are ready from the start. `outputs` and a service you declare `from
-dbus` are also not ready while their source is gone (the compositor's
-output manager, the daemon); a built-in D-Bus service such as `battery`
-or `network` stays ready when its daemon goes, and what it shows then
-is a change. A placeholder reads it
-(`if !workspaces.ready { … }`), and so does a handler that should act on
-the first answer as well as on later changes (see
+Every service, built in or your own, also has `ready`. It is false until
+the service has its first values, and while it is not running. Use it to
+show a placeholder (`if !workspaces.ready { … }`), or in a handler that
+should act on the first values as well as on later changes (see
 [Events and timers](state.md#events-and-timers)).
+
+`screens`, `clock` and `calendar` are ready from the start. `outputs` and
+a service you declare `from dbus` are not ready while their source is
+gone (the compositor's output manager, the daemon). A built-in D-Bus
+service such as `battery` or `network` stays ready when its daemon goes,
+and the values it shows then count as a change.
 
 ## A control panel and a pairing dialog
 
-A panel of controls that would otherwise need a tool each: the power
-profile, which output each app plays to, the default output's modes (a
-headset's call and high-fidelity profiles), and the drives plugged in:
+This panel sets the power profile, which output each app plays to and the
+default output's mode (a headset's call and high-fidelity profiles), and
+mounts, unmounts and ejects the drives plugged in:
 
 ```strand file=controls.strand
 // controls.strand: the power profile, where each app plays, the
@@ -155,8 +155,7 @@ panel Controls {
 ```
 
 - **`power.profile = p`** asks power-profiles-daemon to switch. Only
-  the profiles the machine offers are in `power.profiles`. If the daemon
-  settles on another profile right after, Strand asks once more.
+  the profiles the machine offers are in `power.profiles`.
 - **`st.move_to(dev)`** sends one app's sound to `dev`, where it stays
   when the default output changes; `st.device` is the output it plays
   to now.

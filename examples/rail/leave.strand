@@ -20,8 +20,8 @@ export let commands: [Command] = [
 ].filter(c => c.id == "suspend" ? session.can_suspend : c.id == "reboot" ? session.can_reboot
   : c.id == "off" ? session.can_power_off : true)
 
-// a command to run, set from here and from the palette: done at once if it is a safe
-// one, else on the second ask
+// a command to run, set from the System page and from the palette: done at once if it is
+// `sure`, else on the second ask
 export state ask = ""
 on change ask {
   let c = commands.find(c => c.id == ask)

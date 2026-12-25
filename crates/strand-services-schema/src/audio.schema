@@ -129,8 +129,7 @@ service audio {
   /// visualiser of one's own (`let v = audio.levels(audio.sink, 32)`,
   /// drawn by a `canvas`); `audio.levels(audio.source, 1)[0]` is a
   /// microphone's level. Its meter runs while a reader of `audio` is
-  /// visible and something evaluates `levels` for that device; one no
-  /// evaluation has asked for within a second stops. `bars` is at most
-  /// 512.
+  /// visible and something evaluates `levels` for that device, and stops
+  /// a second after the last time it did. `bars` is at most 512.
   fn levels(device: AudioDevice, bars: int = 16) -> [float]
 }

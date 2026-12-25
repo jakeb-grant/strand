@@ -1,6 +1,6 @@
 # Live reload
 
-Saving a file is a change of state, not a restart. While `strand run`
+Saving a file does not restart the shell. While `strand run`
 is running, every save is checked, and what changed is merged into the
 running shell: an open launcher keeps its query, a calendar its month,
 and a colour you changed glides to its new value.
@@ -25,12 +25,12 @@ A handler counts as changed when its own code changed, or a `fn` or
 
 ## How Strand keeps state
 
-Each node keeps its identity while its source text still maps to it.
 Editing a node's own props never resets it, and wrapping it in a
-container keeps it. After that a `key` or `id` decides, then the
-node's place among siblings of the same kind. A node whose kind
-changed is a new node. Where the edit is truly ambiguous, the state
-resets with a warning: Strand never guesses.
+container keeps it. When Strand cannot follow a node through an edit by
+its source text, it looks for the same `key` or `id`, then for the same
+place among siblings of the same kind. A node whose kind changed is a
+new node. If Strand still cannot tell which node is which, the state
+resets with a warning.
 
 Because state lives on components, surfaces and list items, never on a
 leaf element, editing an element cannot take a popup's open state with
@@ -72,7 +72,7 @@ A save is checked before anything changes:
    editor is one reload.
 2. A file whose content did not change stops here.
 3. The changed files are checked with everything that refers to them,
-   off the drawing path; the shell keeps running meanwhile.
+   in the background, while the shell keeps running.
 4. The largest set of changes that checks clean is applied in one
    step, with no blank frame. The rest waits with its diagnostics.
 5. On an error the running shell stays as it was. The last good

@@ -2,14 +2,14 @@
 
 Arrange your monitors from your shell: a saved profile for each set of
 monitors you use, kept in a settings file you can edit by hand, and a
-best guess for a set you have not saved yet. Nothing here is a
-monitor feature of its own. It is a handful of general pieces put
-together:
+best guess for a set you have not saved yet. Strand has no built-in
+monitor profiles. This config makes them from these parts:
 
 - **`outputs`** lists every connected monitor, on or off
   (`outputs.all`), and sets them together (`outputs.apply`). Each
-  monitor's `id` is what it is (its make, model and description, which
-  usually carries its serial number), whatever port it is plugged into.
+  monitor's `id` names the monitor itself (its make, model and
+  description, which usually carries its serial number), whatever port
+  it is plugged into.
 - **`ready`**, which every service has, says when `outputs` has
   answered, so the layout is applied at start and again when the
   compositor comes back ([Events and timers](../concepts/state.md#events-and-timers)).
@@ -72,9 +72,8 @@ export let guess = outputs.all.map(o => OutputChange(
 - **`OutputChange`** says what to change: a field left out (here
   `scale` and `transform`) stays as it is.
 
-The list operations are the ones every list has (the
-[reference](../../docs/reference/functions.md) lists them); there is no
-layout operation.
+These operations work on every list; the
+[reference](../../docs/reference/functions.md) has them all.
 
 ## A profile for each set of monitors
 
@@ -128,44 +127,47 @@ bar Displays {
 ```
 
 - **`setup`** names the set of monitors connected now by their `id`s,
-  in a fixed order, so the same monitors are the same set whatever port
-  they are on, and two monitors of one model tell apart by their
+  in a fixed order. The same monitors are the same set whatever port
+  they are on, and two monitors of one model are told apart by their
   descriptions. It is the key of the
   [dictionary](../concepts/language.md#dictionaries) of saved profiles.
 - **Save this profile** stores the monitors as they are now under that
   key. Arrange them some other way first (your compositor's settings,
   `wlr-randr`, a config line) and save once for each place you work.
-  On Hyprland those do not move a monitor Strand has arranged (below),
-  and the page arranges every monitor at start: save the best guess
-  once, then edit its section in the file.
+  On Hyprland none of those moves a monitor Strand has arranged (below),
+  and this config arranges every monitor at start. There, save the best
+  guess once, then edit its section in the file.
 - **`placed`** sends no mode for a monitor saved without one (`width`
   0: a monitor Hyprland mirrors shows no mode of its own), so it keeps
   the mode it has.
 - **`on change chosen, outputs.ready`** applies the chosen layout when
   `outputs` has first answered, when the set of monitors changes, when
   a profile is saved or edited, and after the compositor comes back.
-  `on change` never runs for the first value, and `ready` turns true
-  once the monitors are in, as a change, so naming it is what applies a
-  layout when the shell starts.
+  `on change` never runs for the first value, so `chosen` alone would
+  apply nothing when the shell starts. `outputs.ready` turns true once
+  the monitors are in, which is a change, so naming it applies the
+  layout at start.
 - **`after 1500ms`** waits until nothing has changed for a second and
   a half, so a dock that brings up its monitors one by one is arranged
   once. Moving a monitor by hand changes nothing `chosen` reads, so it
   stays where you put it until you save it. On Hyprland it does not
   move at all while the shell runs, as the next point says.
-- **On Hyprland**, a monitor Strand has arranged keeps that layout over
-  Hyprland's own monitor rules while the shell runs: Hyprland follows,
-  for each monitor, the first program still running that arranged it.
-  So a `hyprctl` or config change to it does not take while the shell
-  runs; edit the saved profile in the file instead, which applies live.
-  A layout Hyprland answers but does not show (another program, such
-  as kanshi, arranged that monitor first) is `outputs.failed`, its
-  `error` saying how the monitors differ, never `outputs.succeeded`.
-  A monitor Hyprland mirrors stays a mirror where it is, so a layout
-  that moves it fails that way too; one that leaves it out keeps its
-  mode. Hyprland applies a layout at its next frame, and draws none
-  while nothing on screen changes, so while a layout waits for its
-  answer Strand shows a transparent one-pixel surface
-  (`strand-outputs` in `hyprctl layers`) to give it one.
+- **On Hyprland**, a monitor follows the first program still running
+  that arranged it, over Hyprland's own monitor rules. So a `hyprctl` or
+  config change to a monitor Strand has arranged has no effect while the
+  shell runs. Edit the saved profile in the file instead, which applies
+  live.
+- **When a layout does not show on Hyprland.** If another program, such
+  as kanshi, arranged a monitor first, Hyprland answers that it applied
+  Strand's layout but does not show it. You then get `outputs.failed`,
+  not `outputs.succeeded`, and its `error` says how the monitors differ.
+  A layout that moves a mirrored monitor fails that way too, since
+  Hyprland keeps the mirror where it is. If a layout leaves the
+  mirror out, the mirror keeps its mode.
+- **`strand-outputs` in `hyprctl layers`** is a transparent one-pixel
+  surface Strand shows while a layout waits for its answer. Hyprland
+  applies a layout at its next frame, and draws none while nothing on
+  screen changes, so the surface gives it one.
 
 ## The file
 
@@ -265,11 +267,11 @@ file "~/.cache/monitors.json" {
   compositor is going away, the last session's lines stay. Once
   `outputs` is ready, what it says is written, an empty list too (a
   compositor with no monitors).
-- **Names, not ids, in code.** The connector names are what the file
-  is for now, and it is rewritten when they change; `lua` quotes them,
-  as text from outside belongs quoted in a file a program runs. The
-  `id`s, which hold text from the monitor itself, go into JSON, where
-  `json` quotes them.
+- **Names in the Lua file, ids in the JSON.** Hyprland's lines name each
+  monitor by its connector, and the file is written again when the
+  connectors change. `lua` quotes the names, because Hyprland runs the
+  file as code. An `id` holds text from the monitor itself, so ids go
+  only into the JSON, where `json` quotes them.
 
 For Hyprland before 0.57, which also reads a hyprlang `hyprland.conf`
 (`source = ~/.config/hypr/monitors.conf`), the line is `monitor =
@@ -315,9 +317,10 @@ on change big?.name, workspaces.ready after 1500ms {
   moves every one.
 - **A workspace not made yet** is not moved: your compositor's own
   rules place it when it is made (`workspace 3 output DP-3` in sway,
-  a workspace rule in Hyprland). Nor, on sway, is an empty one that
-  another screen shows, onto the screen with the focus: sway keeps an
-  empty workspace only while it is shown, so it would be removed.
+  a workspace rule in Hyprland). On sway, an empty workspace shown on
+  another screen does not move to the screen with the focus either: sway
+  keeps an empty workspace only while it is shown, so it would be
+  removed.
 
 ## The laptop's lid
 
@@ -336,12 +339,12 @@ fn lit(o: Output) -> bool {
 }
 ```
 
-and name `upower.ready` in `monitors.strand`'s handler, `on change
-chosen, outputs.ready, upower.ready after 1500ms`: UPower's first
-report of the lid is a first value, which `on change` never runs for,
-so without it a lid that UPower reports after the monitors are in (at
-start, or after UPower restarts) is not applied until something else
-changes.
+Then name `upower.ready` in the handler in `monitors.strand` too:
+`on change chosen, outputs.ready, upower.ready after 1500ms`.
+`on change` never runs for the first value, and UPower's first report of
+the lid is one. Without `upower.ready`, a lid reported after the monitors
+are in (at start, or after UPower restarts) is not applied until
+something else changes.
 
 The best guess then leaves the panel out of the row and turns it off,
 and turns it back on when the lid opens. `chosen` reads `lit` through

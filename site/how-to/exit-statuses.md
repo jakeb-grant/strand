@@ -1,4 +1,4 @@
-# Exit statuses that mean none
+# Exit statuses that are not failures
 
 Some programs end with a status other than 0 when nothing is wrong:
 `checkupdates` exits 2 when there are no updates, `grep` 1 when nothing
@@ -9,17 +9,18 @@ that are no failure.
 ## The files
 
 ```strand file=updates.strand
-// updates.strand: answers whose "none" is a status
+// updates.strand: commands that say "none" with their exit status
 permit exec "checkupdates", "grep", "rsync", "pacman"
 
-// 2: no updates. Nothing printed, so the call's value is `[]`, not an error;
-// otherwise an update a line, a line an item.
+// 2: no updates. Nothing is printed, so the call's value is `[]`, not an
+// error. With updates, each line printed is one item of the list.
 action updates() -> [text] ["checkupdates", "--nocolor"] ok 0, 2
 
 // 1: no line matched. `grep -c` still prints the count, 0.
 action todos(file: path) -> int ["grep", "-c", "TODO", "--", file] ok 0, 1
 
-// 1: no orphans, said in silence; pacman's errors are said on stderr, and fail.
+// 1: no orphans, and pacman prints nothing. When pacman fails it prints why
+// on stderr, and the call fails too.
 action orphans() -> [text] ["env", "LC_ALL=C", "pacman", "-Qdtq"] ok 0, 1
 
 // 24: some source files vanished while it copied.
@@ -85,29 +86,32 @@ is an error.
 ## When a status means two things
 
 Use `ok` for a status the program documents as "none" or "partly":
-grep's 1, diff's 1, rsync's 24, restic's 3, borg's 1. pacman and yay
-exit 1 both when there is nothing to list (`pacman -Qdt` with no
-orphans, `yay -Qua` with no AUR updates) and when they fail (`pacman
--Qi nosuch`). The two are told apart by what the program prints:
-"none" is silence, a failure only words on stderr. A call or a polled
-command whose program ends with a listed status having printed nothing
-but stderr fails, so `ok 0, 1` reads both rightly with no `sh -c`
-around it, as `orphans` above does. No orphans is `[]`; a pacman that
-cannot read its database fails, and the call's `.error` says why in
-pacman's words (``"`pacman` failed (exit status: 1): error: …"``). An action without a result (a job) keeps
-what it printed in its `lines`, so its listed status is no failure
-whatever it printed: rsync's 24 warns about each vanished file on
-stderr.
+grep's 1, diff's 1, rsync's 24, restic's 3, borg's 1.
 
-A program's lines read as a list are its items, one a line: `->
-[text]` over `checkupdates`' two lines is two updates, and its
-blank lines are none. A line `[int]` cannot read (`pidof`'s `1234
-5678` is two numbers on one line) is left out with a warning in the
-log, and output with no line it can read is the call's `.error`, so
-print one value per line. JSON keeps its reading: a program printing a JSON
-array, pretty or not, gives its items. Read straight from the
-program, the list keeps `ok` and `.error`. A helper script piping it
-into `jq` loses the status: a pipeline exits with its last program's status, so
-checkupdates' 1 and its 2 would both reach Strand as jq's 0. A helper
-that keeps a pipeline needs `set -o pipefail`, and then owns the
-status: its `ok` lists its own exit statuses, not checkupdates'.
+pacman and yay exit 1 both when there is nothing to list (`pacman -Qdt`
+with no orphans, `yay -Qua` with no AUR updates) and when they fail
+(`pacman -Qi nosuch`). Strand tells the two apart by what the program
+prints: a call or a polled command that ends with a listed status other
+than 0 and has printed only on stderr has failed. So `ok 0, 1` reads
+both rightly with no `sh -c` around it, as `orphans` above does. No
+orphans is `[]`. A pacman that cannot read its database fails, and the
+call's `.error` says why in pacman's words (``"`pacman` failed (exit
+status: 1): error: …"``).
+
+An action without a result (a job) keeps what it printed in its `lines`,
+so its listed status is no failure whatever it printed: rsync's 24 warns
+about each vanished file on stderr.
+
+When the result is a list, each line the program prints is an item:
+`-> [text]` over two lines from `checkupdates` is two updates, and blank
+lines are skipped. A line that does not read as the item's type is left
+out with a warning in the log: `pidof` prints `1234 5678` on one line,
+which is not an `[int]` item, so print one value per line. When no line can
+be read, the call's `.error` says so. A program that prints a JSON array,
+pretty or not, gives the array's items.
+
+Run the program directly rather than through a helper script that pipes
+it into `jq`. A pipeline exits with its last program's status, so
+checkupdates' 1 and its 2 would both reach Strand as jq's 0. If you keep
+the pipeline, put `set -o pipefail` in the helper, and list the helper's
+own exit statuses in `ok`, not checkupdates'.

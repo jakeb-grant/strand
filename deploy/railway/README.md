@@ -3,7 +3,8 @@
 The site is built and checked in CI and only served on Railway: CI's
 `deploy` job (`.github/workflows/ci.yml`) runs on a push to `main` once
 every other job has passed. It takes the `site-live` artifact (the site
-with its live examples, which the `wasm` job held to eval's frames),
+with its live examples, whose frames the `wasm` job has compared with
+the ones `strand-eval` drew, see [docs/eval.md](../../docs/eval.md)),
 packages it with this directory's files (`scripts/site/package.sh`),
 checks the server, and uploads the package with `railway up`. Railway
 builds only the image in `Dockerfile`: Caddy and the files.

@@ -53,7 +53,7 @@ enum GraphStyle { line, steps, bars }
 enum EffectKind { lightning, sparks, shimmer, ripple, aurora }
 enum Urgency { low, normal, critical }
 enum DropKind { files, app, text }
-/// What an `input` holds: `type: password` masks it (docs/grammar.md).
+/// What an `input` holds: `type: password` masks it.
 enum InputKind { text, password }
 enum Variant { tonal_spot, vibrant, expressive, neutral, monochrome, fidelity, content, rainbow, fruit_salad }
 enum PopupTrigger { open, hover }
@@ -117,10 +117,9 @@ handle record Node {
   /// 0, whether or not that row is mounted; null with no selection, and
   /// on other elements. `text join(" of ", (results.selected_index ?? 0) +
   /// 1, n)` follows the selection. It updates a tick after the keys move
-  /// the selection, and in the tick that sets it for a start the list
-  /// takes from its `selected_index:`, except a start a `nav:` list takes
-  /// as its surface gets the keyboard again, read a tick later as the keys
-  /// are.
+  /// the selection. A row the list selects from its own `selected_index:`
+  /// reads at once, except when a `nav:` list selects it because its
+  /// surface got the keyboard again: that also reads a tick later.
   selected_index: int?
   /// Its laid-out width. `when self.width < 300 { … }` is a container
   /// query, with 4 px hysteresis so it cannot flicker.
@@ -138,27 +137,28 @@ handle record Node {
   /// not applied). A popup's own box is where it sits in the surface it
   /// opens from; a bar's, panel's or OSD's is at 0, 0. It updates a
   /// frame after layout moves it, and springs like any value: `x:
-  /// item.box.x - row.box.x ~ $motion.spatial`. It may drive anything
-  /// that does not lay it out again, through any chain of bindings: paint
-  /// props (`x`, `y`, `opacity`, colours, transforms; a surface's
-  /// effects), the size of a `place: absolute` element it is not inside,
-  /// or what is on another surface that reads nothing back; a load error
-  /// shows the loop otherwise. A loop through another node's `width` or
-  /// `height` with no `box` on it is a warning, `check::size_loop`.
+  /// item.box.x - row.box.x ~ $motion.spatial`. What reads a box must not
+  /// lay that box out again, directly or through other bindings: that is
+  /// a load error, which shows the loop. A box may drive paint props (`x`,
+  /// `y`, `opacity`, colours, transforms; a surface's effects), the size
+  /// of a `place: absolute` element that does not contain the box's node,
+  /// and anything on another surface that reads nothing back. A loop
+  /// through another node's `width` or `height` with no `box` on it is
+  /// only a warning, `check::size_loop`.
   box: Rect
-  /// The pointer over it, in its laid-out box (0, 0 is its top-left
-  /// corner as layout put it; its paint offsets and transforms, and its
-  /// ancestors', are undone, as for a slider), once a frame while it
-  /// moves or the node moves under it; null while the pointer is not
-  /// over it. While a left-button press that began on it is held it
-  /// stays set, wherever the pointer goes (outside the box too), in the
-  /// frame the node had when the press began: what the drag moves (its
-  /// `x`, its layout, its surface's margins) does not move the frame, so
-  /// `on change self.pointer { if self.pressed { px = px0 +
-  /// (self.pointer?.x ?? grab.x) - grab.x } }` (`grab` a `Point` kept
-  /// when the press began) follows the pointer without feeding back. An
-  /// `on change` of only nodes' input state (`pointer`, `hover`,
-  /// `pressed`, `focused`, `selected`) is an input handler, never
+  /// Where the pointer is in its laid-out box; null while the pointer is
+  /// not over it. 0, 0 is the box's top-left corner as layout put it, with
+  /// its own and its ancestors' paint offsets and transforms undone. It
+  /// changes at most once a frame, as the pointer moves or the node moves
+  /// under it. While a left-button press that began on it is held it stays
+  /// set wherever the pointer goes, outside the box too, and is measured
+  /// from where the node was when the press began. So a drag that moves
+  /// the node (its `x`, its layout, its surface's margins) does not feed
+  /// back: `on change self.pointer { if self.pressed { px = px0 +
+  /// (self.pointer?.x ?? grab.x) - grab.x } }` follows the pointer, with
+  /// `grab` (a `Point`) and `px0` the pointer and `px` as the press began.
+  /// The writes of an `on change` that watches only nodes' input state
+  /// (`pointer`, `hover`, `pressed`, `focused`, `selected`) are never
   /// throttled.
   pointer: Point?
   /// A `window` the compositor maximised. False on other elements.
@@ -221,8 +221,7 @@ handle record Node {
   action activate()
   /// How far a `scroll` or `list` is scrolled along y, logical pixels from
   /// its content's top, as drawn: it follows a spring frame by frame. 0 on
-  /// other elements. Render reports it only for an element this or `scroll_x`
-  /// is read of, and nothing wakes while it stands still.
+  /// other elements. Reading it wakes nothing while the element stands still.
   scroll_y: float
   /// How far a `scroll` or `list` is scrolled along x. 0 on other elements.
   scroll_x: float
@@ -235,9 +234,9 @@ handle record Node {
   /// `s.scroll_by(dy)` moves a `scroll` or `list` by that much, from where it
   /// is heading, springing as a wheel step does; `dx` along x.
   action scroll_by(dy: float? = null, dx: float? = null)
-  /// `field.focus()` moves its surface's keyboard focus to any element, shown
-  /// by every `scroll` around it. A surface without the keyboard takes it
-  /// when the keyboard comes.
+  /// `field.focus()` moves its surface's keyboard focus to this element (any
+  /// element), and every `scroll` around it scrolls to show it. If the surface
+  /// does not have the keyboard, the element is focused when it gets it.
   action focus()
   /// `row.reveal()` scrolls every `scroll` and `list` around any element as
   /// little as it takes to show it, at once, as a list's selected row.
@@ -278,7 +277,9 @@ record Range {
 record Key {
   /// The key's name, such as `Escape`, `Return` or `a`.
   name: text
-  /// The text the key types: empty for keys that type none and for a key inside a dead-key or Compose sequence, the composed text on the key that ends one.
+  /// The text the key types, empty for a key that types none. In a
+  /// dead-key or Compose sequence it is empty until the key that ends the
+  /// sequence, which has the composed text.
   text: text
   /// Ctrl is held.
   ctrl: bool
@@ -336,13 +337,12 @@ record File key path {
   size: int
 }
 
-/// (lockmon) A declared action's commands as they run, read through the
-/// action's name: `rec.running`, `rec.started` and `rec.stop()` for
-/// `action rec(…) […]`, and (proc-run) what its last command printed and
-/// how it ended, `rec.lines` and `rec.code`. Only an action's name reads
-/// as one, and
-/// (dbus-action-run) a `from dbus` service's action read without a call:
-/// `bolt.enroll.running`, `.started` and `.error` for its method calls.
+/// A declared action's commands as they run, read through the action's
+/// name. For `action rec(…) […]`: `rec.running`, `rec.started` and
+/// `rec.stop()`, and what its last command printed and how it ended,
+/// `rec.lines` and `rec.code`. A `from dbus` service's action, read without
+/// a call, has `.running`, `.started` and `.error` for its method calls:
+/// `bolt.enroll.running`. Only an action's name reads as one.
 record ActionRun {
   /// A command of it runs: true while any does (an action with a result
   /// may run several at once). For a D-Bus method, while a call of it
@@ -363,12 +363,12 @@ record ActionRun {
   /// answered without one, and from the moment the service takes a new
   /// call.
   error: text?
-  /// (proc-run) The status its last command ended with, `128 + n` for
+  /// The status its last command ended with, `128 + n` for
   /// signal n as a shell's `$?` says it (130 after `stop()`'s SIGINT);
   /// null before any ended and from the moment it is called again. Null
   /// on an action with a result and on a D-Bus method.
   code: int?
-  /// (proc-run) What its last command printed, as a terminal shows it:
+  /// What its last command printed, as a terminal shows it:
   /// its last 1000 lines (at most 256 KiB) of stdout and stderr, in the
   /// order read, the last possibly the open line. Emptied when a run
   /// starts, kept when it ends. Empty on an action with a result and on a
@@ -381,7 +381,7 @@ record ActionRun {
   action stop()
 }
 
-/// (proc-run) A line a command printed, one of an action's `lines`:
+/// A line a command printed, one of an action's `lines`:
 /// `for l in rec.lines { text l.text }`.
 record Line key n {
   /// Its number in the run, from 1: its key, so a list keeps each line's
@@ -390,8 +390,8 @@ record Line key n {
   /// As a terminal shows it: escape codes removed, `\r` rewrites
   /// resolved, leading spaces kept.
   text: text
-  /// It came on stderr, where programs write diagnostics and progress
-  /// alike: which stream, never a severity.
+  /// It came on stderr. Programs write progress there as well as errors,
+  /// so it does not mean that something failed.
   stderr: bool
   /// No line break yet: a bar being redrawn, or a prompt. It may still
   /// change.
@@ -417,11 +417,11 @@ provisional record Day key date {
 /// connector (`DP-1`).
 provisional record Screen key id {
   /// Its identity: make, model and description, with ` #2`, ` #3` for
-  /// identical ones by their connectors' names (`outputs`' `Output.id`).
-  /// Kept across a replug to another port. A monitor turned off counts
-  /// only while `outputs` runs (nothing else says it is still
-  /// connected): without it, identical monitors shown are numbered among
-  /// themselves.
+  /// identical ones, numbered by their connectors' names (the same as
+  /// `Output.id`). Kept across a replug to another port. An identical
+  /// monitor that is turned off is included in the numbering only while
+  /// the `outputs` service runs, since nothing else says it is still
+  /// connected.
   id: text
   /// Its connector name, such as `DP-1`.
   name: text
@@ -724,8 +724,8 @@ provisional record AppAction key id {
   action launch()
 }
 
-/// What another program drops on an element (design.md, "Drag and drop"):
-/// files, an app or text, as `on drop(d: Drop, at: int)`. `kind` says
+/// What another program drops on an element: files, an app or text, as
+/// `on drop(d: Drop, at: int)`. `kind` says
 /// which; the other fields are empty. A drag inside the shell delivers the
 /// `drag:` source's own value instead (`on drop(p: Pin, at: int)`).
 record Drop {
@@ -819,8 +819,7 @@ provisional record BluetoothRequest {
   action reject()
 }
 
-/// What `canvas { draw: (c) => … }` draws on, with the paint API the
-/// renderer uses.
+/// What `canvas { draw: (c) => … }` draws on.
 handle record Canvas {
   /// The canvas width.
   width: float
@@ -1746,7 +1745,7 @@ fn bytes(n: float) -> text lift
 /// trailing white space is ignored; `1e3` and `-0.5` are numbers.
 /// Null in, null out.
 fn number(t: text) -> float? lift
-/// (proc-reason) Every number written in a text, in order, for progress
+/// Every number written in a text, in order, for progress
 /// a program prints: `numbers("Receiving objects:  45% (1740/3867)")`
 /// is `[45, 1740, 3867]`. A number is a run of digits, with `.` and more
 /// digits after it if there are any; no sign, exponent or grouping, so
@@ -1757,9 +1756,9 @@ fn numbers(t: text?) -> [float]
 /// object of its fields, a list an array, a dictionary an object of its
 /// keys, null `null`, an enum its variant's name, a colour `"#rrggbb"`,
 /// or `"#rrggbbaa"` when translucent, a duration its milliseconds, and a
-/// token (`$fg`, `$radius.md`) its current value the same way. Not a
-/// quoter for Lua: a control character is written `\u001b`, which Lua
-/// reads otherwise, so Lua takes a `fn` of its own.
+/// token (`$fg`, `$radius.md`) its current value the same way. Do not
+/// use it to quote text for Lua: a control character is written
+/// `\u001b`, which Lua does not read as JSON does. Write a `fn` for that.
 fn json(value: any?) -> text
 
 /// A Material 3 palette from a seed colour, or from a wallpaper image
@@ -1775,8 +1774,9 @@ fn import(source: text) -> Palette
 /// file.text, accent: chosen)`. A role left out, or null, comes from `from`;
 /// without `from`, Strand works it out, as for an import. A given role takes
 /// the roles it derives with it (`accent`'s `on_accent` and containers), and
-/// the contrast guard applies. `dark` says light or dark; left out, it is
-/// `from`'s, or else read from the surface.
+/// text roles are adjusted to keep at least 3:1 contrast with what is behind
+/// them. `dark` says light or dark; left out, it is `from`'s, or else read
+/// from the surface.
 /// With no `from` and no colour at all it is null: follow it with `??`.
 fn palette(
   from: Palette, dark: bool? = null, accent: color? = null, on_accent: color? = null,
@@ -1838,12 +1838,11 @@ fn oklch(l: float, c: float, h: angle, alpha: float = 1) -> color
 /// A colour from red, green and blue channels.
 fn rgb(r: float, g: float, b: float, alpha: float = 1) -> color
 /// A colour as lowercase hex, gamut-mapped: `hex($accent)` is
-/// `#rrggbb`, with `alpha: true` `#rrggbbaa`, with `hash: false` no `#`
-/// (spec.md 9.8, "Values"). A translucent colour without `alpha: true`
-/// is an error, never made opaque. Null in, null out.
+/// `#rrggbb`, with `alpha: true` `#rrggbbaa`, with `hash: false` no `#`.
+/// A translucent colour without `alpha: true` is an error, never made
+/// opaque. Null in, null out.
 fn hex(c: color, alpha: bool = false, hash: bool = true) -> text lift
-/// A colour as `0xaarrggbb`, gamut-mapped (spec.md 9.8). Null in, null
-/// out.
+/// A colour as `0xaarrggbb`, gamut-mapped. Null in, null out.
 fn argb(c: color) -> text lift
 
 /// A linear gradient: `linear(45deg, $accent, $tertiary)`. Banding is
@@ -1960,12 +1959,14 @@ fn exp(x: float) -> float
 /// value).
 fn ln(x: float) -> float
 
-/// Handlers only.
+/// Passes the event on to the next enclosing handler; in a key claim (`on
+/// key "ctrl+n" { … }`), the key to the next claim out. Handlers only.
 action propagate()
 /// Waits for `duration` inside a handler.
 fn sleep(duration: duration) -> Async<unit>
 
-/// Time signal: seconds, for `rotate: t * 20deg`.
+/// The time in seconds, as a signal that changes every frame: `rotate: t *
+/// 20deg` turns 20 degrees a second.
 value t: float
 /// The ratio of a circle's circumference to its diameter, 3.14159…
 value pi: float
@@ -2119,12 +2120,12 @@ group node {
   clip: bool
   /// Its hit area: `hit: grow(6)` enlarges it for small targets;
   /// `hit: none` takes no input in its own box (the pointer passes
-  /// through to what is below), while its children take theirs. On a
-  /// surface's root it lets the pointer through to what is behind the
-  /// surface wherever none of its nodes takes input: write it among the
-  /// surface's own props, and on each box inside that should let the
-  /// pointer through too, since a box without it, a plain `col` included,
-  /// takes the pointer across its whole box whether it draws or not:
+  /// through to what is below), while its children take theirs. To let
+  /// the pointer through to what is behind a surface wherever none of its
+  /// nodes takes input, write `hit: none` among the surface's own props and
+  /// on each box inside that should let it through. A box without it, a
+  /// plain `col` included, takes the pointer across its whole box whether
+  /// it draws or not:
   /// `panel P { width: 300; height: 200; hit: none; col { hit: none; button "Send" { on click { … } } } }`
   /// takes the pointer only on the button. On a
   /// `trigger: hover` popup that draws nothing, a top-level element
@@ -2178,19 +2179,21 @@ group node {
   }
   /// Makes it focusable, with any value: Tab, Shift+Tab and a click reach it
   /// (`input`, `list`, `button`, `slider` and `segmented` are focusable
-  /// without it). True, it takes keyboard focus when shown, and again whenever
-  /// it turns true while its surface has the keyboard (`focus: mode ==
-  /// search`). Focused, Return or space runs its `on activate` if it has one,
-  /// else `on click`; an `input` and a `list` have their own Return, which
-  /// runs `on activate` once a press as well, space types in an `input`, and
-  /// on a `scroll` or `list` it pages and clicks nothing.
+  /// without it). When true, it takes keyboard focus when shown, and again
+  /// whenever it turns true while its surface has the keyboard (`focus: mode
+  /// == search`). While it is focused, Return or space runs its `on activate`
+  /// if it has one, else its `on click`, once a press. In an `input` or a
+  /// `list` Return has its own meaning, which also runs `on activate` once a
+  /// press. Space types in an `input`, and pages a `scroll` or `list` without
+  /// clicking.
   focus: bool
   /// Arrow keys inside it move focus to the nearest focusable element that
   /// way, by their laid-out boxes: `arrows: focus`, and `focus_wrap` to go
-  /// round from one end to the other. They stay inside the nearest one, and an
-  /// element that uses an arrow itself keeps it: a focused `input`'s caret, a
-  /// `list`, a `slider`, a `segmented`'s Left and Right, and a `scroll` along
-  /// the way it runs. A `scroll` that holds the next element shows it.
+  /// round from one end to the other. Inside nested elements with `arrows`,
+  /// focus stays in the innermost one. An element that uses an arrow itself
+  /// keeps it: a focused `input`'s caret, a `list`, a `slider`, a
+  /// `segmented`'s Left and Right, and a `scroll` along the way it runs. A
+  /// `scroll` around the element that gets focus scrolls to show it.
   arrows: Arrows
   /// The pose it enters from: `enter { opacity: 0 }`, `popin(0.8)`,
   /// `slide(top)`, `fade` or `slidefade`. `exit` mirrors it unless given.
@@ -2219,13 +2222,15 @@ group node {
   /// those, the innermost claim first, and stops their default and every
   /// other handler; `(k)` after the patterns gives the key, and `propagate()`
   /// passes it to the next claim out, with the default still stopped.
-  /// Modifiers are `ctrl`, `shift`, `alt` and `super`, exact; a letter is
-  /// `"a"` or `"shift+a"`; a single other character (`"?"`, `"1"`) is what
-  /// the key types, written with no `shift`; named keys are a table of xkb's
-  /// in any case (`Escape`, `Page_Down`, `F5`; spec.md 6.7 lists it), `esc`,
-  /// `enter`, `tab`, `space`, `up`, `down`, `left`, `right`, `pgup`, `pgdn`,
-  /// `backspace` and `del`, and any name starting `XF86` or `dead_`, unchecked.
-  /// With Ctrl, Alt or Super a key also matches by its Latin name.
+  /// Modifiers are `ctrl`, `shift`, `alt` and `super`, and match exactly:
+  /// `"n"` is not Ctrl+N. A letter is `"a"` or `"shift+a"`. Any other single
+  /// character (`"?"`, `"1"`) is what the key types, written with no `shift`.
+  /// Other keys go by name, in any case: `esc`, `enter`, `tab`, `space`, `up`,
+  /// `down`, `left`, `right`, `pgup`, `pgdn`, `backspace`, `del`, or an xkb
+  /// name such as `Escape`, `Page_Down` or `F5`. An unknown name is a load
+  /// error that suggests the closest, but any name starting `XF86` or `dead_`
+  /// is taken unchecked. With Ctrl, Alt or Super a key also matches by its
+  /// Latin name, so `ctrl+n` works on a Russian layout.
   on key(key: Key)
   /// A key let go while it or something in it has focus. It only observes.
   on key_release(key: Key)
@@ -2256,8 +2261,8 @@ group surface: node {
   /// Grows out of an edge with concave fillets: `attach: top`.
   attach: Edge
   /// A colour dimming what is behind it, on a `popup` or `panel`:
-  /// `scrim: $shadow.alpha(0.3)`. A single-pixel buffer, so it costs
-  /// nothing; a gradient has no single-pixel form.
+  /// `scrim: $shadow.alpha(0.3)`. It takes a plain colour, not a gradient,
+  /// and costs nothing to draw.
   scrim: color
   /// While it is shown, the compositor does not go idle (no screensaver,
   /// dimming or lock by timeout): `bar Top { inhibit_idle: caffeine }`.
@@ -2270,7 +2275,8 @@ group surface: node {
 
 // Surfaces.
 
-/// A bar, on every monitor with `screen` in scope.
+/// A bar, on every monitor by default: one instance per monitor, with that
+/// monitor in scope as `screen`.
 element bar: surface {
   /// The screen edge it sits on.
   edge: Edge
@@ -2307,8 +2313,10 @@ element osd: surface {
 }
 /// The lock screen, on `ext-session-lock`: on every monitor its
 /// `screens:` picks (every one by default), one instance a monitor
-/// sharing the lock's `state`s, timers and `on change` handlers. It is
-/// exempt from reload and fails closed.
+/// sharing the lock's `state`s, timers and `on change` handlers. An edit
+/// to it waits until the session is unlocked. If the lock itself fails, the
+/// session stays locked and a built-in password field is shown; if it fails
+/// on one of several monitors, that one shows a plain background.
 element lock: surface {
   /// The monitor this instance is on; with `screens: focused` (or a
   /// pick no plugged monitor matches), the focused one, else the first,
@@ -2344,7 +2352,8 @@ element window: surface {
   decorations: Decorations
   flags surface
 }
-/// Anchored to its parent element; nests (tray menus).
+/// A small surface anchored to its parent element, such as a menu. Popups
+/// nest, as a tray menu's submenus do.
 element popup: surface {
   /// What opens it: `open` (the default), its `open:` prop; `hover`,
   /// the pointer. A `trigger: hover` popup opens while the pointer is
@@ -2363,13 +2372,14 @@ element popup: surface {
   /// leaves both it and its element, to cross the gap. 200 ms by
   /// default.
   grace: duration
-  /// Where it opens: below the element it is anchored to (the default;
-  /// a submenu beside its row, on the side `left`, `right`, `top` or
-  /// `bottom` names), or `pointer`, where the press on its element that
-  /// opened it went down: a context menu at the click, down and to the
-  /// right of it, kept inside the screen. Opened with no press (a key, a
-  /// timer, a hover) it opens at its element; a later press on its
-  /// element that leaves it open moves it there.
+  /// Where it opens. Unset, that is below the element it is anchored to
+  /// (on a bar, away from the bar's edge). A popup inside a popup, such as
+  /// a submenu, opens beside its row, on the side `left`, `right`, `top` or
+  /// `bottom` names. `pointer` opens it where the press on its element
+  /// went down, for a context menu at the click: down and to the right of
+  /// it, kept inside the screen. Opened with no press (a key, a timer, a
+  /// hover) it opens at its element; a later press on its element that
+  /// leaves it open moves it there.
   anchor: Anchor | PopupAnchor
   /// Escape or a click away closed it.
   on dismiss
@@ -2413,8 +2423,9 @@ element scroll: node {
   /// where it would have stopped.
   snap: bool
 }
-/// Virtualised; arrow keys move the selection, and `axis` and `columns`
-/// lay it out as a strip or a grid, the arrows following.
+/// A scrolling list of rows with a selection. It is virtualised: only the
+/// rows near the view are mounted. `axis` lays it out as a strip and
+/// `columns` as a grid, and the arrow keys follow that layout.
 ///
 /// Focused, arrows move its selection, Return activates the selected row, once
 /// a press however long it is held, and Right (Down on a horizontal list) opens
@@ -2428,16 +2439,15 @@ element list: node {
   snap: bool
   /// The row its selection starts on, from 0, in place of the first:
   /// `selected_index: names.index_of(n => n == current)`. It is selected
-  /// where the list would start on its first row (it mounts, its page
+  /// whenever the list would start on its first row (it mounts, its page
   /// comes back, its `nav:` input's text changes), and again whenever the
-  /// value changes, until the user moves the selection. A row not there
-  /// yet is waited for: nothing is selected meanwhile, `selected_index`
-  /// reads the row, and it is selected when the row arrives. Null starts
-  /// as a list without it does. `results.selected_index` reads a start in
-  /// the tick that sets it, so what reads that shows the start's row from
-  /// the first frame, except when a `nav:` list's surface gets the
-  /// keyboard again: it starts on its start as the keyboard enters, which
-  /// `results.selected_index` reads a tick later, as it reads the keys.
+  /// value changes, until the user moves the selection. If the list does
+  /// not have that row yet, nothing is selected until the row arrives,
+  /// though `results.selected_index` (for `id: results`) already reads its
+  /// number. With null the list starts as one without this prop does. What
+  /// reads `results.selected_index` shows the starting row from the first
+  /// frame, except when a `nav:` list's surface gets the keyboard again:
+  /// then it follows a tick later.
   selected_index: int?
   /// Arrows and `next()` and `prev()` go round from one end to the other.
   /// Page keys, Home and End stop at the ends.
@@ -2446,9 +2456,10 @@ element list: node {
   /// strip scrolled and virtualised along x, as tall as its tallest row
   /// laid out unless given a height, with each row filling that height
   /// unless it has its own. On a horizontal list Left and Right move the
-  /// selection, Up and Down don't, and Down opens a popup the row holds,
-  /// and Up closes one opened from another. In an `input` with `nav:` to
-  /// one, Left and Right stay the caret's, unless a claim takes them.
+  /// selection. Up and Down don't: Down opens a popup the row holds, and
+  /// Up closes a popup opened from another. In an `input` with `nav:` to
+  /// one, Left and Right stay the caret's, unless an `on key "left"` claims
+  /// them.
   /// `both` is a check error, since a list has one line of rows to move
   /// along.
   axis: Axis
@@ -2532,12 +2543,12 @@ element button(text -> text): node {}
 /// A slider: `slider { value: <-> audio.sink.volume }`. Dragged, it
 /// writes values in its `range`: `slider { value: <-> percent; range: 0,
 /// 100 }`. Laid out taller than wide (`width: 24; height: 160`), it runs
-/// upward: its value grows from the bottom (its written `width` and
-/// `height` decide, else its laid-out box; one growing from a written 0,
-/// `width: 0; grow: 1`, runs along that axis; a drag keeps the way it
-/// began). Focused: Left and Down step down, Right and Up step up, Page keys
-/// go ten steps and Home and End to the ends, a step being its `step:`, else
-/// a hundredth of its range.
+/// upward: its value grows from the bottom. Its written `width` and
+/// `height` decide that, else its laid-out box. With one written 0 and a
+/// `grow` (`width: 0; grow: 1`) it runs along that axis. A drag keeps the
+/// direction it began in. Focused: Left and Down step down, Right and Up
+/// step up, Page keys go ten steps and Home and End to the ends, a step
+/// being its `step:`, else a hundredth of its range.
 ///
 /// It draws a track, its filled part and a knob in the middle of its
 /// box, and its look is a few props: `color` paints the filled part and
@@ -2608,11 +2619,11 @@ element meter(float -> value): node {
   /// How full it is, in `range` (0 to 1 when unset); a value outside it
   /// is drawn at its nearer end.
   value: float
-  /// The values its ends stand for: `range: 0, 100`; `auto` (or `auto`
-  /// for one end, `range: 0, auto`) follows the values it showed in the
-  /// last minute, on a 1, 2, 5 ladder (0 to 1 when unset); it moves when
-  /// the meter draws, so it narrows at the first change after a burst is
-  /// a minute old.
+  /// The values its ends stand for: `range: 0, 100` (0 to 1 when unset).
+  /// `auto`, or `auto` for one end (`range: 0, auto`), fits the values it
+  /// showed in the last minute, in round steps (1, 2, 5, 10, 20, 50 and so
+  /// on). It is worked out when the meter draws, so after a burst it
+  /// narrows at the first change once the burst is a minute old.
   range: (float | SizeKeyword, float | SizeKeyword) | SizeKeyword
   /// The paint of the unfilled part.
   track: paint
@@ -2643,8 +2654,8 @@ element tooltip: node { flags on_demand }
 /// Keeps a file in step with the theme: `file "~/.cache/strand/colors.css"
 /// { template: "colors.css.tmpl"; run: ["reload-colors"] }`. Allowed at
 /// the top level as well as in a tree, where `when` can change its
-/// props; it draws nothing. Written atomically when its text would
-/// change, and caught up at boot.
+/// props; it draws nothing. It is written atomically, when its text
+/// changes, and when the shell starts if the file on disk differs.
 element file(text -> path) {
   /// A template file (relative to the config), its holes `{{ expr }}`
   /// over the theme.
@@ -2663,9 +2674,9 @@ element file(text -> path) {
 /// 4, $accent }`. Its line is its `stroke:`: the width (4 px unset), the
 /// value's paint (else `color`, else `$accent`) and the styles (`cap`,
 /// `dash`). Its box is square, `size:` (24 px unset), drawn on its
-/// smaller side; `width` and `height` size the box too, never the line
-/// (one `width` beside a `size:` and no `stroke:` is warned, its fix
-/// `stroke`).
+/// smaller side; `width` and `height` size the box too, never the line.
+/// `strand check` warns about a `width` beside a `size:` with no `stroke:`
+/// and suggests `stroke`.
 element arc: node {
   /// How full it is, in `range` (0 to 1 when unset); a value outside it
   /// is drawn at its nearer end.
@@ -2681,27 +2692,30 @@ element arc: node {
   flags leaf
 }
 /// A sparkline with its own history: `graph cpu.usage { history: 60s }`.
-/// Only the new column repaints. Of a value that exists at file scope (a
-/// service field, or an expression over service fields, file-level
-/// `let`s, `state`s and settings, and constants) it shows the last
-/// `history` as soon as it mounts, with time asleep as a gap; of one
-/// tied to a list item, a component's parameter or `let`, an element's
-/// state or the animation clock, or with a `history` that is not a
-/// constant (a literal, or a file-level `let` of one), what came since
-/// it mounted. A list is several series in one graph, each with its own
-/// history, drawn over one another against one `range`, the first at the
-/// back: `graph cpu.cores`, `graph [cpu.usage, memory.usage] { color:
-/// $accent, $tertiary }`. Its columns are whole periods of the boot
-/// clock, the same columns whenever its frames come, and its value does
-/// not spring: `smooth` eases it.
+/// Only the new column repaints.
+///
+/// It shows the last `history` as soon as it mounts, with time asleep as
+/// a gap, when two things hold: its value exists at file scope (a service
+/// field, or an expression over service fields, file-level `let`s,
+/// `state`s and settings, and constants), and its `history` is a constant
+/// (a literal, or a file-level `let` of one). Otherwise it shows what came
+/// since it mounted: a value tied to a list item, a component's parameter
+/// or `let`, an element's state or the animation clock is not kept.
+///
+/// A list is several series in one graph, each with its own history,
+/// drawn over one another against one `range`, the first at the back:
+/// `graph cpu.cores`, `graph [cpu.usage, memory.usage] { color: $accent,
+/// $tertiary }`. Its columns are fixed steps of time, whatever the frame
+/// rate, and its value does not spring: `smooth` eases it.
 element graph(float | [float] -> value): node {
   /// How much history it keeps and shows (60 s when unset).
   history: duration
-  /// The values its bottom and top stand for: `range: 0, 100`; `auto`
-  /// (or `auto` for one end, `range: 0, auto`) fits what it shows, on a
-  /// 1, 2, 5 ladder, growing at once and narrowing only once the values
-  /// shown fit four fifths of a smaller step (0 to 1 when unset). A value
-  /// outside a fixed range is drawn at its nearer end.
+  /// The values its bottom and top stand for: `range: 0, 100` (0 to 1
+  /// when unset). `auto`, or `auto` for one end (`range: 0, auto`), fits
+  /// what it shows, in round steps (1, 2, 5, 10, 20, 50 and so on). It
+  /// grows at once, and narrows only once the values shown fit four fifths
+  /// of a smaller step. A value outside a fixed range is drawn at its
+  /// nearer end.
   range: (float | SizeKeyword, float | SizeKeyword) | SizeKeyword
   /// `line` (a line through its values), `steps` (each value held flat
   /// across its column, snapped to whole pixels, with square risers) or
@@ -2768,8 +2782,8 @@ element lottie(path -> source): node {
 /// A live thumbnail of a window (`thumbnail w`), or a still of a screen,
 /// taken each time it is shown (`thumbnail screen`). The still is taken
 /// before the surface showing it appears, so on its own screen it shows
-/// what was there, not that surface; one shown later in a surface
-/// already on screen is taken then, and holds that surface. Inside a
+/// what was there, not that surface. One shown later, in a surface
+/// already on screen, is taken then and includes that surface. Inside a
 /// `lock` it is the still taken just before the lock covered the
 /// screen; a monitor plugged in while locked (a replug included) has
 /// none, and draws nothing, so the lock's own `bg` shows there. With

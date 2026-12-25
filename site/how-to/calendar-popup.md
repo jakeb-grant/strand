@@ -1,11 +1,9 @@
 # A bar with a calendar popup
 
 A clock in the middle of the bar that opens a month calendar when you
-click it. Escape, or a click anywhere else, closes it. It is the
-clock of the guide's bar, with an `id` and one `when` added to light it
-while the calendar shows; the guide's
+click it. Escape, or a click anywhere else, closes it. The guide's
 [level 3](../../docs/guide/level-3.md#a-clock-with-a-calendar) builds
-it step by step.
+the clock and its calendar step by step.
 
 ## The files
 
@@ -87,9 +85,9 @@ second click on the clock closes it:
 - **More in the popup.** A popup holds any tree. Put a `col` around
   `Calendar` and add to it, such as `text clock.format("%A")` for the
   day's name.
-- **A clock on a bar of its own design.** The clock is a component, so
-  `Clock` goes anywhere a node does: in the `start` or `end` of the
-  split, or in a panel.
+- **The clock somewhere else.** `Clock` is a component, so it goes
+  anywhere an element does: in the `start` or `end` of the split, or in
+  a panel.
 
 Every element and prop used here is in the
 <a href="../reference/elements/index.html">element reference</a>, and

@@ -1,16 +1,16 @@
-// island.strand: a small island at the top of each monitor. It never changes
-// size. Left, that monitor's workspaces as numbered chips. Right, status, the date
-// and the clock, each in its own place. When volume, the microphone or a backlight
-// changes, all that fades away for a moment and the island shows that one level.
-// Everything you would tune is in the first block.
+// island.strand: the island, a small bar at the top of each monitor. On the left are that
+// monitor's workspaces; on the right the status symbols, the date and the clock; between
+// them a wave while something plays. When the volume, the microphone or a backlight
+// changes, the island shows that level for a moment instead. The colours, sizes, fonts and
+// timings are the `let`s at the top of this file.
 //
-// The launcher (launcher.strand), a notification (notify.strand), an admin password
-// (below) and the lock screen (lock.strand) all grow out of it. A click anywhere but a
-// workspace or a symbol opens the launcher.
+// The launcher (launcher.strand), notifications (notify.strand), the admin password dialog
+// (below) and the lock screen (lock.strand) open out of the island. Click it anywhere but
+// on a workspace or a symbol to open the launcher.
 //
 // Fonts: IBM Plex Sans, JetBrainsMono Nerd Font and Material Symbols Rounded.
 
-// colour: the theme chosen on the launcher's Themes page, or the one moved over there
+// colour: the theme in use, or the one selected on the launcher's Themes page while it is open
 let theme = themes.colors
 export let is_dark = theme.dark
 use palette palette(
@@ -25,8 +25,8 @@ use palette palette(
 let ink    = $surface_lowest      // the island
 let lit    = $fg                  // the workspace on screen, the clock
 let edge   = $fg.alpha(0.09)      // its hairline
-// the greys and the orange darker on a light palette, where the same alphas of a
-// dark text would fade to under 3:1 on the pale island
+// on a light theme the greys and the orange are stronger: at a dark theme's alphas their
+// contrast with the pale island would be under 3:1
 let dim    = $fg.alpha(is_dark ? 0.70 : 0.90)  // status symbols
 let used   = $fg.alpha(is_dark ? 0.60 : 0.82)  // a workspace with windows
 export let faint = $fg.alpha(is_dark ? 0.55 : 0.82)  // the date, and what is said beside the main thing
@@ -35,28 +35,30 @@ let track  = $fg.alpha(0.16)      // behind a volume or brightness bar
 export let warn = is_dark ? $orange : $orange.mix($fg, 0.5)  // attention: a workspace, a low battery, no network, a live mic
 let danger = $red                 // a very low battery, a muted mic
 
-// shape (exported: the launcher, a notification and the lock grow out of it, as `island.island_w` and so on)
+// shape (the launcher, notifications and the lock screen read the exported ones, as
+// `island.island_w` and so on)
 export let island_h = 34
-export let island_w = 640        // the launcher's width: it only drops out of it
+export let island_w = 640        // the launcher and notifications open at this width too
 export let corner   = 12        // its corners (squircle): the launcher's and a notification's too
 let left_w   = 300              // room for five workspaces, a few apps on each
 let right_w  = 290              // room for every status symbol, the date and the clock
 let pad      = 12               // inside the island's ends
 export let gap_top = 4          // from the screen's edge to the island
 let gap_low  = 2                // from the island to the windows
-export let island_zone = gap_top + island_h + gap_low  // what the island keeps from windows: what grows out of it sits over it
+// the strip windows stay clear of; what opens over the island is moved back up by it
+export let island_zone = gap_top + island_h + gap_low
 let chip_h   = 24               // a workspace's chip
 let chip_gap = 3                // between chips
 let app_size = 12               // an app's icon on a chip
 let app_gap  = 3                // between them
 let sym_size = 16               // status symbols
 let sym_cell = 22               // the room each has
-let wave_gap = 14               // the wave of what plays fills the middle, this short of either side
-let wave_min = 48               // and shows while it has at least this
-let wave_fade = 18              // its ends fading out over this
+let wave_gap = 14               // the music wave: the space it leaves on either side
+let wave_min = 48               // it is hidden when it would be shorter than this
+let wave_fade = 18              // how much of each end fades out
 let level_w  = 260              // a volume or brightness bar, centred on the island
 let level_h  = 4                // and its thickness
-let level_side = 28             // the room either side of it: the symbol, and balance
+let level_side = 28             // the room either side of it: the symbol, and the figure
 
 // what it says
 let clock_format = "%H:%M"
@@ -70,12 +72,12 @@ let battery_out = 0.1
 // time
 let glide = spring(520, 0.78)   // the workspaces
 let soft  = spring(260, 1)      // colours
-let swap_settle = 30ms          // how long a swap's news is gathered before it plays
+let swap_settle = 30ms          // a workspace change waits this long before it animates
 let level_hold  = 1400ms        // a volume or brightness bar stays this long
 let song_hold   = 1800ms        // a track you skipped to
 let clear_out   = 110ms         // everything else fading away for it
 let clear_back  = 240ms         // and coming back
-let wake_up     = 1500ms        // readings this soon after starting are not changes
+let wake_up     = 1500ms        // no level shows for a change this soon after starting
 
 enum Moment { calm, vol, mic, bright, kbd, song }
 
@@ -103,12 +105,12 @@ keyframes bump { 0%, 100% { scale: 1 }; 40% { scale: 1.18 }; duration: 420ms }
 // (Esc) or withdrawn by the program; nothing else closes it. Meanwhile a
 // notification waits (notify.strand) and the launcher folds away and stays shut.
 // The password goes to polkit and nowhere else.
-let ask_w    = 640              // the island's width: it only grows down
+let ask_w    = island_w         // the island's width, so the dialog only grows down
 let ask_face = 36
-export let swell  = spring(900, 0.82)  // growing, with a little give (a notification's)
+export let swell  = spring(900, 0.82)  // growing, with a little overshoot (notifications too)
 export let settle = spring(1400, 1)    // back into the island
-let ask_fill = 140ms            // the box this far grown before what it asks shows
-let ask_fold = 360ms            // going, from emptying to back in the island
+let ask_fill = 140ms            // the text appears this long after the box starts to grow
+let ask_fold = 360ms            // the dialog is gone this long after it is answered
 let shake  = spring(2200, 0.18) // a refused password
 
 let asked = polkit.request != null
@@ -171,7 +173,7 @@ panel Polkit {
             text num(polkit.waiting, 0) + " more waiting" { color: $fg.alpha(0.55); shrink: 0; font: mono 11px 600 }
           }
         }
-        // the command it would run, as the program asked: what you allow
+        // the command you are allowing, as the program gave it
         if ask_cmd != "" {
           text ask_cmd { color: $fg.alpha(0.7); font: mono 11px 500; max_lines: 1; ellipsis: end
             pad: 6, 10; radius: 6; bg: $fg.alpha(0.05) }
@@ -216,10 +218,9 @@ panel Polkit {
   }
 }
 
-// The island swelling into a card on the focused monitor, as a notification
-// (notify.strand) and an admin password do: grown to w by h, or back at the
-// island's size, red-edged on `alert`, knocked `shift` aside; what it holds goes
-// in its block
+// The box that a notification (notify.strand) and the admin password dialog are drawn in.
+// While `grown` it is w by h, otherwise the island's size. `alert` gives it a red border and
+// `shift` moves it sideways. What it holds goes in its block.
 component Swell(grown: bool, w: float, h: float, alert: bool = false, shift: float = 0) {
   stack { clip: true
     width: (grown ? w : island_w) ~ (grown ? swell : settle)
@@ -236,7 +237,7 @@ component Swell(grown: bool, w: float, h: float, alert: bool = false, shift: flo
   }
 }
 
-// the program's icon, else a lock, as a notification's face
+// the program's icon, or a shield when it has none
 component AskFace(icon: text) {
   if icon != "" {
     image icon { size: ask_face; radius: 9; corners: squircle; shrink: 0 }
@@ -307,10 +308,10 @@ component Body(armed: bool) {
   state wave_hold = false
   on change wave_wanted { if !wave_wanted { wave_hold = true } }
   on change wave_wanted after 600ms { wave_hold = false }
-  // it sits over the island, apart from its layout, so nothing moves for it,
-  // filling the room between the workspaces and the symbols as they are laid out
-  // (gliding and stretching as they change), and shows while that room holds it
-  // (chips past left_w are cut off and fade: they end there)
+  // The wave is drawn over the island, outside its layout, so nothing moves for it. It fills
+  // the space between the workspaces and the symbols, following them as they change width,
+  // and shows while that space is wide enough. The workspaces end at left_w at most: chips
+  // past that are cut off.
   let chips_end = chipbox.box.x + min(chipbox.box.width, left_w)
   let waving = wave_wanted || wave_hold
   // When the workspaces leave too little room, the date fades and the symbols
@@ -368,7 +369,7 @@ component Body(armed: bool) {
       }
     }
 
-    // one's fade laid over the other's
+    // the level or the track shown for a moment; it fades in as the rest fades out
     row { height: island_h; justify: center; align: center; hit: none
       stack { height: island_h; align: center; hit: none
         if moment == vol { Level volume_glyph() { value: audio.sink.muted ? 0.0 : audio.sink.volume } }
@@ -396,22 +397,20 @@ component Level(glyph: text, value: float) {
         }
       }
     }
-    // the level as a figure, where the symbol's balance was
+    // the level as a percentage
     text num(clamp(value, 0, 1) * 100, 0) { width: level_side; shrink: 0; align: end; roll: true
       color: $fg.alpha(0.6); font: mono 11px 600 }
   }
 }
 
-// The monitor's workspaces as numbered chips with the icons of the apps on
-// each, largest window first (up to three); one accent highlight glides behind them to the one on screen. A scroll
-// steps through them.
+// The monitor's workspaces as numbered chips, each with the icons of up to three apps,
+// largest window first. One accent highlight slides behind them to the workspace on screen.
+// A scroll steps through them.
 //
-// The highlight is placed by sums of the chips' widths, so the chips change
-// size only on its spring: one that comes (a workspace made) grows from
-// nothing, one that goes shrinks to nothing, one that gets its first window
-// widens, each on `glide`, and every chip carries the gap after it, so nothing
-// in the row jumps while the highlight moves (Strand's own glide of siblings,
-// on another curve, then has nothing to do).
+// The highlight's position is the sum of the chips' widths, so a chip must only change
+// width on the `glide` spring: a new one grows from nothing, one that goes shrinks to
+// nothing, and each carries the gap after it. That keeps the row from jumping while the
+// highlight moves.
 component Chips(on: int?) {
   let chips = workspaces.slots(screen)
   let at = chips.index_of(ws => ws.id == (on ?? -1))
@@ -520,11 +519,11 @@ component Status {
           tip: notifications.dnd ? "Do not disturb" : num(notifications.count, 0) + " notifications" }
       }
     }
-    // the screen cast, the camera on: whoever is doing it on hover
+    // the screen is being shared, or the camera is on: point at the symbol for the app
     if casting.len > 0 { Sym "screen_share" { tint: warn; tip: "Sharing the screen: " + casting.join(", ") } }
     if filming.len > 0 { Sym "videocam" { tint: warn; tip: "Camera: " + filming.join(", ") } }
-    // a muted microphone (red: an app may be talking to it in vain), or one an app
-    // is listening to: a click opens the Sound page
+    // the microphone, while it is muted (red) or an app is listening to it (orange): a click
+    // opens the Sound page
     if audio.source.muted || hearing.len > 0 {
       row { cursor: pointer; on click { launcher.by_pointer = true; launcher.sound_key = !launcher.sound_key }
         Sym (audio.source.muted ? "mic_off" : "mic") { tint: audio.source.muted ? danger : warn
@@ -563,9 +562,9 @@ component Status {
   }
 }
 
-// what plays, live: a line in the accent, nudged when a track comes on its own.
-// Only shown: a click goes through it to the island (the launcher). It is out of the island's flow (its size follows the boxes, so it may move none of
-// them), from just past the workspaces to just short of the symbols
+// The music wave, in the accent colour; it pulses when a track starts on its own. A click
+// goes through it to the island. It is placed outside the island's layout, so it moves
+// nothing, and runs from just past the workspaces to just short of the symbols.
 component PlayWave(room: bool, at: float, len: float) {
   row { place: absolute; x: at; y: 0; width: len ~ glide; height: island_h; justify: center; align: center; hit: none
     opacity: (room ? 1 : 0) ~ soft

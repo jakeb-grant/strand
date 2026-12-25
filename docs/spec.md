@@ -118,7 +118,7 @@ guide's ladder test use this table as the list of constructs.
   one file or two, is a load error naming both places; so is declaring
   any global name twice in one file, or a component, type, enum or `fn`
   under the name of one of those.
-- **The same name in two files.** (M6, the owner's ruling) A component,
+- **The same name in two files** (decisions.md m6-w2-language). A component,
   type, enum or `fn` may be declared under one name in more than one
   file. A use resolves by three rules, counting only the declarations
   its position takes: a type position (`x: Item`) takes types and
@@ -134,7 +134,7 @@ guide's ladder test use this table as the list of constructs.
   two `component Workspace`s do not hide the `Workspace` type, and a
   `type Item` in one file and a `component Item` in another are never
   ambiguous. A name declared once means that declaration wherever it is
-  used, as before. **`file.Name`** names the declaration in `file`,
+  used. **`file.Name`** names the declaration in `file`,
   wherever a bare name can stand: a component call (`menu.Row e { … }`),
   a type (`x: menu.Item?`, `menu.Item(a: 1)`), an enum and its variants
   (`menu.Kind.dark`, in a pattern too) and a `fn` call (`menu.fmt(x)`).
@@ -205,7 +205,7 @@ guide's ladder test use this table as the list of constructs.
   or a service schema's record or enum, within its scope. A `state` or
   `let` that hides a builtin service, or a builtin value such as the
   time signal `t`, is a warning; so is an `fn`, `type`, `enum` or
-  component named like a builtin service. (M6, the owner's ruling) A
+  component named like a builtin service. (decisions.md m6-w2-language) A
   config `service` named like a builtin service shadows it within the
   config, with the same warning: the config's own service is the one
   its reads, writes, actions, `on` handlers and `strand call` reach,
@@ -565,7 +565,7 @@ monitor, the keyboard always).
   pairing agent, and the request is answered by its own `respond`,
   `accept` and `reject`. `bluetooth` is not a secret service: a typed
   answer, like every action's argument, is never recorded.
-- **A password's way out is warned** (`check::secret_flow`, a warning;
+- **A typed password that may leak is a warning** (`check::secret_flow`;
   decisions.md oi-lock, 2026-10-26). What an `input` whose `type` may
   be `password` writes (`text: <-> pw`) is a password (`password`
   written on it or in one of its `when` blocks, or a `type` read from
@@ -637,7 +637,7 @@ monitor, the keyboard always).
   error, and so is `slot` outside a component. Each copy of a slotted
   subtree has its own state.
 - `component Name(params) tokens { … } { tree }` exposes component
-  tokens (section 9.1), read inside as `$Name.token`. (M6) When another
+  tokens (section 9.1), read inside as `$Name.token`. When another
   file declares a component of the same name, `$Name.token` still means
   the file's own (section 4.2); another file names it `$file.Name.token`
   where a bare path would be ambiguous.
@@ -855,8 +855,8 @@ monitor, the keyboard always).
   `text` fields), and a line that fills none of its fields is no item;
   but a list of records splits only where some line names one of its
   fields (a JSON object, `key=value` pairs or XML holding it) or the
-  record has a field named `text`. Otherwise the document is read whole
-  as before, so plain text (a 429 page's `Too Many Requests`, `pacman
+  record has a field named `text`. Otherwise the document is read whole,
+  so plain text (a 429 page's `Too Many Requests`, `pacman
   -Q`'s `name version`) read as `[Post]` is reported, `key=value` lines
   naming the record's fields are one record, and text starting with `<`
   that is not XML (an HTML page) is never a record a line. A line that
@@ -985,12 +985,11 @@ monitor, the keyboard always).
   to use a list of a `record`. A value holding a dictionary that would
   reach a service any other way (a write, an action's argument) is the
   action's error "a service cannot take a dictionary yet", never a
-  silent null (decisions.md dictionary: D-Bus and JSON maps are phase
-  2).
+  silent null (decisions.md dictionary).
 
 ### 5.7 Actions
 
-(M6, the owner's ruling; decisions.md m6-w2-language.)
+(decisions.md m6-w2-language.)
 
 - `action name(params) [command]` at the top level declares an action
   that runs a command. Every parameter has a type and no default; the
@@ -1242,10 +1241,11 @@ monitor, the keyboard always).
   an action is a load error.
 - (dbus-action-run; decisions.md dbus-action-run) Such an action read
   without a call is its run, an `ActionRun` as a declared command
-  action's is: `bolt.enroll.running` is true while a call of it waits
-  for its answer, `bolt.enroll.started` is when the oldest of those was
-  made (to the minute), and `bolt.enroll.error` (`text?`) says why its
-  last call failed: the daemon's error name and message
+  action's is. In a `from dbus` service `bolt` that declares `action
+  enroll(…) = EnrollDevice`, `bolt.enroll.running` is true while a call
+  of it waits for its answer, `bolt.enroll.started` is when the oldest
+  of those was made (to the minute), and `bolt.enroll.error` (`text?`)
+  says why its last call failed: the daemon's error name and message
   (``"org.freedesktop.bolt.Error.Exists: device already stored"``), or
   ``"`org.freedesktop.bolt` is not running"`` or ``"`…` has no method
   `EnrollDevice`"`` when the call could not be made, or why the service
@@ -1305,7 +1305,7 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   with a warning, and kept in `lines` cut to 2000 characters and `…`.
   A blank line is kept in `lines` and is neither an event nor a merge.
   A line keeps its leading spaces in `lines` (pacman's `  -> `); a
-  document and a field's text are trimmed, as before. A polled
+  document and a field's text are trimmed. A polled
   command's and a `-> T` call's output are framed the same way before
   they are read as one document, so a `-> text` from a program that
   redraws a bar answers with its last drawing; (lines-list) read as a
@@ -1484,8 +1484,8 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   frame drew it, also when what moved is the content and not the
   pointer (a list scrolled, a row closed, an animation), a frame later
   at most. A press held keeps the node it went down on. A still pointer
-  always lets a surface come to rest: under it `hover` makes one move,
-  from one node to another, at most twice, until the pointer moves, a
+  always lets a surface come to rest: under it `hover` makes the same
+  move, from one node to another, at most twice, until the pointer moves, a
   wheel, button or key comes, or `hover` has made no move for a second.
   What moves elsewhere on the surface does not count. So
   a node that moves itself off the pointer when hovered (`when hover {
@@ -1571,7 +1571,8 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   current box, so a node whose place or size follows its own `pointer`
   moves the frame it is read in; it changes at most once a frame and
   the checker does not refuse it, but such a node should read the
-  pointer of a parent that stays put (the dock reads its row's).
+  pointer of a parent that stays put (the dock in the guide's level 5
+  reads its row's).
   (decisions.md flex, 2026-10-24)
 - **`name.blank`** is true while the `thumbnail` with `id: name` has
   nothing to show and draws nothing: its window went, its screen could
@@ -1621,8 +1622,8 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   holds, the name reads a node that is never laid out (its booleans
   false, its box zeros). A name that already means something where the
   `id:` is (a plain `id:`, a `state`, a parameter, a variant, a
-  builtin) keeps that meaning, and the `when`'s `id:` does nothing, as
-  it did before conditional ids, with a warning
+  builtin) keeps that meaning, and the `when`'s `id:` does nothing,
+  with a warning
   (`check::conditional_id_ignored`). The nodes a conditional id may
   name are measured for what is read through it, so a value following
   `name.box` travels from one box to the next.
@@ -1934,8 +1935,9 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   `list`; a `slider` and a `segmented`'s Left and Right, bound two-way; a
   `scroll` along the ways it runs. The other arrows move focus, and if nothing
   is that way they do what they would have. A container that is focused itself
-  goes to its first. A claim beats it. (`wrap: true` is taken: on `row` and
-  `col` it wraps their children. decisions.md keyboard.)
+  goes to its first. A claim beats it. (The value is `focus_wrap`, not
+  `wrap: true`, which on a `row` or `col` wraps its children;
+  decisions.md keyboard.)
 - **A scroll from code.** `s.scroll_y` and `s.scroll_x` read how far a `scroll`
   or `list` is scrolled, as drawn, a frame behind and reactive: render reports
   them only for a node they are read of, and only when they change, so a read
@@ -2241,7 +2243,7 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
 | `[K: V]` | `[]`, `[1: "web", 2: "code"]`, `[low: 3s, critical: 0s]`; dictionaries, one `V` per key |
 | `T?` | `T` or `null` |
 | `Async<T>` | section 8.6 |
-| records, enums | sections 5.4 |
+| records, enums | section 5.4 |
 
 - A `T?` value must be unwrapped (`?.`, `??`) before it is used where a
   `T` is expected; using it directly is a load error.
@@ -2586,8 +2588,8 @@ is expected is a load error whose help suggests rounding it (`.round()`,
   while one that names only `ready` does. Other idioms: a one-shot once
   the answer is real, `after 0s while battery.ready { … }`, and a
   placeholder, `if !workspaces.ready { Skeleton } else { Strip }`. In a
-  closed `bar`, `panel`, `osd` or `window` it waits, and
-  when the surface opens runs once for what it missed and for a change
+  closed `bar`, `panel`, `osd` or `window` an `on change` waits, and
+  when the surface opens it runs once for what it missed and for a change
   made in the tick that opens it (section 5.1, which also says where
   the first opening is not seen, and how a `popup` and the `lock`
   differ).
@@ -2829,7 +2831,7 @@ is expected is a load error whose help suggests rounding it (`.round()`,
   is kept as an extra too (matugen's `primary` is both `$accent` and
   `$palette.primary`). `material()` and the built-in palette keep one
   extra, `source_color`, the seed. Extras and identity are read in
-  the template scope (section 9.8) and (M6) anywhere else an
+  the template scope (section 9.8) and anywhere else an
   expression reads tokens: a prop, a binding, a handler. There an extra
   is a `color` (which extras a palette has is known only when it is
   made), `$palette.name` and `$palette.source` are `text` and
@@ -3382,7 +3384,7 @@ people can edit by hand.
     maximised, fullscreen or floating, focused, who decorates it, and
     the axes the compositor sized. It carries no
     serials or ids. The `report` request is served over the socket
-    only, not D-Bus. (Built, decisions.md report.) `strand report
+    only, not D-Bus (decisions.md report). `strand report
     words… [--json]`, given words describing a glitch, saves a glitch
     report instead: a directory under `reports` in the state directory
     (the newest 20 are kept) holding those diagnostics, the words, the
@@ -3395,8 +3397,8 @@ people can edit by hand.
     [--no-open]` replays the newest report (or the one named) in the
     evaluation sandbox and opens its viewer; the sandbox is a separate
     program, `strand-eval`, run from beside `strand` or from `PATH`,
-    and without it the command says so and fails. (Built, decisions.md
-    replay-owner.)
+    and without it the command says so and fails (decisions.md
+    replay-owner).
 - **One shell's variables.** `STRAND_SOCKET` picks the socket a shell
   answers on and the one a command reaches; `STRAND_STATE_DIR` names
   the directory a shell keeps its state in (`persist`, settings and
@@ -3454,4 +3456,4 @@ Anything else waits for 2.0. Before 1.0 and after, any change to
 grammar.md or spec.md needs a decisions.md paragraph citing this
 section; typo fixes are exempt. The two are held to the code by this
 process and by the conformance tests (the fixture tests, the tree-sitter conformance
-test and the guide's ladder test), not by a hash pin.
+test and the guide's ladder test).

@@ -394,8 +394,8 @@ pub struct Notifications {
     /// remembered notification at once, and stays false across restarts.
     #[store(rw)]
     pub remember: bool,
-    /// A notification arrived. Events are lossless queues:
-    /// `on notifications.received(n) { … }`.
+    /// A notification arrived: `on notifications.received(n) { … }`. It runs
+    /// for every one, in order.
     pub received: Event<Notification>,
 }
 

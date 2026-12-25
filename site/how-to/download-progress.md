@@ -2,8 +2,8 @@
 
 curl, git and wget draw their progress on one line, redrawing it with
 `\r`, and on stderr. Strand reads that the way a terminal shows it: the
-line being redrawn is one line of the action's `lines`, its newest
-drawing, so a bar is the last line's numbers.
+line being redrawn stays one line in the action's `lines` and holds its
+newest text. For a progress bar, read the number out of the last line.
 
 ## The files
 
@@ -71,18 +71,18 @@ bar Top {
 - **Why it failed.** With `-f`, a 404 is curl's status 22, and
   `fetch.error` is the headline and what curl said: ``"`curl` failed
   (exit status: 22): curl: (22) The requested URL returned error:
-  404"``. git is the other kind: its progress comes first on stderr
-  and its reason last, so a failed pull's `pull.error` is ``"`git`
-  failed (exit status: 128): remote: Enumerating objects: …"``, the
-  `fatal: Not possible to fast-forward, aborting.` that says why on
-  its last line. The bar reads that line from `pull.lines` instead
+  404"``. git prints its progress on stderr first
+  and its reason last. After a failed pull, `pull.error` starts
+  ``"`git` failed (exit status: 128): remote: Enumerating objects: …"``,
+  and the `fatal: Not possible to fast-forward, aborting.` that says why
+  is its last line. The bar reads that line from `pull.lines` instead
   (`pull_why`).
 - **Cancel** is `fetch.stop()`: curl gets Ctrl-C's signal and ends,
   `fetch.code` is 130, and `fetch.error` stays null, since a stop is no
   failure.
 - **The progress is on stderr**, which is no error: most programs draw
-  progress there so that their output stays clean. The line's `stderr`
-  is true; nothing else follows from it.
+  progress there so that their output stays clean. On such a line
+  `stderr` is true, which says only which stream it came on.
 
 ## Things to know
 
@@ -91,5 +91,5 @@ bar Top {
   -#`), or for a format meant for programs (`ffmpeg -progress
   pipe:1`, `restic --json`), which a [block of
   fields](long-job.md#a-block-of-fields-its-output-as-data) reads.
-- **A download that must outlive the shell** does: the command runs
-  on when Strand restarts or exits.
+- **A download does not stop with the shell.** The command runs on when
+  Strand restarts or exits.

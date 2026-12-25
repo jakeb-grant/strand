@@ -89,14 +89,14 @@ is its run:
   denied"``. Its first line is `sync.error?.split("\n")?.first`,
   which suits rsync, pacman and other programs that say why first; a
   program that prints progress on stderr before it fails (git, curl)
-  leads with its progress, so read its own marker from `lines`
-  instead (see [A download with a progress
+  starts with that progress, so look in `lines` for the line that
+  says why (see [A download with a progress
   bar](download-progress.md#how-it-reads)).
 
 `lines`, `code` and `error` are emptied when a run starts, not when it
 ends, so after a failure what it printed is still there to read. A
-command that outlives the panel showing it keeps running, and so does
-one that outlives Strand.
+command keeps running when the panel showing it closes, and when Strand
+exits.
 
 **An open line** is one the program has not ended yet: a progress bar
 it redraws with `\r`, or a question waiting for an answer. It is the
@@ -124,28 +124,30 @@ restic prints on stdout is read as a document, and its fields fill
 beside `backup.running`, at most once a frame. stderr never reaches
 them. The fields are emptied when a run starts.
 
-`on backup.line(l)` hears every line restic prints on stdout, `l`
-holding that line's fields alone, while some handler is there to hear
-it. Lines on stderr are no event. restic writes each file it could not
-read there, as a JSON line of its own (`{"message_type":"error",…}`):
-they are in `backup.lines`, tagged `stderr`, while they are among its
-last 1000 lines, and in `backup.error` when the run fails. `lines` is
-not a count of them: restic prints up to 60 status lines a second with
-`--json`, so in a backup of more than a few seconds the errors printed
-early have left `lines` by its end. That is why the bar says "some
-files unreadable" for status 3 and no number. Hearing lines never
-starts the command: only a call does.
+`on backup.line(l)` runs for every line restic prints on stdout, with
+that line's fields alone in `l`. Lines on stderr do not run it. Hearing
+lines never starts the command: only a call does.
+
+restic writes each file it could not read to stderr, as a JSON line of
+its own (`{"message_type":"error",…}`). Those lines are in
+`backup.lines`, tagged `stderr`, while they are among its last 1000
+lines, and in `backup.error` when the run fails. Do not count them in
+`lines`: with `--json` restic prints up to 60 status lines a second, so
+in a backup of more than a few seconds the errors printed early have
+left `lines` by its end. That is why the bar says "some files
+unreadable" for status 3 and no number.
 
 A block on an action with `-> T` is an error: that action reads its
-whole output as its `T`. Its fields cannot be named `running`,
-`started`, `error`, `code`, `lines` or `stop`, which are its run's; a
-key path keeps the key: `err: text? = error`.
+whole output as its `T`. A block's fields cannot be named `running`,
+`started`, `error`, `code`, `lines`, `stop` or `ready`, which the action
+has already. To read a key with one of those names, give the field another
+name and the key after `=`: `err: text? = error`.
 
 ## Things to know
 
-- **Nothing is read from the program.** Its stdin is empty, so a
-  question it asks (pacman's `[Y/n]`, a password prompt) ends it, the
-  question still on its open line. Give it its own flag instead
+- **The program gets no input.** Its stdin is empty, so a question it
+  asks (pacman's `[Y/n]`, a password prompt) ends it, with the question
+  still on its open line. Give it its own flag instead
   (`--noconfirm`, `--yes`).
 - **Some programs print nothing until the end** when their output goes
   to Strand. See [Output that arrives all at
@@ -154,6 +156,6 @@ key path keeps the key: `err: text? = error`.
   "~/Pictures"])` runs `restic … -- /home/you/Documents
   /home/you/Pictures`, each `~/` expanded because the items are `path`s.
 - **`ok`** lists the statuses that are no failure; see [Exit statuses
-  that mean none](exit-statuses.md).
+  that are not failures](exit-statuses.md).
 - **A command elevated with `pkexec`** runs as root, and `stop()`
   cannot signal it; a helper that elevates should pass Ctrl-C on.

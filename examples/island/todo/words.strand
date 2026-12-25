@@ -1,7 +1,7 @@
-// words.strand: what the Todo window (todo.strand) reads from what is typed, and
-// how it says dates back. A date is "2026-12-20" text, since a settings file reads
-// no Date: `day_n` makes one a number to compare, `date_of` a Date to move by days
-// and months. Dates typed: today, tom, fri (the next one), 12/20 (the next one),
+// words.strand: how the Todo window (todo.strand) reads the dates and marks you type, and
+// how it writes dates out. A date is kept as text, "2026-12-20", since a settings file reads
+// no Date: `day_n` makes one a number to compare, `date_of` a Date to move by days and
+// months. Dates you can type: today, tom, fri (the next one), 12/20 (the next one),
 // 2027-01-05, +3, 3d, 2w, 1m, 1y, none. The add line's shorthand:
 // `Call the dentist #health !high @fri ~monthly`.
 
@@ -14,7 +14,8 @@ let week_days: [text] = ["monday", "tuesday", "wednesday", "thursday", "friday",
 fn day_n(s: text) -> int { (number(s.slice(0, 10).replace("-", "")) ?? 0).round() }
 fn ymd(d: Date) -> text { d.format("%F") }
 fn today_n() -> int { day_n(ymd(today)) }
-// a day as a Date: the first of this month moved to it, so no month's end clips it
+// a Date from a year, a month and a day. It counts from the first of this month, since
+// moving the 31st by months would land on a shorter month's last day
 fn date_at(y: int, m: int, d: int) -> Date {
   today.month_start().add(months: (y - today.year) * 12 + m - today.month).add(days: d - 1)
 }

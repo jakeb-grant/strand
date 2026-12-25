@@ -33,10 +33,10 @@ service greetd {
   /// taken the session.
   action login(user: text)
   /// Answers `prompt` with `answer`: `input { type: password; text: <->
-  /// pw; on activate { greetd.submit(pw); pw = "" } }`. One typed after
-  /// `login(user)` before greetd asks answers its first question when
-  /// that one is secret (not `echo`), and is dropped when it is visible;
-  /// one typed while an answer is checked, or after a text PAM showed, is
+  /// pw; on activate { greetd.submit(pw); pw = "" } }`. An answer sent
+  /// after `login(user)` but before greetd asks is kept for its first
+  /// question, and dropped if that question is a visible one (`echo`). An
+  /// answer sent while another is checked, or after a text PAM showed, is
   /// dropped. Pass a password to nothing else: the config is trusted
   /// code, and a declared action's arguments can be read by every user in
   /// the process list. Only a greetd that root (or Strand's own user)

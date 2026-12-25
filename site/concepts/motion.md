@@ -32,8 +32,8 @@ x: on ? 196 : 0 ~ $motion.bouncy
 
 The three knobs below move when `on` flips. The first uses the default,
 the second `$motion.bouncy`, the third a timed `300ms`. Scrub through
-the frames to see each one, and read the curves under the picture: the
-legend gives each curve as the renderer resolved it.
+the frames to compare them. The graph under the picture plots all three,
+and its legend gives the spring or duration of each.
 
 ```example springs
 ```
@@ -84,12 +84,14 @@ frame, and [the OSD](../how-to/osd.md) a surface springing in.
 A panel, OSD or popup that is the size of what it holds springs its
 own size when that changes, growing and shrinking alike.
 
-Siblings glide on the `$motion.spatial` in effect where they are, so a
-[`set`](theming.md#overrides-for-part-of-a-tree) in their row picks the
-curve. With `let glide = spring(520, 0.78)`, a highlight that moves on
-`~ glide` keeps in step with the chips it sits behind when their row
-says `set { $motion.spatial: glide }`. In a panel that is springing its
-own size, what moves rides the panel's box on its curve instead.
+Siblings glide on `$motion.spatial`. To give them another curve, override
+that token in their row with a
+[`set`](theming.md#overrides-for-part-of-a-tree). Use the same curve for
+a highlight that moves behind them, and the two keep in step: with
+`let glide = spring(520, 0.78)`, the row says
+`set { $motion.spatial: glide }` and the highlight moves on `~ glide`.
+While a panel is springing its own size, what moves inside it follows
+the panel's curve instead.
 
 ## Timed animations: `keyframes`
 
@@ -114,8 +116,8 @@ input shakes when Return is pressed on anything but "yes".
 ## What cannot spring
 
 Some values have no in-between, and change at once: fonts, and layout
-lengths such as `pad` (a paint offset such as `x` springs instead). A
-list of shadows is padded to the same length, then springs.
+lengths such as `pad` (a paint offset such as `x` springs instead).
+Shadows do spring, even when the number of them changes.
 
 With the desktop's reduced-motion setting on, every transition is
 instant, and looping animations and effects stop.

@@ -47,7 +47,7 @@ proof  = "crates/strand/src/entry.rs::tests::the_version_names_the_commit_and_th
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "This site follows the newest build of `main`, and a release can be older than its pages"
+text   = "These pages describe the newest build of `main`. A release can be older"
 source = ['''.github/workflows/ci.yml "deploy: if: github.event_name == 'push' && github.ref == 'refs/heads/main'"''', 'docs/development.md "On `main`, `deploy` and `release` wait for all of them"']
 proof  = "build-ready sweep, 2026-11-08: the release v0.1.0 (920049b0) failed `strand check` on the `strand file=` examples of 11 of the site's 22 pages that have them, edge a2187b83 on none"
 
@@ -137,7 +137,7 @@ proof  = "grep: no crate under crates/ asks GitHub or a release URL for anything
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "A push to `main` that passes CI replaces it, unless a newer push has come by then."
+text   = "It is replaced as changes land there and pass CI."
 source = ['.github/workflows/ci.yml "a push to main whose every job passed"', '''.github/workflows/ci.yml "replaces the `edge` pre-release's build, unless main has moved on"''', '''scripts/release/publish.sh "that push's run publishes edge"''']
 proof  = "scripts/release/test-publish.sh: nothing is published once main has moved on"
 
@@ -149,13 +149,13 @@ proof  = "scripts/release/test-install.sh full: again with no flag after --edge 
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "A build on either channel passed CI first"
+text   = "Both channels publish only builds that passed CI."
 source = ['''.github/workflows/ci.yml "startsWith(github.ref, 'refs/tags/v')) && !cancelled() && needs.checks.result == 'success' # Every check job, through `checks`: lint, test, budgets, acceptance, # timing, eval, site, wasm, compositors, lock-vm, package. By its # result, as deploy. needs: checks"''', '.github/workflows/ci.yml "needs: [prior, lint, test, budgets, acceptance, timing, eval, site, wasm, compositors, lock-vm, package]"', '''scripts/container/checks-gate.sh "elif [ "$r" = skipped ] && [ "$pr" = true ] && [ "$p" = success ]; then"''']
 proof  = "read: the release job needs `checks`, which needs every other job, the package job's smoke test among them, and passes one skipped on main only when prior-run.sh found it green on a run of the same commit (scripts/container/test-prior-run.sh)"
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "So did every edge build: they run on each commit `main` publishes, on its branch or on `main`, and on `main` every night as well."
+text   = "tests the lock screen"
 source = ['''scripts/container/prior-run.sh "job<TAB>step: the step a job's path filter can skip, which must have run."''', '.github/workflows/ci.yml "cron: "17 3 * * *""', '.github/workflows/ci.yml "schedule:* | workflow_dispatch:* | push:tag:* | push:branch:refs/heads/main:* | *:true)"', '''.github/workflows/ci.yml "release: if: github.event_name == 'push' && (github.ref == 'refs/heads/main'"''']
 proof  = "read: the lock-vm job's Decide step boots the VM on a schedule, a dispatch, a tag or a push to main, and the release job, which publishes edge from main, needs `checks`, which takes a lock-vm job main skipped only when the same commit's branch run passed its Lock VM scenarios step (scripts/container/test-prior-run.sh)"
 
@@ -173,20 +173,20 @@ proof  = "crates/strand-auth/tests/pam.rs::a_missing_strand_service_falls_back_t
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "the lock screen's helper. It is the only program in the workspace that links libpam."
+text   = "the lock screen's helper, and the only one of the two that needs PAM."
 source = ['crates/strand-auth/Cargo.toml "only code in the workspace that links libpam"', 'crates/strand-auth/src/pam.rs "#[link(name = "pam")]"']
 proof  = "grep: the only #[link(name = \"pam\")] in crates/"
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "When the helper is missing, `strand run` and `strand check` say where to put it: beside the `strand` that is running, with `cargo install --locked --path crates/strand-auth --root <prefix>` when that `strand` is in `<prefix>/bin`, else by copying `target/release/strand-auth` into its directory."
+text   = "`strand run` and `strand check` print the command that builds it and the directory to put it in, beside your `strand`."
 source = ['crates/strand/src/check.rs "from the strand checkout, `cargo install --locked --path crates/strand-auth"', 'crates/strand/src/check.rs "target/release/strand-auth into {}, beside this strand"', 'crates/strand/src/run/lock.rs "crate::check::helper_install_hint(exe)"']
 proof  = "crates/strand/src/check.rs::tests::the_helper_hint_names_the_directory_beside_strand"
 
 
 [[claim]]
 page   = "site/start/install.md"
-text   = 'The workspace sets `rust-version = "1.97"`.'
+text   = "**Rust 1.97 or newer.**"
 source = ['Cargo.toml "rust-version = "1.97""']
 proof  = "read"
 
@@ -276,13 +276,13 @@ proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "`layerrule` lines for a hyprlang config, which Hyprland reads no more"
+text   = "`layerrule` lines for a hyprlang config, which Hyprland 0.57 and later do not read."
 source = ['crates/strand/src/rules.rs "The rules as the classic hyprlang `layerrule` lines"']
 proof  = "ran 2026-11-01 in strand-hyprland-nested:6ed1628e9b78 (hyprland 0.57.0-1): `Hyprland --verify-config` refuses a hyprlang file with `old.conf:1: syntax error near '-'`; v0.56.0's source has src/config/legacy and v0.57.0's does not"
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "Lua (`hl.layer_rule`) by default, and `--classic` prints hyprlang"
+text   = "Lua (`hl.layer_rule`) by default. `--classic` prints `layerrule` lines"
 source = ['''crates/strand/src/rules.rs "The rules as Hyprland's Lua config (`hl.layer_rule`, 0.55 and later)."''', 'crates/strand/src/rules.rs "The rules as the classic hyprlang `layerrule` lines"']
 proof  = "read: lua() writes hl.layer_rule({ … }), classic() writes `layerrule =` lines; --classic picks classic (USAGE). What lua() writes passed `Hyprland --verify-config` in strand-hyprland-nested:6ed1628e9b78 (0.57.0-1), 2026-11-01; hl.layer_rule and those fields are in the source at tag v0.55.0 (src/config/lua/bindings/LuaBindingsConfigRules.cpp, LayerRuleEffectContainer.cpp)"
 
@@ -306,7 +306,7 @@ proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "and niri's own IPC. On a compositor without one of those adapters, the"
+text   = "and niri's own IPC. On any other compositor, the windows and workspaces"
 source = ['crates/strand-services/src/wm/detect.rs "Detects the compositor from `env`: `HYPRLAND_INSTANCE_SIGNATURE`,"', 'crates/strand-services/src/wm/protocol.rs "The standard protocols, compositor-agnostic: `ext-foreign-toplevel-list-v1`"', 'crates/strand-services/src/wm/protocol.rs "actions on a compositor with no IPC adapter (labwc, wayfire, river;"']
 proof  = "crates/strand/tests/compositor_matrix.rs::the_stores_follow_a_compositor_without_ipc (labwc)"
 
@@ -360,7 +360,7 @@ proof  = "ran in the review of check-settings (2026-11-08): `strand check …/c1
 
 [[claim]]
 page   = "site/start/running.md"
-text   = "`strand new` writes one file, `bar.strand`, the guide's hello bar, and"
+text   = "`strand new` writes one file, `bar.strand`, a small starter bar, and"
 source = ['''crates/strand/src/new.rs "/// The starter config, byte for byte the guide's level-1 block."''', 'crates/strand/src/new.rs "pub(crate) const FILE: &str = "bar.strand";"']
 proof  = "crates/strand/src/new.rs::tests::a_new_or_empty_dir_gets_the_template"
 
@@ -402,25 +402,19 @@ proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 
 
 [[claim]]
 page   = "site/start/running.md"
-text   = "It says so once as it starts, in its log: \"… nothing to run yet: no .strand file\"."
-source = ['crates/strand/src/run/mod.rs "log::warn!("{}: nothing to run yet: no .strand file", dir.display());"']
-proof  = "crates/strand/src/run/tests.rs::an_empty_config_has_nothing_to_run"
-
-[[claim]]
-page   = "site/start/running.md"
 text   = "together, as \"save all\" does, count as one change."
 source = ['crates/strand-watch/src/event.rs "All file changes of one coalesced quiet period ("save all" is one batch)."']
 proof  = "crates/strand-watch/tests/saves.rs::save_all_is_one_batch"
 
 [[claim]]
 page   = "site/start/running.md"
-text   = "A save that does not check leaves the last good shell running. A"
+text   = "A save with errors leaves the last good version running."
 source = ["docs/design.md#the-pipeline", 'docs/spec.md "**Keep the last good tree.** On error the running shell stays as it was."']
 proof  = "crates/strand/src/run/tests.rs::saves_reload_live_with_state_kept; ran in the container (scripts/container/run.sh) on headless sway 1.9, 2026-10-26 (fact-check): `strand watch` showed the typo `held back`"
 
 [[claim]]
 page   = "site/start/running.md"
-text   = "quarter of a second later an overlay lists the problems, and the fix"
+text   = "A quarter of a second later an overlay lists the problems, and it closes once you fix them."
 source = ['crates/strand/src/overlay.rs "pub const QUIET: Duration = Duration::from_millis(250);"']
 proof  = "crates/strand/src/overlay.rs::tests::the_quiet_period_and_dismissal"
 
@@ -480,13 +474,13 @@ proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 
 
 [[claim]]
 page   = "site/start/running.md"
-text   = "A file with syntax errors is reported and left as it was. A formatted"
+text   = "A file with syntax errors is reported and left as it was."
 source = ['crates/strand/src/fmt.rs "not formatted: it has syntax errors"']
 proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 2026-10-26 (fact-check): `not formatted: it has syntax errors`, exit 1"
 
 [[claim]]
 page   = "site/start/running.md"
-text   = "file replaces the old one through a rename, so a symlinked file stays"
+text   = "A symlinked file stays a link, and the file it points to is formatted."
 source = ['crates/strand/src/fmt.rs "renamed over it: a symlink stays a link"']
 proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 2026-10-26 (fact-check): the link was still a link after `strand fmt` on it"
 
@@ -744,7 +738,7 @@ proof  = "ran in archlinux:latest, 2026-11-01: pacman's helix 25.07.1-2 installs
 
 [[claim]]
 page   = "site/tools/editor.md"
-text   = "numbers `constant.numeric`, for one, where the query says `number`."
+text   = "the query says `number`, and Helix's themes say `constant.numeric`."
 source = ['crates/strand-dev/tree-sitter-strand/queries/highlights.scm "(number) @number"']
 proof  = "read"
 
@@ -1176,7 +1170,7 @@ proof  = "read"
 
 [[claim]]
 page   = "site/help/troubleshooting.md"
-text   = "For a config with a `lock`, `strand run` says so at start, or when a reload adds the `lock`, and `strand check` reports an error,"
+text   = "For a config with a `lock`, `strand run` says so at start, or when a reload adds the `lock`, and `strand check` reports an error:"
 source = ['''crates/strand/src/run/lock.rs "lock: no `strand-auth` helper is installed: this config's `lock` would lock the"''', 'crates/strand/src/run/lock.rs "`lock` hears nothing (strand-fixes); one that a reload gives a lock"', 'crates/strand/src/run/shell.rs "pub(super) fn tell_lock_helper(&mut self)"', 'crates/strand/src/check.rs "no `strand-auth` helper is installed: this `lock` would lock the session"']
 proof  = "crates/strand/src/run/lock.rs::tests::no_helper_is_said_only_for_a_config_with_a_lock; crates/strand/src/check.rs::tests::a_lock_without_the_helper_is_an_error"
 
@@ -1282,7 +1276,7 @@ proof  = "crates/strand-compiler/tests/reload.rs::a_prop_edit_patches_in_place_a
 
 [[claim]]
 page   = "site/index.md"
-text   = "A save that does not check leaves the last good"
+text   = "A save with errors leaves the last good version"
 source = ['docs/spec.md "**Keep the last good tree.** On error the running shell stays as it was."', 'crates/strand/src/overlay.rs "pub const QUIET: Duration = Duration::from_millis(250);"']
 proof  = "crates/strand/src/run/tests.rs::saves_reload_live_with_state_kept; crates/strand-compiler/tests/reload.rs::random_edits_land_on_a_cold_boot (held-back sets)"
 
@@ -1378,13 +1372,13 @@ proof  = "crates/strand-render/tests/motion.rs::keyed_reorder_glides_to_new_slot
 
 [[claim]]
 page   = "site/concepts/motion.md"
-text   = "Siblings glide on the `$motion.spatial` in effect where they are, so a"
+text   = "Siblings glide on `$motion.spatial`. To give them another curve, override that token in their row"
 source = ['docs/spec.md "Each glides on the `$motion.spatial` in effect where it is"', 'docs/spec.md "overrides tokens for the enclosing node and its descendants"', 'crates/strand-render/src/renderer/layout_pass.rs "pub(super) fn glide_curve(tree: &SceneTree, id: NodeId) -> Curve {"']
 proof  = "crates/strand-render/tests/motion.rs::a_glide_follows_the_spatial_token_in_effect_where_it_is, crates/strand-compiler/tests/theme.rs::a_set_overrides_the_spatial_motion_with_a_spring"
 
 [[claim]]
 page   = "site/concepts/motion.md"
-text   = "own size, what moves rides the panel's box on its curve instead."
+text   = "While a panel is springing its own size, what moves inside it follows the panel's curve instead."
 source = ['docs/spec.md "what the change that starts the step moves included"', 'crates/strand-render/src/renderer/layout_pass.rs "(glide-curve) The pass that starts a step"']
 proof  = "crates/strand-render/tests/growth.rs::a_mount_that_starts_the_growth_glides_on_the_steps_curve_under_a_set, ::a_glide_mid_growth_takes_the_steps_curve_under_a_set"
 
@@ -1408,7 +1402,7 @@ proof  = "crates/strand-render/tests/motion.rs::snap_rules_and_reduced_motion"
 
 [[claim]]
 page   = "site/concepts/motion.md"
-text   = "list of shadows is padded to the same length, then springs."
+text   = "Shadows do spring, even when the number of them changes."
 source = ['docs/spec.md "shadow lists are padded to equal length and spring,"']
 proof  = "crates/strand-render/tests/motion.rs::snap_rules_and_reduced_motion"
 
@@ -1678,7 +1672,7 @@ proof  = "crates/strand-compiler/tests/instantiate.rs::on_change_skips_boot_and_
 
 [[claim]]
 page   = "site/concepts/state.md"
-text   = "A closed panel's handlers wait, and run once for what they missed when it opens. A change made in the tick that opens it is seen too"
+text   = "A closed panel's handlers wait, and run once for what they missed when it opens. A change made together with the opening counts too"
 source = ['docs/spec.md "When it opens, what they missed runs once."', 'docs/spec.md "and also for a change made in the tick that opens it"', "docs/internal/decisions.md#panel-change-closed"]
 proof  = "crates/strand-compiler/tests/instantiate.rs::a_panels_on_change_sees_the_tick_that_opens_it; crates/strand-compiler/tests/instantiate.rs::a_closed_panels_on_change_runs_once_for_what_it_missed"
 
@@ -1852,7 +1846,7 @@ proof  = "read: a file is written when its rendered bytes differ, from the resol
 
 [[claim]]
 page   = "site/concepts/theming.md"
-text   = "one that also reads a setting or a service is an ordinary expression"
+text   = "One that also reads a setting or a service cannot, but the file then follows those as well"
 source = ['docs/spec.md "reads anything else is an ordinary expression whose value is written"', 'crates/strand-compiler/src/lower/mod.rs "None => FilePart::Value(l.expr_chunk(&p.value)),"']
 proof  = "crates/strand-compiler/tests/outputs.rs::a_text_reads_the_files_scope"
 
@@ -2134,7 +2128,7 @@ proof  = "crates/strand-compiler/tests/reload.rs::a_lock_edit_is_deferred_while_
 
 [[claim]]
 page   = "site/concepts/services.md"
-text   = "of it is up and has answered, and false before its first values and while it is not running."
+text   = "It is false until the service has its first values, and while it is not running."
 source = ['docs/spec.md "`ready: bool`: a run of it is up and has answered."', 'crates/strand-services/src/client.rs "False before the first report, after"']
 proof  = "crates/strand-services/tests/custom.rs::a_dbus_declaration_is_ready_while_its_daemon_answers; ::file_and_poll_declarations_are_ready_after_their_first_read; crates/strand-services/tests/outputs.rs::a_lost_compositor_is_unready_before_its_heads_clear"
 
@@ -2215,12 +2209,6 @@ page   = "site/concepts/services.md"
 text   = "asks power-profiles-daemon to switch"
 source = ['crates/strand-services-schema/src/power.schema "Writable: the daemon is asked"', '''crates/strand-services-schema/src/power.schema "The profiles the machine offers, in the daemon's order"''']
 proof  = "crates/strand-services/tests/power.rs (power_follows_power_profiles_daemon_and_its_restarts, a_profile_the_daemon_does_not_offer_is_not_asked)"
-
-[[claim]]
-page   = "site/concepts/services.md"
-text   = "If the daemon settles on another profile right after, Strand asks once more."
-source = ['crates/strand-services-schema/src/power.schema "two seconds of a write it took is asked once more, then followed"', "docs/internal/decisions.md#power-reask"]
-proof  = "crates/strand-services/tests/power.rs (a_profile_the_daemon_settles_away_from_is_asked_once_more, a_daemon_that_settles_elsewhere_again_is_followed)"
 
 [[claim]]
 page   = "site/concepts/services.md"
@@ -2476,12 +2464,6 @@ proof  = "read"
 
 [[claim]]
 page   = "site/how-to/calendar-popup.md"
-text   = "clock of the guide's bar, with an `id` and one `when` added"
-source = ['docs/guide/level-3.md "popup { open: <-> open; Calendar }"']
-proof  = "read: this page's clock.strand against level 3's differs by `id: cal` and `when cal.open`, and nothing else"
-
-[[claim]]
-page   = "site/how-to/calendar-popup.md"
 text   = "`state open = false` is"
 source = ['''docs/spec.md "directly in a component's body (one cell per instance)"''']
 proof  = "read: one cell per component instance; the page's config checks clean"
@@ -2686,7 +2668,7 @@ proof  = "strand check in the container (scripts/container/run.sh) on a probe co
 
 [[claim]]
 page   = "site/how-to/wallpaper-theme.md"
-text   = "quantises a 128 px downscale of the image away from the logic thread"
+text   = "It works from a copy scaled down to 128 px, on a thread of its own"
 source = ['''crates/strand-theme/src/image.rs "a wallpaper's seed colour, quantised off-thread"''', 'crates/strand-theme/src/image.rs "pub const DOWNSCALE: u32 = 128;"']
 proof  = "read: DOWNSCALE = 128, quantised on a worker thread"
 
@@ -2854,7 +2836,7 @@ proof  = "crates/strand-compiler/tests/snapshots/checker__negative@export_shadow
 
 [[claim]]
 page   = "site/help/troubleshooting.md"
-text   = "`power` and `drives` are new"
+text   = "`power` and `drives` were added after 0.1.0"
 source = ["crates/strand-services-schema/src/power.schema", "crates/strand-services-schema/src/drives.schema"]
 proof  = "read: decisions.md power-media-kbd and drives"
 
@@ -2884,7 +2866,7 @@ proof  = "read: the config's own service field"
 
 [[claim]]
 page   = "site/how-to/dbus-and-actions.md"
-text   = "**Its name reads as its run**, as a declared action's does."
+text   = "**Its name without a call is its state.** `ppd.hold.running` is true while a call waits for its answer."
 source = ['docs/spec.md "Such an action read without a call is its run, an `ActionRun` as a declared command"', 'crates/strand-compiler/src/check/expr.rs "// (dbus-action-run) `bolt.enroll.error`: a `from dbus` service"', 'crates/strand/src/services/custom.rs "// (dbus-action-run) `bolt.enroll`, read without a call: its run."']
 proof  = "crates/strand-compiler/tests/flex.rs::a_dbus_actions_run_is_read_through_its_name; crates/strand/tests/services.rs::a_config_services_action_failure_is_read_as_its_error"
 
@@ -2902,13 +2884,13 @@ proof  = "crates/strand-services/tests/custom.rs::a_dbus_actions_run_says_why_it
 
 [[claim]]
 page   = "site/how-to/dbus-and-actions.md"
-text   = "`.error` says so; when the service stopped while a call still"
+text   = "`.error` also says when the call could not be made at all"
 source = ['crates/strand-services/src/custom.rs "fn refused(action: &CustomAction, error: &str) -> Option<CustomEvent> {"', 'crates/strand-services/src/custom.rs "the service stopped before `{name}` answered; whether the call took is unknown"', 'crates/strand/src/services/custom.rs "if <Custom as Store>::EVENTS.get(*event).map(|e| e.name) == Some("refused") {"']
 proof  = "crates/strand-services/tests/custom.rs::a_dbus_actions_run_says_why_its_call_failed (a slow call, then a restart), ::a_dbus_action_the_service_cannot_take_is_refused; crates/strand/src/services/mod.rs::tests::custom_services::a_dbus_action_the_service_cannot_take_is_its_error"
 
 [[claim]]
 page   = "site/how-to/dbus-and-actions.md"
-text   = "A method call cannot be taken back, so this run has no `stop()`."
+text   = "A method call cannot be taken back, so there is no `ppd.hold.stop()`."
 source = ['crates/strand-compiler/src/check/expr.rs "a D-Bus method call cannot be stopped"']
 proof  = "crates/strand-compiler/tests/flex.rs::a_dbus_actions_run_is_read_through_its_name"
 
@@ -3010,8 +2992,8 @@ proof  = "read"
 
 [[claim]]
 page   = "site/how-to/dbus-and-actions.md"
-text   = "git-only and marked unstable"
-source = ['''docs/spec.md "built from `strand`'s library with services of its own (git-only and marked unstable)"''']
+text   = "The library is available only from the git repository, and any commit may change it."
+source = ['''docs/spec.md "built from `strand`'s library with services of its own (git-only and marked unstable)"''', 'docs/guide/plugins.md "The plugin builder is git-only and may change in any commit."']
 proof  = "read"
 
 # Live examples (docs/live-examples.md), checked against the code and by
@@ -3019,7 +3001,7 @@ proof  = "read"
 
 [[claim]]
 page   = "site/playground.md"
-text   = "It is Strand's own compiler and renderer, with the mock services the docs use and the steps each example's scenario plays."
+text   = "This is Strand's own compiler and CPU renderer, built for the browser,"
 source = ['crates/strand-web/src/shell.rs "let host = Rc::new(SchemaHost::mock(&rt, &build.program.types));"', 'crates/strand-web/src/shell.rs "let mut r = Renderer::new(TextBackend::Inline(Box::new(engine)));"', '''crates/strand-web/src/steps.rs "//! A scenario's steps on the web host"''']
 proof  = "crates/strand-web/tests/live.rs::every_docs_example_draws_every_frame_eval_drew"
 
@@ -3031,28 +3013,22 @@ proof  = "crates/strand-web/tests/live.rs::a_config_with_an_error_gives_its_diag
 
 [[claim]]
 page   = "site/playground.md"
-text   = "Time is a virtual clock that ticks every 1/60 s of real time,"
+text   = "motion runs at the speed it would on your desktop."
 source = ['site/assets/live.js "virtual clock (one tick each 1/hz s, at most four a frame behind)."', 'site/assets/live.js "const period = 1000 / this.data.hz;"', 'crates/strand-web/src/live.rs "hz: v["hz"].as_u64().unwrap_or(60).clamp(1, 1000) as u32,"']
 proof  = "read: Run.frame runs the ticks due at the example's rate (60 Hz) on requestAnimationFrame, at most four behind"
 
 [[claim]]
 page   = "site/playground.md"
-text   = "Bars, panels, OSDs and popups are shown; windows and lock screens are not, nor is the GPU's work."
+text   = "Bars, panels, OSDs and popups are shown. Windows, lock screens and effects that need the GPU are not."
 source = ['crates/strand-web/src/surfaces.rs "NodeKind::Lock | NodeKind::Window => { if !self.unsupported.contains(&spec.kind) {"', 'crates/strand-web/Cargo.toml "strand-render.workspace = true"', 'Cargo.toml "strand-render = { path = "crates/strand-render", default-features = false }"']
 proof  = "crates/strand-web/tests/live.rs::a_click_opens_a_popup_below_its_bar; strand-render without `gpu`"
 
 [[claim]]
 page   = "site/playground.md"
-text   = "the icons are the few files the examples draw, and the fonts are Liberation Sans, regular and bold."
+text   = "The only fonts are Liberation Sans, regular and bold, and the only icons are the ones the examples use,"
 source = ['crates/strand-web/src/live.rs "strand_icons::set_files(map);"', 'scripts/wasm/build.sh "names = json.loads((root / "icons.json").read_text())"', 'scripts/wasm/build.sh "cp crates/strand-text/assets/LiberationSans-Regular.ttf crates/strand-text/assets/LiberationSans-Bold.ttf"']
 proof  = "crates/strand-web/tests/live.rs::every_docs_example_draws_every_frame_eval_drew (icons supplied only from the files the examples draw); ::the_osd_without_its_icon_is_not_what_eval_drew"
 
-
-[[claim]]
-page   = "site/playground.md"
-text   = "Nothing is downloaded until you open this page."
-source = ['site/assets/site.js "file) and the browser runs WebAssembly. No other page fetches it."', '''scripts/wasm/check.py "the page fetched the playground's code"''']
-proof  = "scripts/wasm/check.py, run by scripts/wasm/check-browser.sh: a page that isn't the playground and fetches the WebAssembly or live.js is a problem"
 
 [[claim]]
 page   = "site/tools/editor.md"
@@ -3104,19 +3080,19 @@ proof  = "crates/strand-render/tests/growth.rs::the_margin_a_growth_has_not_reac
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
-text   = "A panel centred on both axes does not span, since it would then take the whole monitor both ways."
+text   = "A panel centred on both axes does not do this, since its surface would cover the whole monitor."
 source = ['crates/strand-scene/src/placement.rs "!a.left && !a.right && a.top != a.bottom"']
 proof  = "crates/strand-scene/src/placement.rs::a_panel_anchored_to_one_edge_is_stretched_along_it: a centred or corner panel is not stretched"
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
-text   = "across restarts, wherever it is anchored"
+text   = "(`size: auto ~ $motion.spatial`), wherever it is anchored."
 source = ['crates/strand-render/src/renderer/specs.rs "let keeps = spec.open"']
 proof  = "read: `keeps` tests no anchor"
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
-text   = "Only the first open under a config resizes, and a save that changes the config starts again."
+text   = "Only the first open resizes, and the first one after you save a change to the config."
 source = ['docs/design.md "a reload that changes the config starts again"']
 proof  = "crates/strand/tests/kept_sizes.rs::a_reload_that_changes_the_config_starts_the_kept_sizes_again"
 
@@ -3129,7 +3105,7 @@ proof  = "read"
 [[claim]]
 page   = "site/concepts/surfaces.md"
 text   = "since a box takes the pointer across its whole area whether it draws or not, a plain `col` included."
-source = ['crates/strand-compiler/src/schema/builtin.schema "/// takes the pointer across its whole box whether it draws or not:"', 'crates/strand-compiler/src/schema/builtin.schema "/// pointer through too, since a box without it, a plain `col` included,"']
+source = ['crates/strand-compiler/src/schema/builtin.schema "/// on each box inside that should let it through. A box without it, a"', 'crates/strand-compiler/src/schema/builtin.schema "/// plain `col` included, takes the pointer across its whole box whether"', 'crates/strand-compiler/src/schema/builtin.schema "/// it draws or not:"']
 proof  = "crates/strand-render/tests/boxes.rs::hit_none_takes_no_input_in_its_own_box"
 
 # --- island, reporting ---
@@ -3165,20 +3141,20 @@ proof  = "read: spec.md section 6, `exclusive:` on a panel takes a length"
 
 [[claim]]
 page   = "site/how-to/island.md"
-text   = "`exclusive: true` and `~ instant` do not keep"
+text   = "With `exclusive: true` or `~ instant`, it does not keep its tallest size."
 source = ['docs/design.md "`exclusive: true` and `~ instant` do not keep"', 'crates/strand-render/src/renderer/specs.rs "strand_scene::Transition::Default | strand_scene::Transition::Instant"', 'crates/strand-render/src/renderer/specs.rs "!matches!(spec.exclusive, strand_scene::Exclusive::Auto)"']
 proof  = "read: specs.rs keeps a size only under a `~` other than `instant`, with no `exclusive: true`, and only when content sizes it"
 
 [[claim]]
 page   = "site/how-to/island.md"
-text   = "A written `width` or `height` has no span on that axis and keeps nothing"
+text   = "If you write a `width` or `height`, neither happens on that axis"
 source = ['''docs/design.md "A panel or OSD anchored to one edge and sized by its content along that edge is anchored to both ends of that edge's axis"''', 'docs/design.md "also keeps, on the axes its content sizes, the largest size it has had"']
 proof  = "crates/strand-render/tests/layout.rs::a_panel_centred_on_one_axis_never_resizes_there stretches only a content-sized axis; read: specs.rs keeps only when `content_sized`, and design.md's two rules are for what content sizes"
 
 
 [[claim]]
 page   = "site/tools/reporting.md"
-text   = "The replay's compositor is its stand-in"
+text   = "The replay does not run on your own compositor"
 source = ['docs/eval.md "strand-surface against the fake compositor strand-fake-wayland, which is"']
 proof  = "read: strand-eval drives strand-surface against strand-fake-wayland; it runs no real compositor"
 
@@ -3198,13 +3174,13 @@ proof  = "crates/strand-compiler/tests/theme.rs::a_palette_follows_its_colours_a
 [[claim]]
 page   = "site/concepts/theming.md"
 text   = "gets a readable `on_accent`"
-source = ['''crates/strand-compiler/src/schema/builtin.schema "/// the roles it derives with it (`accent`'s `on_accent` and containers), and"''', 'crates/strand-compiler/src/schema/builtin.schema "/// the contrast guard applies. `dark` says light or dark; left out, it is"']
+source = ['''crates/strand-compiler/src/schema/builtin.schema "/// the roles it derives with it (`accent`'s `on_accent` and containers), and"''', 'crates/strand-compiler/src/schema/builtin.schema "/// text roles are adjusted to keep at least 3:1 contrast with what is behind"']
 proof  = "crates/strand-compiler/tests/theme.rs::a_palette_from_another_changes_only_what_it_is_given (readable)"
 
 [[claim]]
 page   = "site/concepts/theming.md"
 text   = "Left out, it is `from`'s, or else read from"
-source = ['crates/strand-compiler/src/schema/builtin.schema "/// the contrast guard applies. `dark` says light or dark; left out, it is"', '''crates/strand-compiler/src/schema/builtin.schema "/// `from`'s, or else read from the surface."''']
+source = ['''crates/strand-compiler/src/schema/builtin.schema "/// them. `dark` says light or dark; left out, it is `from`'s, or else read"''', 'crates/strand-compiler/src/schema/builtin.schema "/// from the surface."']
 proof  = "crates/strand-compiler/tests/theme.rs::a_palette_from_hand_written_colours_fills_the_rest"
 
 [[claim]]
@@ -3287,7 +3263,7 @@ proof  = "read: `[ \"$(id -u)\" != 0 ] || [ $force = 1 ]`"
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "Every release also passed the lock screen's tests in their VM."
+text   = "It tests Strand on sway, Hyprland, niri and labwc, tests the lock screen"
 source = ['.github/workflows/ci.yml "schedule:* | workflow_dispatch:* | push:tag:* | push:branch:refs/heads/main:* | *:true)"', '''.github/workflows/ci.yml "startsWith(github.ref, 'refs/tags/v')) && !cancelled() && needs.checks.result == 'success' # Every check job, through `checks`: lint, test, budgets, acceptance, # timing, eval, site, wasm, compositors, lock-vm, package. By its # result, as deploy. needs: checks"''', '.github/workflows/ci.yml "needs: [prior, lint, test, budgets, acceptance, timing, eval, site, wasm, compositors, lock-vm, package]"', '''scripts/container/checks-gate.sh "elif [ "$r" = skipped ] && [ "$pr" = true ] && [ "$p" = success ]; then"''']
 proof  = "read: a tag push always boots the VM, and the release job needs `checks`, which needs the lock-vm job"
 
@@ -3420,25 +3396,25 @@ proof  = "grep: strand-surface binds no text-input protocol"
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
-text   = "a monitor it does not pick shows a solid in the lock's `bg`"
+text   = "a monitor it does not pick shows only the lock's `bg` colour"
 source = ['''docs/spec.md "Every monitor not picked shows a solid in the lock's colour (its `bg`)."''']
 proof  = "read: spec.md's lock paragraph; run in the lock VM by crates/strand/tests/lock.rs"
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
-text   = "it takes the whole monitor that way from its first frame and never resizes there"
+text   = "Its surface takes the whole monitor in that direction from its first frame and never resizes there"
 source = ['''docs/design.md "lets the compositor size it there: its first configure gives it its output's length"''', 'docs/internal/decisions.md "edge from the first frame its bounds are known"']
 proof  = "crates/strand-render/tests/layout.rs::a_panel_centred_on_one_axis_never_resizes_there"
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
-text   = "it keeps the largest size it has had, on the axes its content sizes, across restarts"
+text   = "Its surface keeps the largest size it has had, on the axes its content sizes, across restarts"
 source = ['docs/design.md "One sized by its content with a `~` on its size also keeps, on the axes its content sizes, the largest size it has had, across sessions under the same config"']
 proof  = "crates/strand/tests/kept_sizes.rs::a_panel_maps_next_session_at_the_size_it_kept"
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
-text   = "`exclusive: true` and `~ instant` do not keep"
+text   = "With `exclusive: true` or `~ instant` the surface does not keep its size"
 source = ['docs/design.md "`exclusive: true` and `~ instant` do not keep"']
 proof  = "read: design.md, Growth springs"
 
@@ -3451,7 +3427,7 @@ proof  = "crates/strand/tests/kept_sizes.rs::a_panel_maps_next_session_at_the_si
 [[claim]]
 page   = "site/concepts/surfaces.md"
 text   = "lets the pointer through to what is behind it wherever none of its nodes takes input"
-source = ['''crates/strand-compiler/src/schema/builtin.schema "/// surface's root it lets the pointer through to what is behind the"''', 'crates/strand-compiler/src/schema/builtin.schema "/// surface wherever none of its nodes takes input: write it among the"']
+source = ['crates/strand-compiler/src/schema/builtin.schema "/// the pointer through to what is behind a surface wherever none of its"', '''crates/strand-compiler/src/schema/builtin.schema "/// nodes takes input, write `hit: none` among the surface's own props and"''']
 proof  = "crates/strand-render/tests/boxes.rs::hit_none_takes_no_input_in_its_own_box"
 
 [[claim]]
@@ -3468,7 +3444,7 @@ proof  = "crates/strand-compiler/tests/focus.rs::a_click_on_a_button_leaves_a_fo
 
 [[claim]]
 page   = "site/how-to/keys.md"
-text   = "reading them wakes nothing while it stands still"
+text   = "reading them does not wake the shell while nothing scrolls"
 source = ['docs/spec.md "so a read wakes nothing at rest."']
 proof  = "crates/strand-compiler/tests/focus.rs::reading_scroll_y_wakes_nothing_at_rest"
 
@@ -3612,7 +3588,7 @@ proof  = "crates/strand-surface/src/manager/compose.rs::the_locale_is_the_first_
 
 [[claim]]
 page   = "site/how-to/keys.md"
-text   = "with no table keys type what they type"
+text   = "Without a table for your locale, each key types its own character."
 source = ['docs/spec.md "No table is no error: keys type what they type."']
 proof  = "crates/strand-surface/src/manager/compose.rs::with_no_table_a_key_types_what_sctk_says"
 
@@ -3842,7 +3818,7 @@ proof  = "crates/strand-compiler/tests/instantiate.rs::the_last_window_on_each_w
 
 [[claim]]
 page   = "site/how-to/remembering-by-key.md"
-text   = "**The filter bounds it** by the windows that are open, as the"
+text   = "**The filter** drops windows that have closed, as the first example"
 source = ['docs/spec.md "written. A dictionary is pruned by liveness, in the handler that"']
 proof  = "crates/strand-compiler/tests/instantiate.rs::the_how_to_bounds_what_it_remembers_by_liveness_and_by_take"
 
@@ -4223,19 +4199,19 @@ proof  = "crates/strand-scene/src/markup/tests.rs::basic_is_unchanged"
 # --- monitor-profiles (blocks-more, blocks integration) ---
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
-text   = "for each monitor, the first program still running that arranged it."
+text   = "a monitor follows the first program still running that arranged it, over Hyprland's own monitor rules."
 source = ['docs/internal/decisions.md "that saved a state for it; and a manager leaves that list only when its resource is destroyed"', 'crates/strand-services/src/outputs.rs "//! follows, for each monitor, the configuration of the oldest manager"']
 proof  = "seen on nested Hyprland 0.57 (decisions.md outputs-apply: `hl.monitor` moves of a monitor Strand applied were overridden); Hyprland 0.57 src/config/shared/monitor/MonitorRuleManager.cpp (`getOutputStateFor` over every connected manager)"
 
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
-text   = "its `error` saying how the monitors differ, never `outputs.succeeded`."
+text   = "You then get `outputs.failed`, not `outputs.succeeded`, and its `error` says how the monitors differ."
 source = ['crates/strand-services-schema/src/outputs.schema "it said it applied it but the monitors did"', 'crates/strand-services/src/outputs.rs "the compositor said it applied the configuration, but {why}"']
 proof  = "crates/strand-services/tests/outputs.rs::an_apply_the_compositor_did_not_take_fails"
 
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
-text   = "A monitor Hyprland mirrors stays a mirror where it is, so a layout"
+text   = "A layout that moves a mirrored monitor fails that way too, since Hyprland keeps the mirror where it is."
 source = ['crates/strand-services/src/outputs.rs "a mirror with no wl_output, is at {}, {}, not {}, {}"', 'crates/strand-services/src/outputs.rs "/// shows no mode Strand can name (a Hyprland mirror: no current mode and"']
 proof  = "crates/strand-services/tests/outputs.rs::an_apply_placing_a_mirror_that_stays_fails; crates/strand-services/src/outputs.rs::tests::a_mirror_keeps_its_mode_when_another_head_changes; seen on nested Hyprland 0.57 (decisions.md outputs-apply review round 6)"
 
@@ -4271,7 +4247,7 @@ proof  = "read: OutputChange's doc"
 
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
-text   = "`on change` never runs for the first value, and `ready` turns true once the monitors are in, as a change, so naming it is what applies a layout when the shell starts."
+text   = "`outputs.ready` turns true once the monitors are in, which is a change, so naming it applies the layout at start."
 source = ['docs/spec.md "**never** runs for the first value (at boot or mount), for a value a"', 'docs/spec.md "and turns true one flush later, as a change, so `on change"']
 proof  = "crates/strand-compiler/tests/instantiate.rs::the_monitor_profiles_page_works_together (nothing applied before `outputs.ready`, the guess 1.5 s after); crates/strand/tests/screens_focus.rs::the_monitor_profiles_page_arranges_sways_monitors (fails with `outputs.ready` left out of the handler)"
 
@@ -4296,13 +4272,13 @@ proof  = "crates/strand-compiler/tests/instantiate.rs::settings_records_read_and
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
 text   = "usually carries its serial number), whatever port it is plugged into."
-source = ['crates/strand-services-schema/src/outputs.schema "kept when it moves to another port: what a saved layout names a"']
+source = ['crates/strand-services-schema/src/outputs.schema "same on another port, after a restart and when a layout is applied."']
 proof  = "crates/strand/src/services/mod.rs::output_id::an_outputs_id_is_its_screens_id (the connector left out); crates/strand/tests/screens_focus.rs::an_outputs_id_is_its_screens_id_on_sway"
 
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
 text   = "(a screen has the same `id` as its output)"
-source = ['crates/strand-services-schema/src/outputs.schema "`DP-10`), on or off. The same as `Screen.id` while it is on, and"']
+source = ['crates/strand-services-schema/src/outputs.schema "it is the same as `Screen.id` while the monitor is on, and stays the"']
 proof  = "crates/strand/tests/screens_focus.rs::an_outputs_id_is_its_screens_id_on_sway"
 
 [[claim]]
@@ -4337,7 +4313,7 @@ proof  = "crates/strand-compiler/tests/instantiate.rs::the_monitor_profiles_page
 
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
-text   = "hold text from the monitor itself, go into JSON, where `json` quotes them."
+text   = "An `id` holds text from the monitor itself, so ids go only into the JSON, where `json` quotes them."
 source = ['''crates/strand-compiler/src/schema/builtin.schema "/// `value` as compact JSON, for a file a tool reads or an action's"''']
 proof  = "crates/strand-compiler/tests/instantiate.rs::the_monitor_profiles_page_works_together (monitors.json holds each id)"
 
@@ -4401,7 +4377,7 @@ proof  = "crates/strand-services/tests/battery.rs::on_battery_follows_upowers_ro
 
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
-text   = "answer Strand shows a transparent one-pixel surface"
+text   = "is a transparent one-pixel surface Strand shows while a layout waits for its answer."
 source = ['crates/strand-services/src/outputs.rs "/// (outputs-frame) A 1x1 fully transparent layer surface (the overlay"', 'crates/strand-services/src/outputs.rs ""strand-outputs".into(),"']
 proof  = "crates/strand-services/tests/outputs.rs::an_apply_waiting_for_a_frame_is_given_one (an apply held for a frame is never answered without it); seen on nested Hyprland 0.57 (decisions.md outputs-frame: live edits applied within 2 s with no pointer motion); Hyprland src/config/shared/monitor/MonitorRuleManager.cpp (`scheduleReload` run in the render's pre-checks)"
 
@@ -4444,7 +4420,7 @@ proof  = "crates/strand-compiler/tests/checker.rs::each_proc_output_check_has_it
 
 [[claim]]
 page   = "site/how-to/long-job.md"
-text   = "a key path keeps the key: `err: text? = error`."
+text   = "give the field another name and the key after `=`: `err: text? = error`."
 source = ['crates/strand-compiler/src/check/actions.rs ""check::reserved_field","', 'docs/spec.md "`check::reserved_field`, whose help gives it a key path"']
 proof  = "crates/strand-compiler/tests/checker.rs::proc_output_checks_help_with_the_fix"
 
@@ -4492,7 +4468,7 @@ proof  = "crates/strand-compiler/tests/checker.rs::the_see_through_permits_only_
 
 [[claim]]
 page   = "site/how-to/buffered-output.md"
-text   = "Anything else (`env -i pacman`, a parameter where the program would be) stops it, and the program checked is `stdbuf` or `env` itself"
+text   = "With anything else there (`env -i pacman`, a parameter where the program would be), the program checked is `stdbuf` or `env` itself."
 source = ['docs/spec.md "Any other item (`env -i pacman`, `stdbuf --help`, a parameter) stops the seeing through"', 'crates/strand-core/src/command.rs "fn env_assignment(a: &str) -> bool"']
 proof  = "crates/strand-compiler/tests/checker.rs::the_see_through_permits_only_name_value_and_buffer_options"
 
@@ -4517,19 +4493,19 @@ proof  = "crates/strand/src/run/exec.rs::an_ok_status_is_not_a_failure"
 # --- lines-list ---
 [[claim]]
 page   = "site/how-to/exit-statuses.md"
-text   = "`-> [text]` over `checkupdates`' two lines is two updates, and its blank lines are none."
+text   = "`-> [text]` over two lines from `checkupdates` is two updates, and blank lines are skipped."
 source = ['docs/spec.md "is its lines, an item each"', 'crates/strand-services/src/custom.rs "pub fn lines_data(text: &str, lines: &Lines) -> Data"']
 proof  = "crates/strand/src/run/exec.rs::a_list_result_reads_a_programs_lines"
 
 [[claim]]
 page   = "site/how-to/data-from-the-web.md"
-text   = "a port per line read as `[int]` is `[22, 80, 443]`, blank lines are none, and JSON lines (`jq -c`) read as a list of your `type` are a record each."
+text   = "A port per line read as `[int]` is `[22, 80, 443]`, blank lines are skipped, and JSON lines (`jq -c`) read as a list of your `type` give a record each."
 source = ['docs/spec.md "A record is the line read as a `from listen` line is"', 'crates/strand-services/src/custom.rs "Lines::Records(fs) => {"']
 proof  = "crates/strand/src/services/mod.rs::tests::custom_services::a_polled_commands_lines_fill_a_list_field; crates/strand/src/services/custom.rs::tests::a_list_reads_a_text_outputs_lines"
 
 [[claim]]
 page   = "site/how-to/data-from-the-web.md"
-text   = "`pidof` printing PIDs separated by spaces, read as `[int]`, is reported and left out, so print one per line (`pgrep`)."
+text   = "`pidof` prints its PIDs on one line, separated by spaces, so read as `[int]` that line is reported and left out."
 source = ['docs/spec.md "is no item of a list of numbers, and its report says to print them one per line"', 'crates/strand/src/services/custom.rs "reads one value per line, and a line holds several: print"']
 proof  = "crates/strand/src/services/mod.rs::tests::custom_services::a_polled_commands_lines_fill_a_list_field"
 
@@ -4671,15 +4647,9 @@ proof  = "scripts/release/test-install.sh (CI's package job) installs with --fro
 # --- gallery ---
 [[claim]]
 page   = "site/gallery.md"
-text   = "Four shells, each complete enough to use all day."
+text   = "Four complete shells to run, copy and change."
 source = ['crates/strand-dev/tests/gallery.rs "fn every_shell_of_the_gallery_checks"', "examples/island/island.strand", "examples/desktop/bar.strand", "examples/rail/rail.strand", "examples/pocket/shell.strand"]
 proof  = "crates/strand-dev/tests/gallery.rs::every_shell_of_the_gallery_checks: each folder has no error, no warning and is formatted; each run under eval and headless sway, 2026-12-25"
-
-[[claim]]
-page   = "site/gallery.md"
-text   = "Every clip on this page is the shell itself, drawn by Strand from those files with invented apps, networks and messages."
-source = ['scripts/site/gallery.sh "gallery.sh SHELL [PART...]: films a shell of examples/ for the site"']
-proof  = "scripts/site/gallery.sh runs each shell's own folder under strand-eval with the mock desktop of scripts/site/gallery/Kit.pm"
 
 [[claim]]
 page   = "site/gallery.md"
@@ -4689,19 +4659,19 @@ proof  = "the bus gives org.freedesktop.Notifications one owner; strand warns an
 
 [[claim]]
 page   = "site/gallery.md"
-text   = "Every `.strand` file in there is part of one shell"
+text   = "Strand loads every `.strand` file in that folder as one shell"
 source = ['docs/guide/level-2.md "There is no import. Every `.strand` file in the directory is part of"', 'docs/spec.md "Every `.strand` file at most three directories below the config"']
 proof  = "docs/spec.md, section 4"
 
 [[claim]]
 page   = "site/gallery.md"
-text   = "without it their names are written over the text beside them"
+text   = "without it you see their names, such as `volume_up`, on top of the text beside them"
 source = ['examples/pocket/shell.strand "It needs the fonts Adwaita Sans and Material Symbols Rounded."']
 proof  = "seen: the four shells drawn by eval without the font, 2026-12-25; an icon is a ligature of its name in that font"
 
 [[claim]]
 page   = "site/gallery.md"
-text   = "One file of 339 lines"
+text   = "one file of 339 lines"
 source = ['examples/pocket/shell.strand "// pocket: a whole shell in one file."']
 proof  = "wc -l examples/pocket/shell.strand"
 
@@ -4713,12 +4683,12 @@ proof  = "the two permit exec lines are all a shell of examples/ may run; notify
 
 [[claim]]
 page   = "site/gallery.md"
-text   = "The dock and the Style page write to `dock.toml` and `settings.toml`, and both files can be edited by hand."
+text   = "Your choices are saved in `dock.toml` and `settings.toml`, and you can edit both files by hand."
 source = ["examples/desktop/dock.strand", "examples/desktop/style.strand", 'examples/desktop/dock.toml "unpin with a right click, or drag to reorder: the dock writes this file."', 'examples/desktop/settings.toml "Style page writes here too, keeping these comments."']
 proof  = "examples/desktop: `state … from` those two files"
 
 [[claim]]
 page   = "site/gallery.md"
-text   = "Its Lock asks the session to lock, which reaches any locker that listens to logind"
+text   = "Its Lock command asks logind to lock the session"
 source = ['crates/strand-services-schema/src/session.schema "Asks logind to lock this session: the locker that follows logind"', 'examples/rail/leave.strand ""lock" => session.lock()"']
 proof  = "crates/strand-services/src/session.rs: session.lock() calls LockSession"

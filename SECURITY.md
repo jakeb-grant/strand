@@ -1,17 +1,14 @@
 # Security
 
-Strand is where a session's passwords are typed. It draws the lock
-screen, it can be the polkit agent that asks for an admin password, and
-it can be the greetd login screen. It is also BlueZ's pairing agent,
-mounts drives and runs the commands a config names. This page says how
-to report a fault in any of that, what Strand guards and what it leaves
-to you.
+Strand handles passwords. It draws the lock screen, and it can be the
+polkit agent that asks for an admin password and the greetd login screen.
+It also pairs Bluetooth devices, mounts drives and runs the commands a
+config names. This page says how to report a security problem in any of
+that, what Strand protects and what it does not.
 
-Nobody outside the project has audited Strand, and one person
-maintains it. A review of the paths below was done before this page
-was written, and what it found is either fixed or listed under "Known
-limits". Weigh that as you would for any young project before you put
-it between you and your session.
+Strand has one maintainer and has not had an outside security audit. The
+problems known today are listed under "Known limits" below. Take both
+into account before you rely on Strand to lock your session.
 
 ## Reporting a fault
 
@@ -54,9 +51,10 @@ A fault is in scope when it lets someone do one of these:
   drive's label
 - install something other than the release through the install script
 
-The sections below say what Strand treats as trusted. A report that
-needs one of those to be hostile is welcome all the same when the
-damage goes beyond what that program could already do as you.
+Strand trusts your config and the programs running as you ("What Strand
+trusts" below). A fault that needs one of those to be hostile is still in
+scope when it lets that program do more than it already could with your
+account.
 
 ## What Strand guards
 
@@ -116,9 +114,10 @@ program on your session bus can use the second. It reaches your
 config's exported state and settings, and also every action and
 writable field of Strand's own services, whether your config uses them
 or not, so such a program can power the machine off or join a network.
-A sandboxed app that was given the whole session bus is one. The
+That includes a sandboxed app that was given the whole session bus. The
 services that take passwords (`auth`, `polkit`, `greetd`) are not
-reachable this way, and neither way in can unlock the session.
+reachable this way, and neither the socket nor the bus can unlock the
+session.
 
 A program running as you can also read Strand's memory, replace the
 binaries of a per-user install, or show its own window that looks like
@@ -130,13 +129,13 @@ Notifications, tray items and media players are data from other
 programs on your session bus. Strand cuts a notification's texts and
 buttons to a fixed size, decodes pictures in bounded memory and never
 runs what these programs send.
-Three things they can still cause are worth knowing:
+They can still cause three things:
 
 - A media player names the address of its cover art, and Strand
   fetches it over HTTP or HTTPS while your config shows `media.art`,
   or the art of the players in `media.players`.
-  A program that registers as a player can so make Strand request an
-  address of its choosing, on your machine or your network.
+  A program that registers as a player can therefore make Strand request
+  an address of its choosing, on your machine or your network.
 - Any program can close or replace another's notification by its id.
   The notification protocol allows it.
 - After a pairing you accept, Strand marks the Bluetooth device
@@ -145,17 +144,17 @@ Three things they can still cause are worth knowing:
 ## Known limits
 
 - A password typed into a config's field is ordinary text in Strand's
-  memory while the field holds it, and the last four stay there so
-  that logs and reports can redact them. From the first lock or
-  password field shown, Strand turns its own core dumps off, so a
-  crash writes none of it to disk where the limit is honoured (a core
-  file, systemd-coredump). A crash handler that ignores the limit
-  still receives the dump. Only the helper's copy and the services'
-  own copies are wiped.
+  memory while the field holds it. Strand also keeps the last four
+  passwords typed, so that it can redact them from logs and reports. From
+  the first lock or password field shown, Strand turns its own core dumps
+  off, so a crash writes none of them to disk where the limit is honoured
+  (a core file, systemd-coredump). A crash handler that ignores the limit
+  still receives the dump. Only the helper's copy and the services' own
+  copies are wiped.
 - A PAM stack that succeeds without asking anything unlocks without a
   password. That is how fingerprint and security-key unlocking work,
   and it is also what an account with an empty password and `nullok`
-  does. The stack is yours: `/etc/pam.d/strand`.
+  does. You control the stack, in `/etc/pam.d/strand`.
 - If Strand dies while the screen is locked, the session stays locked
   with no password field until Strand runs again. A session that uses
   the lock should run Strand under a supervisor (the site's "Start it

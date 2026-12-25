@@ -1,21 +1,21 @@
 # Playground
 
-Every example on this site, running in your browser. It is Strand's
-own compiler and renderer, with the mock services the docs use and the
-steps each example's scenario plays. Pick an example, play its steps or run them one at a time, point
-at it and click, and edit its config: it runs again as you type, and a mistake
-shows what `strand check` would print.
+Examples from this site, running in your browser. Pick one, then point at
+it and click as you would on your desktop, or press Play to watch it go
+through a few changes. You can also edit its config: it runs again as you
+type, and a mistake shows what `strand check` would print.
 
 ```playground hello springs osd toasts swap
 ```
 
 ## What runs here
 
-The examples draw with the CPU renderer, the same code that draws a bar
-on your screen, into a canvas. Time is a virtual clock that ticks every
-1/60 s of real time, so motion runs at the speed it would on your
-desktop. Bars, panels, OSDs and popups are shown; windows and lock
-screens are not, nor is the GPU's work. Service values are the mock's,
-the icons are the few files the examples draw, and the fonts are
-Liberation Sans, regular and bold. Nothing is downloaded until you open
-this page.
+This is Strand's own compiler and CPU renderer, built for the browser, and
+motion runs at the speed it would on your desktop. Bars, panels, OSDs and
+popups are shown. Windows, lock screens and effects that need the GPU are
+not.
+
+The battery, the workspaces and every other service have made-up values.
+The only fonts are Liberation Sans, regular and bold, and the only icons
+are the ones the examples use, so a config you paste in may look different
+here than on your desktop.

@@ -1,8 +1,7 @@
 # Editor setup
 
 Strand's editor support is a language server and a tree-sitter grammar.
-Both live outside the shell, so they cost `strand` nothing. The
-repository ships no editor plugin or editor configuration; this page
+The repository ships no editor plugin or editor configuration; this page
 gives the settings that start them in Helix and Neovim.
 
 ## The language server
@@ -90,9 +89,9 @@ hx --health strand
 
 On Arch Linux the program is called `helix`, not `hx`.
 
-The queries use nvim-treesitter's capture names. Helix reads them, but a
-capture its themes name differently is not coloured: Helix themes call
-numbers `constant.numeric`, for one, where the query says `number`.
+The query uses nvim-treesitter's names for the parts of a file. Where
+Helix's themes use another name, that part has no colour. Numbers are
+one: the query says `number`, and Helix's themes say `constant.numeric`.
 
 ## Neovim
 

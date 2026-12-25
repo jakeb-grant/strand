@@ -437,8 +437,7 @@ fn element_index(schema: &Schema, pages: &[RefPage]) -> String {
     let mut o = String::from(
         "# Elements\n\nEvery element is written `kind \
          [positional] { props; children }`. Each page lists an element's own props and events; \
-         the props every node takes are on [`node`](#node). These pages are generated from \
-         the schema `strand check` checks against.\n\n",
+         the props every node takes are on [`node`](#node).\n\n",
     );
     for (title, group) in [("Prop groups", true), ("Elements", false)] {
         let _ = writeln!(o, "## {title}\n");
@@ -452,10 +451,7 @@ fn element_index(schema: &Schema, pages: &[RefPage]) -> String {
 /// service.
 fn service_index(schema: &Schema, intro: &str, pages: &[RefPage]) -> String {
     let mut o = intro.trim_end().to_string();
-    o.push_str(
-        "\n\nEach service has a page of its own. These pages are generated from the schema \
-         `strand check` checks against.\n\n",
-    );
+    o.push_str("\n\n");
     let these: Vec<&RefPage> = pages.iter().collect();
     cards(&mut o, schema, &these, |n| DocKey::Type(n.to_string()));
     o
