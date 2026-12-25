@@ -366,15 +366,15 @@ fn settings_layer(l: SettingsLayer) -> &'static str {
     }
 }
 
-/// A password input on the scene (`input { type: password }`).
+/// A password input on the scene: `input { type: password }`, and
+/// (public-release) one that was at any time since it mounted, since a
+/// "show password" switch changes how it is drawn and not what is in it.
 pub(super) fn is_password(em: &Emitter, node: NodeId) -> bool {
-    em.nodes
-        .get(&node)
-        .is_some_and(|e| e.kind == NodeKind::Input)
-        && matches!(
-            em.sent.get(&node).and_then(|p| p.get(&Prop::InputType)),
-            Some(PropValue::Keyword(k)) if k == "password"
-        )
+    em.passwords.contains(&node)
+        && em
+            .nodes
+            .get(&node)
+            .is_some_and(|e| e.kind == NodeKind::Input)
 }
 
 /// `text` holds a run of [`MIN_SECRET`] bytes of one of `secrets`
@@ -400,11 +400,35 @@ fn leaks(v: &PropValue, shown: &str, secrets: &[String]) -> bool {
 }
 
 impl Instance {
-    /// `node` is a `type: password` input this instance has mounted (a
-    /// node inside a removed subtree, which gets no `Remove` of its own,
-    /// is not): the binary's lock `Secrets` prunes its inputs by this.
+    /// `node` is a `type: password` input this instance has mounted, or
+    /// was one since it mounted (a node inside a removed subtree, which
+    /// gets no `Remove` of its own, is not): the binary's lock `Secrets`
+    /// prunes its inputs by this.
     pub fn is_password_input(&self, node: NodeId) -> bool {
         is_password(&self.ctx.em.borrow(), node)
+    }
+
+    /// (public-release) The surface whose root is `root` has a password
+    /// input on it, or shows a password's text in any other node (a
+    /// second `input` a "show password" switch swaps in, a `text` of the
+    /// same state): a report keeps no picture of it. A surface nested in
+    /// it (a popup) is one of its own.
+    pub fn shows_password(&self, root: NodeId) -> bool {
+        let secrets = self.secrets();
+        let em = self.ctx.em.borrow();
+        let mut stack = vec![root];
+        while let Some(n) = stack.pop() {
+            if is_password(&em, n) {
+                return true;
+            }
+            let sent = em.sent.get(&n).into_iter().flatten();
+            if !secrets.is_empty() && sent.into_iter().any(|(_, v)| leaks(v, &shown(v), &secrets)) {
+                return true;
+            }
+            let kids = em.children_of(Some(n)).iter().copied();
+            stack.extend(kids.filter(|k| em.nodes.get(k).is_none_or(|e| !e.kind.is_surface())));
+        }
+        false
     }
 
     /// Where `node` sits in the instance tree; `None` for a node this

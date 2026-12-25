@@ -318,6 +318,15 @@ impl ThemeHost {
         )
     }
 
+    /// (public-release) `path`, one of [`ThemeHost::files`]' wallpapers,
+    /// gave a palette: it is a picture.
+    pub fn read_image(&self, path: &Path) -> bool {
+        self.quantiser
+            .borrow()
+            .as_ref()
+            .is_some_and(|q| q.read(path))
+    }
+
     /// Whether [`ThemeHost::files`] changed since the last call.
     pub fn take_files_changed(&self) -> bool {
         self.files_dirty.replace(false)

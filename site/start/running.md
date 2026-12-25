@@ -268,6 +268,16 @@ to repeat while held, which sway and niri do already), and
 `allow-when-locked=true` in niri. Your compositor's own documentation
 has the rest.
 
+The shell connects to the display `WAYLAND_DISPLAY` names, and the
+commands above reach it through a socket in `$XDG_RUNTIME_DIR` named
+for that display (`strand-wayland-1.sock`). Its log then goes wherever
+your compositor sends its programs' standard error.
+
+A second `strand run` on the same display finds the socket taken: it
+runs, but with no socket, so `strand watch` and the other commands
+keep reaching the first one. To run a second shell on purpose, give it
+its own `STRAND_SOCKET` and `STRAND_STATE_DIR`.
+
 ### If your config locks the screen
 
 A config with a `lock` should be started by something that starts
@@ -288,25 +298,35 @@ Restart=on-failure
 RestartSec=100ms
 RestartSteps=5
 RestartMaxDelaySec=2s
-LimitCORE=0
+KillMode=process
+OOMPolicy=continue
 
 [Install]
 WantedBy=graphical-session.target
 ```
 
-Save it as `~/.config/systemd/user/strand.service`, and have the
-compositor start it with `systemctl --user start strand.service` in
-place of `strand run`. The Strand it starts again finds the session
-locked and shows a built-in password field. On Hyprland, also turn on
-its `misc:allow_session_lock_restore` option, which lets a new locker
-take over a session whose locker died.
+Save it as `~/.config/systemd/user/strand.service`, with `ExecStart`
+naming your `strand` by its full path. The apps you open from the shell
+run inside the unit. `KillMode=process` leaves them running when Strand
+is stopped or restarted, where systemd would otherwise end them all,
+and `OOMPolicy=continue` keeps Strand up when one of them runs out of
+memory.
 
-The shell connects to the display `WAYLAND_DISPLAY` names, and the
-commands above reach it through a socket in `$XDG_RUNTIME_DIR` named
-for that display (`strand-wayland-1.sock`). Its log then goes wherever
-your compositor sends its programs' standard error.
+A unit does not see your compositor's environment, and without
+`WAYLAND_DISPLAY` Strand cannot start. Have the compositor run these
+two in place of `strand run`, in this order:
 
-A second `strand run` on the same display finds the socket taken: it
-runs, but with no socket, so `strand watch` and the other commands
-keep reaching the first one. To run a second shell on purpose, give it
-its own `STRAND_SOCKET` and `STRAND_STATE_DIR`.
+```sh
+systemctl --user import-environment PATH WAYLAND_DISPLAY DISPLAY \
+    XDG_CURRENT_DESKTOP SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE NIRI_SOCKET
+systemctl --user start strand.service
+```
+
+A variable your compositor does not set is skipped with a notice. Put
+both in a script the compositor starts, or join them with `&&` in one
+`sh -c`. The log is then in the journal (`journalctl --user -u strand`).
+
+The Strand that systemd starts again finds the session locked and shows
+a built-in password field. On Hyprland, also turn on its
+`misc:allow_session_lock_restore` option, which lets a new locker take
+over a session whose locker died.

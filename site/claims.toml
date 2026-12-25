@@ -966,7 +966,7 @@ proof  = "crates/strand/tests/report.rs::a_bundle_holds_every_part"
 
 [[claim]]
 page   = "site/tools/reporting.md"
-text   = "It never holds what you type: a key that types a character is counted,"
+text   = "The recording never holds what you type: a key that types a character is counted,"
 source = ['crates/strand/src/run/record.rs "character (its text not empty, no ctrl, alt or super) is counted,"']
 proof  = "crates/strand/tests/report.rs::a_typed_secret_is_in_no_file_of_the_bundle"
 

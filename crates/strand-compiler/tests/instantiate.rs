@@ -7883,7 +7883,7 @@ fn monitor(
 }
 
 const PANEL: &str = "BOE | 0x0BCA | BOE 0x0BCA";
-const DELL: &str = "Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 6Y1ZW13";
+const DELL: &str = "Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 1A2B3C4";
 
 /// The laptop's panel and a Dell turned on its side, at `panel` and
 /// `dell`.

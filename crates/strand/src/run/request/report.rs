@@ -24,6 +24,7 @@ use strand_core::ipc as proto;
 use super::{Caller, Shell};
 use crate::report::bundle::{self, Job, MainBundle};
 use crate::run::{Snapshot, SnapshotId, SnapshotKind, ToMain};
+use strand_watch::Role;
 
 /// The refusal while a lock is asked for or shown.
 const LOCKED: &str = "the screen is locked";
@@ -124,7 +125,13 @@ impl Shell {
     }
 
     /// Logic's part of a glitch report, gathered now.
-    fn bundle_job(&self, root: PathBuf, words: String, report: Json, main: MainBundle) -> Job {
+    fn bundle_job(&self, root: PathBuf, words: String, report: Json, mut main: MainBundle) -> Job {
+        // (public-release) Before anything reads it: a surface that shows
+        // a password has no picture.
+        main.withhold(|root| {
+            strand_compiler::instantiate::inspect::parse_node_ref(root)
+                .is_some_and(|n| self.inst.shows_password(n))
+        });
         let rec = self.recorder.borrow();
         let rt = self.inst.runtime();
         // Every service but the secret ones (`auth`, `polkit`, `greetd`),
@@ -173,10 +180,20 @@ impl Shell {
             .map(|(_, f)| (relative(&f.name, config_dir.as_deref()), f.text.clone()))
             .collect();
         // The files the program reads: settings files and their
-        // overlays, the theme's wallpapers and imports, the drawn assets,
-        // then what the renderer holds decodes of.
+        // overlays, the theme's wallpapers and imports, then what the
+        // renderer holds decodes of. (public-release) A path another
+        // program chose can be a drawn asset's (a notification's
+        // `image-path`) or a wallpaper's (`media.art`), and name any
+        // file: so a wallpaper is copied once it gave a palette, and an
+        // asset only as one of the renderer's own (`Role::Asset` names
+        // every path a mounted `image` was given, a picture or not).
         let mut files: Vec<PathBuf> = Vec::new();
-        for (p, _) in &self.watched {
+        for (p, role) in &self.watched {
+            match role {
+                Role::Asset => continue,
+                Role::Wallpaper if !self.inst.theme_image_read(p) => continue,
+                _ => {}
+            }
             files.push(p.clone());
             files.extend(self.inst.settings_overlay_paths(p));
         }

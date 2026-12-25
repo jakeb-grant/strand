@@ -206,7 +206,12 @@ whole (decisions.md ipc-large-answer, audit-ipc-turn-backlog).
   newest four replaced (`lock::Secrets`, zeroized); values under 4 bytes
   are never matched. A password input is mounted while strand-compiler's
   `Instance::is_password_input` says so: `Secrets` prunes by it after
-  each step, since a `Remove` names only a removed subtree's top. Residual risk: a password typed into a config's field is ordinary
+  each step, since a `Remove` names only a removed subtree's top.
+  (public-release) An input that was `type: password` at any time since
+  it mounted counts as one until it unmounts (`Emitter::passwords`,
+  and `SceneTree::is_password` on the drawing side): a "show password"
+  switch changes how it is drawn and not what is in it.
+  Residual risk: a password typed into a config's field is ordinary
   text in the process while the field holds it (the VM's value, the
   scene's prop, the inspector's own list), and up to four recent ones
   outlive the lock in memory. (public-release review) From the first
@@ -214,8 +219,8 @@ whole (decisions.md ipc-large-answer, audit-ipc-turn-backlog).
   to 0 (`strand_services::child::core_off`; a program it starts gets
   the inherited limit back), so a crash leaves no core dump holding
   them where the limit is honoured: a file pattern, and
-  systemd-coredump. `LimitCORE=0` in the unit covers a crash before
-  that.
+  systemd-coredump. The unit sets no `LimitCORE=0`: every app opened
+  from the shell would inherit it.
 - **Supervisor.** If the process dies while locked, the compositor keeps
   the session locked with no password field until strand starts again;
   strand ships no supervisor, so a session using the lock must run one.
@@ -235,6 +240,8 @@ whole (decisions.md ipc-large-answer, audit-ipc-turn-backlog).
   RestartSec=100ms
   RestartSteps=5
   RestartMaxDelaySec=2s
+  KillMode=process
+  OOMPolicy=continue
 
   [Install]
   WantedBy=graphical-session.target
@@ -244,6 +251,14 @@ whole (decisions.md ipc-large-answer, audit-ipc-turn-backlog).
   `StartLimitIntervalSec=0` keeps a crash loop from ending the lock's
   way out (`tests/lock.rs::the_supervisor_gives_up_as_systemd_does_unless_the_unit_lifts_the_limit`);
   the delay growing from 100 ms to 2 s is the brake instead.
+  (public-release) A launched app is double-forked and not given a
+  systemd scope, so it stays in the unit's control group:
+  `KillMode=process` keeps a restart of strand from ending every app
+  opened from the shell, and `OOMPolicy=continue` keeps one of them
+  running out of memory from stopping strand. What strand starts for
+  itself ends with it all the same (`PR_SET_PDEATHSIG` on listeners and
+  calls, the closed socketpair for `strand-auth`). `site/start/running.md`
+  gives the same unit, held to this one by the test.
 - The PAM helper is a process: the `strand-auth` binary, fork+exec'd
   over a socketpair by `strand_auth::Client`, one per lock session,
   respawned when it dies, with `child::restore_in_child` as `pre_exec`.

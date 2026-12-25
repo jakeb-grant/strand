@@ -49,4 +49,4 @@ body:
       label: A saved report or a clip
       description: |
         For something that looked wrong on screen: `strand report <what you saw>`, then attach the folder as a .zip, or a clip made with `strand replay`.
-        A saved report holds a recording of the shell's input, every service's state, a picture of each surface, the picture files your config draws and a copy of your config, comments included. Typed characters and the lock screen are left out, but window titles, notification text, network and device names and the host name are in it. Read it before attaching it here.
+        A saved report holds a recording of the shell's input, every service's state, a picture of each surface, the picture files your config draws and a copy of your config with its settings and theme files, comments included. The recording leaves out typed characters, and nothing from the lock screen is in it. Window titles, notification text, network and device names, the host name and whatever text a surface showed are. Read it before attaching it here.

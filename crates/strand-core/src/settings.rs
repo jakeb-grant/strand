@@ -1548,10 +1548,18 @@ fn edit_toml(
     let temp = temp_next_to(&dir, &target);
     let content = doc.to_string();
     let written = (|| {
-        let mut f = fs::File::create(&temp)?;
-        if let Ok(m) = fs::metadata(&target) {
-            f.set_permissions(m.permissions())?;
-        }
+        // (public-release) The user's own file keeps the mode it has;
+        // strand's (an overlay, a snapshot) is the user's alone, whatever
+        // it was written with before.
+        let mut f = if mode == Mode::File {
+            let f = fs::File::create(&temp)?;
+            if let Ok(m) = fs::metadata(&target) {
+                f.set_permissions(m.permissions())?;
+            }
+            f
+        } else {
+            crate::persist::create_private(&temp)?
+        };
         f.write_all(content.as_bytes())?;
         f.sync_all()?;
         observe.report(path, &target, Some(content.as_bytes()));

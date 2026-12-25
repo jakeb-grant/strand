@@ -187,18 +187,21 @@ Tools:
 
 ### Security
 
-- The lock re-engages after a refusal. When the compositor refused a
-  lock once, as when another locker held the session, every later
-  request did nothing and only the log said so.
-- A saved report copies a file your config draws only when it is a
-  picture. A notification could name any file as its image, and a
-  report then held a copy of it.
+- The lock re-engages after a refusal, and after the compositor ends a
+  lock twice. Every later request did nothing and only the log said so.
+- A saved report copies a file your config draws, or takes its palette
+  from, only when it is a picture. A notification could name any file
+  as its image, and a report then held a copy of it.
 - A saved report has no picture of a surface with a password field on
-  it. The field's bullets showed the password's length.
-- A password stays redacted in logs and reports after its field is
-  switched to plain text.
-- Saved state (notification history, `persist` values) is written
-  readable by you alone, also in a directory Strand did not create.
+  it, or of one that shows what the field holds. The field's bullets
+  showed the password's length, and a "show password" switch the
+  password.
+- A password field switched to plain text is still a password field to
+  logs and reports: what is typed into it after the switch is redacted
+  too.
+- Saved state (notification history, `persist` values, the changes kept
+  beside a settings file) is written readable by you alone, also in a
+  directory Strand did not create.
 - The command socket is readable by you alone wherever
   `STRAND_SOCKET` puts it, and a connection from another user is
   refused.

@@ -299,8 +299,11 @@ fn forms(text: &str) -> [String; 2] {
 }
 
 impl Secrets {
-    /// A diff logic sends: inputs that became (or stopped being)
-    /// `type: password`, removed nodes, and the password inputs' text.
+    /// A diff logic sends: inputs that became `type: password`, removed
+    /// nodes, and the password inputs' text. (public-release) One shown in
+    /// clear by a "show password" switch (`type: text`) is a password
+    /// input still, what is typed into it from then on included, until it
+    /// unmounts ([`Secrets::prune`]).
     pub(super) fn see_diff(&mut self, diff: &SceneDiff) {
         for op in &diff.ops {
             match op {
@@ -316,12 +319,6 @@ impl Secrets {
                         // dump from now.
                         strand_services::child::core_off();
                         self.inputs.entry(*id).or_default();
-                    } else if let Some(Some(old)) = self.inputs.remove(id) {
-                        // (public-release review) Shown in clear by a
-                        // "show password" switch, it is a password
-                        // still: remembered as a removed input's is, so
-                        // a fault that carries it is redacted.
-                        self.remember(old);
                     }
                 }
                 SceneOp::Remove { id, .. } => {
@@ -2701,7 +2698,8 @@ mod tests {
 
     /// (public-release review) A password input switched to plain text
     /// (a "show password" switch) is a password still: a fault that
-    /// carries its value stays redacted, as a removed input's does.
+    /// carries its value stays redacted, typed before the switch or after
+    /// it, and after the field is hidden again.
     #[test]
     fn a_password_shown_in_clear_is_still_redacted() {
         let pw = NodeId::new(1, 0);
@@ -2721,6 +2719,17 @@ mod tests {
             secrets.redact("no `hunter-two` here"),
             "no `<redacted>` here"
         );
+        secrets.see_write(pw, Prop::Text, &PropValue::Text("typed-in-clear".into()));
+        assert_eq!(secrets.redact("typed-in-clear"), REDACTED);
+        assert_eq!(
+            secrets.redact_error(&strand_core::Error::failed("x")),
+            REDACTED,
+            "still mounted, so what a fault carries may be the password"
+        );
+        let mut d = SceneDiff::new();
+        d.set(pw, Prop::InputType, PropValue::Keyword("password".into()));
+        secrets.see_diff(&d);
+        assert_eq!(secrets.redact("typed-in-clear"), REDACTED);
     }
 
     /// A password input nested in a container gets no `Remove` of its own

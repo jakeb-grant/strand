@@ -81,7 +81,7 @@ edits no shell profile and no PAM file, and refuses an archive that
 does not match its checksum. The checksum comes from the same release
 as the archive, so it shows the download arrived whole. That the
 archive was built by this repository's CI is shown by its build
-attestation:
+attestation, which every release after 0.1.0 has:
 
 ```sh
 gh attestation verify strand-*.tar.gz --repo jakeb-grant/strand
@@ -99,7 +99,9 @@ call D-Bus methods, launch apps, read the clipboard and its history,
 read every notification and window title, and see every key typed
 into its own fields, passwords included. Read a config someone shared
 before you run it, as you would a shell script. `strand check` lists
-the command each of its actions runs, without running any.
+the command each `action` runs, without running any. It does not list
+those of a `from poll`, a `from listen` or a `file`'s `run:`, so it is
+no substitute for reading.
 
 Strand does not check who owns the config directory or what its modes
 are, as a shell does not for its startup files. A program that can
@@ -110,10 +112,13 @@ write there can do what you can.
 Strand answers commands (`strand set`, `strand call`, `strand reload`)
 on a socket in `$XDG_RUNTIME_DIR` that only your own user can open,
 and on the session bus under `io.github.jakeb_grant.Strand`. Any
-program on your session bus can use the second, and with it everything
-your config exposes: if the config can power the machine off, so can
-that program. A sandboxed app that was given the whole session bus is
-such a program. Neither way in can unlock the session.
+program on your session bus can use the second. It reaches your
+config's exported state and settings, and also every action and
+writable field of Strand's own services, whether your config uses them
+or not, so such a program can power the machine off or join a network.
+A sandboxed app that was given the whole session bus is one. The
+services that take passwords (`auth`, `polkit`, `greetd`) are not
+reachable this way, and neither way in can unlock the session.
 
 A program running as you can also read Strand's memory, replace the
 binaries of a per-user install, or show its own window that looks like
@@ -122,12 +127,14 @@ a password dialog. Strand does not defend against it.
 ### What the session's other programs send
 
 Notifications, tray items and media players are data from other
-programs on your session bus. Strand bounds their size, decodes their
-images in bounded memory and never runs what they send.
+programs on your session bus. Strand cuts a notification's texts and
+buttons to a fixed size, decodes pictures in bounded memory and never
+runs what these programs send.
 Three things they can still cause are worth knowing:
 
 - A media player names the address of its cover art, and Strand
-  fetches it over HTTP or HTTPS while your config shows `media.art`.
+  fetches it over HTTP or HTTPS while your config shows `media.art`,
+  or the art of the players in `media.players`.
   A program that registers as a player can so make Strand request an
   address of its choosing, on your machine or your network.
 - Any program can close or replace another's notification by its id.
@@ -165,20 +172,25 @@ Three things they can still cause are worth knowing:
   program has simpler ways to read your keys, so Strand adds no delay.
 - A `thumbnail` of a window placed inside a `lock` shows that window
   live on the lock screen. Leave window pictures out of a lock.
-- Clipboard history is kept on disk as plain text, readable only by
-  you. A copy that its program marks as a secret, as password managers
-  do, is never recorded. A password copied from anything else is.
+- While your config reads `clipboard.history`, that history (texts and
+  copied pictures) is kept on disk unencrypted, readable only by you. A
+  copy that its program marks as a secret, as password managers do, is
+  never recorded. A password copied from anything else is.
 - Notification history is kept on disk the same way while
   `notifications.remember` is on, which it is by default.
 - A saved report (`strand report` with a description) is a folder with
-  a copy of your config, comments included, a picture of each of Strand's
-  surfaces, every service's state at that moment (window titles,
-  notification texts, network and device names, the host name and
-  addresses), the picture files your config draws and a recording of
-  your recent input. Typed characters are counted and not kept,
-  nothing is recorded while a lock, an admin password dialog or a
-  login screen shows, and a surface with a password field on it is not
-  pictured. Read a report before you attach it to a public issue.
+  a copy of your config, comments included, and of the settings and
+  theme files it reads, a picture of each of Strand's surfaces, every
+  service's state at that moment (window titles, notification texts,
+  network and device names, the host name and addresses, and what your
+  own services and actions printed), the picture files your config
+  draws and a recording of your recent input. The recording counts
+  typed characters and does not keep them, and nothing is recorded
+  while a lock, an admin password dialog or a login screen shows. The
+  pictures show each surface as it was, with any text then in an
+  ordinary field. A surface with a password field on it, or that shows
+  what one holds, is not pictured. Read a report before you attach it
+  to a public issue.
 - A report redacts typed text and not what a config makes of it. A
   list row's key is kept as it is, so is a number computed from typed
   text, and a text a handler copied into other state is kept as its

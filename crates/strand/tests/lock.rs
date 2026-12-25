@@ -2279,6 +2279,28 @@ fn the_supervisor_gives_up_as_systemd_does_unless_the_unit_lifts_the_limit() {
         exec.starts_with('/') || exec.starts_with("%h/"),
         "ExecStart names strand by an absolute path: {exec}"
     );
+    // (public-release) An app opened from the shell is in the unit's
+    // control group: a restart of strand must not end it.
+    assert!(
+        documented_unit()
+            .lines()
+            .any(|l| l.trim() == "KillMode=process"),
+        "{}",
+        documented_unit()
+    );
+    // The page a user copies the unit from gives the same one, but for
+    // where the installer puts strand.
+    let page = include_str!("../../../site/start/running.md");
+    let unit = page.split("```ini\n").find(|b| b.starts_with("[Unit]"));
+    let unit = unit.and_then(|b| b.split("```").next()).expect("the unit");
+    let settings = |ini: &str| -> Vec<String> {
+        let lines = ini.lines().map(|l| l.trim().to_string());
+        lines.filter(|l| !l.starts_with("ExecStart=")).collect()
+    };
+    assert_eq!(
+        settings(unit.trim_end()),
+        settings(documented_unit().trim_end())
+    );
 }
 
 /// (M4) The deployment architecture.md asks for: strand under a

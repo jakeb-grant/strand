@@ -336,6 +336,40 @@ fn writes_follow_symlinks_and_replace_the_target() {
     assert!(!s.is_read_only());
 }
 
+/// (public-release) Strand's own files beside a settings file (the
+/// overlay its writes go to, the last good copy) are the user's alone,
+/// whatever mode they had; the user's file keeps its own.
+#[test]
+fn an_overlay_is_readable_only_by_its_owner() {
+    let tmp = TempDir::new("overlay-mode");
+    let link = tmp.config("prefs.toml");
+    fs::write(&link, "accent = \"#00ff00\"\n").unwrap();
+    fs::set_permissions(&link, fs::Permissions::from_mode(0o444)).unwrap();
+    let store = tmp.store();
+    let mode = |p: &std::path::Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let write_once = |on: bool| {
+        let rt = Runtime::new();
+        let s = prefs(&rt, &store, &link);
+        rt.flush();
+        write(
+            &rt,
+            &s,
+            &store,
+            "compact",
+            V::Bool(on),
+            Duration::from_secs(1),
+        );
+        s.overlay_path().to_path_buf()
+    };
+    let overlay = write_once(true);
+    assert_eq!(mode(&overlay), 0o600);
+    // One an earlier Strand wrote at the umask's mode.
+    fs::set_permissions(&overlay, fs::Permissions::from_mode(0o644)).unwrap();
+    write_once(false);
+    assert_eq!(mode(&overlay), 0o600);
+    assert_eq!(mode(&link), 0o444);
+}
+
 #[test]
 fn a_read_only_target_goes_to_an_overlay_with_a_notice() {
     // home-manager: the config file links into the read-only /nix/store.

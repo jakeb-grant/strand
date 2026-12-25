@@ -1337,7 +1337,7 @@ pub(crate) fn sweep_temps(dir: &Path, only: Option<&str>) {
 /// persisted value can be a notification's body or a list of copied
 /// text, and its directory is private only when Strand made it (one
 /// made by hand, or restored from a backup, has the modes it was given).
-fn create_private(path: &Path) -> std::io::Result<fs::File> {
+pub(crate) fn create_private(path: &Path) -> std::io::Result<fs::File> {
     let mut o = fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
     #[cfg(not(target_family = "wasm"))]

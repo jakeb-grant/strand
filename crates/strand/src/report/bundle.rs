@@ -97,17 +97,21 @@ pub(crate) fn main_bundle(state: &mut State<Host>) -> MainBundle {
         };
         // (public-release review) A surface with a password field on it
         // is not pictured: the field draws a bullet for each character
-        // typed, so its picture would tell the password's length. The
-        // lock, the admin password dialog and the login screen refuse
-        // the whole report; this is every other password field (a Wi-Fi
-        // key, a pairing code, a dialog of the config's own).
+        // typed, so its picture would tell the password's length, and the
+        // password itself while a "show password" switch is on. Nor is
+        // where its nodes were drawn kept: the caret stands after the
+        // last bullet. The lock, the admin password dialog and the login
+        // screen refuse the whole report; this is every other password
+        // field (a Wi-Fi key, a pairing code, a dialog of the config's
+        // own). The logic thread withholds what shows one in any other
+        // way ([`MainBundle::withhold`]).
         let withheld = holds_password(state.host().renderer.tree(), e.root);
         let (pixels, repainted) = if withheld {
             (None, false)
         } else {
             frame_of(state, e.surface, backend.is_gpu())
         };
-        if let Some(frame) = state.host_mut().renderer.drawn_nodes(e.surface) {
+        if !withheld && let Some(frame) = state.host_mut().renderer.drawn_nodes(e.surface) {
             drawn.push((e.slot, frame));
         }
         let file = format!("frames/{}-{}.png", e.slot, file_stem(&name));
@@ -123,7 +127,7 @@ pub(crate) fn main_bundle(state: &mut State<Host>) -> MainBundle {
             "scale": info.scale.as_f64(),
             "frame": pixels.as_ref().map(|_| file.clone()),
             "repainted": repainted,
-            "withheld": withheld.then_some("a password field is on this surface"),
+            "withheld": withheld.then_some(WITHHELD),
             "window": info.toplevel.as_ref().map(super::window_json),
         }));
         if let Some(pixels) = pixels {
@@ -145,18 +149,40 @@ pub(crate) fn main_bundle(state: &mut State<Host>) -> MainBundle {
     }
 }
 
-/// A `type: password` input is mounted on the surface whose root is
-/// `root` (a popup nested in it is a surface of its own).
+/// Why a surface has no picture, as its `surfaces` entry says it.
+const WITHHELD: &str = "a password field is on this surface";
+
+impl MainBundle {
+    /// (public-release) Drops the picture, and where the nodes were
+    /// drawn, of each surface whose root (as `node_ref` spells it)
+    /// `shows` says shows a password: the logic thread knows what the
+    /// password inputs hold, so it finds one a config shows in clear in
+    /// another node (`Instance::shows_password`).
+    pub(crate) fn withhold(&mut self, shows: impl Fn(&str) -> bool) {
+        for s in &mut self.surfaces {
+            if s["frame"].is_null() || !s["root"].as_str().is_some_and(&shows) {
+                continue;
+            }
+            let slot = s["slot"].as_u64();
+            self.frames.retain(|f| Some(u64::from(f.slot)) != slot);
+            self.drawn.retain(|(d, _)| Some(u64::from(*d)) != slot);
+            s["frame"] = Json::Null;
+            s["repainted"] = Json::Bool(false);
+            s["withheld"] = WITHHELD.into();
+        }
+    }
+}
+
+/// An input that is, or was since it mounted, `type: password` is on the
+/// surface whose root is `root` (a popup nested in it is a surface of its
+/// own).
 pub(crate) fn holds_password(tree: &strand_render::SceneTree, root: strand_scene::NodeId) -> bool {
-    use strand_scene::{NodeKind, Prop, PropValue};
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
         let Some(node) = tree.get(id) else {
             continue;
         };
-        if node.kind == NodeKind::Input
-            && matches!(node.get(Prop::InputType), Some(PropValue::Keyword(k)) if k == "password")
-        {
+        if tree.is_password(id) {
             return true;
         }
         stack.extend(
@@ -908,10 +934,44 @@ mod tests {
         );
         assert!(holds_password(&tree, id(3)));
         assert!(holds_password(&tree, id(5)));
-        // Shown in clear by the config's own choice, it is a text input.
+        // Shown in clear by a "show password" switch, it holds a password
+        // still, until it goes.
         let mut d = SceneDiff::new();
         d.set(id(7), Prop::InputType, kind("text"));
         assert!(tree.apply(d).is_empty());
+        assert!(holds_password(&tree, id(5)));
+        let mut d = SceneDiff::new();
+        d.remove(id(7));
+        assert!(tree.apply(d).is_empty());
         assert!(!holds_password(&tree, id(5)));
+    }
+
+    /// (public-release) What logic finds shows a password loses its
+    /// picture and its nodes' places; the others keep theirs.
+    #[test]
+    fn a_surface_that_shows_a_password_elsewhere_loses_its_picture() {
+        let entry = |slot: u16, root: &str| json!({"slot": slot, "root": root, "frame": "f.png", "repainted": true, "withheld": null});
+        let frame = |slot| Frame {
+            slot,
+            name: "panel".into(),
+            pixels: FramePixels {
+                width: 1,
+                height: 1,
+                scale: strand_scene::Scale::ONE,
+                stride: 4,
+                rgba: vec![0; 4],
+            },
+            repainted: false,
+        };
+        let mut main = MainBundle {
+            surfaces: vec![entry(1, "3.0"), entry(2, "4.0")],
+            frames: vec![frame(1), frame(2)],
+            ..MainBundle::default()
+        };
+        main.withhold(|root| root == "4.0");
+        assert_eq!(main.surfaces[0]["frame"], "f.png");
+        assert!(main.surfaces[1]["frame"].is_null());
+        assert_eq!(main.surfaces[1]["withheld"], WITHHELD);
+        assert_eq!(main.frames.iter().map(|f| f.slot).collect::<Vec<_>>(), [1]);
     }
 }

@@ -1089,18 +1089,17 @@ impl Router {
     }
 
     /// (report) The `input` with keyboard focus on `surface`, if one
-    /// has it, and whether it is a password input (`type: password`), as
-    /// `tree` holds it: a glitch report keeps no count of a password's
-    /// keys (docs/architecture.md, "Glitch reports"). The router holds
-    /// no tree of its own, so the caller passes the renderer's.
+    /// has it, and whether it is a password input (`type: password`, now
+    /// or since it was made), as `tree` holds it: a glitch report keeps no
+    /// count of a password's keys (docs/architecture.md, "Glitch reports").
+    /// The router holds no tree of its own, so the caller passes the
+    /// renderer's.
     pub fn focused_input(&self, surface: SurfaceId, tree: &SceneTree) -> Option<InputKind> {
         let node = tree.get(self.focused(surface)?)?;
         if node.kind != NodeKind::Input {
             return None;
         }
-        let password =
-            matches!(node.get(Prop::InputType), Some(PropValue::Keyword(k)) if k == "password");
-        Some(if password {
+        Some(if tree.is_password(node.id) {
             InputKind::Password
         } else {
             InputKind::Text

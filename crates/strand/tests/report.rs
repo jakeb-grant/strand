@@ -501,6 +501,87 @@ fn decode_png(p: &Path) -> (u32, u32, Vec<u8>) {
     (info.width, info.height, buf)
 }
 
+/// (public-release) What another program can name is not copied unless it
+/// is a picture (a notification's `image-path` reaches an `image`, and a
+/// player's art `material(image:)`), and a surface that shows a password
+/// is not pictured however the config shows it: a field switched to
+/// plain text, or a `text` of the same state.
+#[test]
+fn a_bundle_holds_no_file_or_password_a_surface_only_names() {
+    let extra = "export state named = \"\"
+export state key = \"\"
+export state reveal = false
+use palette material(image: named) ?? material(seed: #336699, dark: true)
+panel Card {
+  anchor: bottom; width: 60; height: 40
+  open: true
+  image named { width: 20; height: 20 }
+}
+panel Wifi {
+  anchor: bottom_left; open: true
+  col { width: 200; pad: 8; input { type: reveal ? text : password; text: <-> key } }
+}
+panel Echo {
+  anchor: bottom_right; open: true
+  col { width: 200; pad: 8; text reveal ? key : \"hidden\" }
+}
+";
+    let Some(mut desk) = Desk::with("named", extra, &[]) else {
+        return;
+    };
+    // A file that is no picture, as a private key is not.
+    let key = desk.dir.join("id_ed25519");
+    std::fs::write(&key, "PRIVATE KEY 81f2\n").unwrap();
+    let key = key.display().to_string();
+    desk.ok(&["set", "report.named", &key]);
+    desk.ok(&["set", "report.key", "correct-horse"]);
+    let bundle = |desk: &mut Desk| {
+        let ans = desk.report("look");
+        assert_eq!(ans["ok"], true, "{ans}");
+        PathBuf::from(ans["bundle"].as_str().unwrap())
+    };
+    // Per panel: whether it is pictured.
+    let pictured = |dir: &Path, name: &str| {
+        let b = read_json(&dir.join("bundle.json"));
+        let s = b["surfaces"].as_array().unwrap().iter();
+        let s = s.clone().find(|s| s["namespace"] == name);
+        let s = s.unwrap_or_else(|| panic!("no {name} in {b}")).clone();
+        assert_eq!(s["withheld"].is_null(), !s["frame"].is_null(), "{s}");
+        let drawn = read_json(&dir.join("drawn.json"));
+        let places = drawn["surfaces"].as_array().unwrap();
+        assert_eq!(
+            places.iter().any(|d| d["slot"] == s["slot"]),
+            !s["frame"].is_null(),
+            "where its nodes were drawn goes with the picture: {drawn}"
+        );
+        !s["frame"].is_null()
+    };
+    // Hidden: only the field's own surface is not pictured.
+    let dir = bundle(&mut desk);
+    assert!(!pictured(&dir, "strand-Wifi"));
+    assert!(pictured(&dir, "strand-Echo"));
+    assert!(pictured(&dir, "strand-Card"));
+    // The file that is no picture is not in it, nor listed as left out.
+    let b = read_json(&dir.join("bundle.json"));
+    assert!(b["files"].get(&key).is_none(), "{b}");
+    let mut all = Vec::new();
+    files(&dir, &mut all);
+    for f in &all {
+        let held = std::fs::read(f).unwrap();
+        assert!(
+            !held.windows(16).any(|w| w == b"PRIVATE KEY 81f2"),
+            "{} holds the named file",
+            f.display()
+        );
+    }
+    // Shown in clear, in the field and beside it.
+    desk.ok(&["set", "report.reveal", "true"]);
+    let dir = bundle(&mut desk);
+    assert!(!pictured(&dir, "strand-Wifi"), "a password still");
+    assert!(!pictured(&dir, "strand-Echo"), "the same text elsewhere");
+    assert!(pictured(&dir, "strand-Card"));
+}
+
 /// Every part of a bundle, the recording in order, the paste line, and
 /// the modes of its files; bare `strand report` stays the diagnostics.
 #[test]

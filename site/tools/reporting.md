@@ -41,10 +41,14 @@ recording, every service's state at that moment, a picture of each
 surface as Strand last drew it, a copy of your config's files, and
 your words.
 
-It never holds what you type: a key that types a character is counted,
+The recording never holds what you type: a key that types a character is counted,
 not kept. Nothing is kept while the screen is locked or an admin
 password dialog or a login screen shows, and a report asked for then is
 refused.
+
+The pictures show what the surfaces showed, a half-written message in an
+ordinary field included. A surface with a password field on it, or that
+shows what one holds, is not pictured.
 
 `strand set system.replay false` turns the recording off, and it stays
 off across restarts. A report then holds everything but the recording.

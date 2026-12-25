@@ -137,6 +137,10 @@ pub(crate) struct Emitter {
     /// The last value sent per node and prop, so unchanged values are
     /// not resent.
     pub sent: HashMap<NodeId, HashMap<Prop, PropValue>>,
+    /// (public-release) Inputs that were `type: password` at any time
+    /// since they mounted: a "show password" switch makes one `text`, and
+    /// what is typed into it is a password still ([`Emitter::set`]).
+    pub passwords: std::collections::HashSet<NodeId>,
     /// Fragments taken off the scene but kept (a parked monitor's bar).
     parked: std::collections::HashSet<FragId>,
     /// Nodes made outside the program (the error overlay), with their
@@ -573,6 +577,7 @@ impl Emitter {
             for n in all {
                 self.order.remove(&Some(n));
                 self.sent.remove(&n);
+                self.passwords.remove(&n);
                 self.alloc.free(n);
                 if let Some(e) = self.nodes.remove(&n) {
                     for b in e.bindings {
@@ -620,6 +625,9 @@ impl Emitter {
             ..Emitter::default()
         };
         em.external = old.external.clone();
+        // An input a reload keeps is the field it was; the ids it drops
+        // are forgotten as they are freed.
+        em.passwords = old.passwords.clone();
         for &id in old.external.keys() {
             let parent = old
                 .order
@@ -646,6 +654,7 @@ impl Emitter {
     pub fn free_dropped(&mut self, old: &Emitter) {
         for id in old.nodes.keys() {
             if !self.nodes.contains_key(id) && !self.external.contains_key(id) {
+                self.passwords.remove(id);
                 self.alloc.free(*id);
             }
         }
@@ -900,6 +909,9 @@ impl Emitter {
         if let Some(s) = self.sent.remove(&id) {
             self.sent.insert(new, s);
         }
+        if self.passwords.remove(&id) {
+            self.passwords.insert(new);
+        }
         for f in self.frags.iter_mut().flatten() {
             if f.scene == Some(id) {
                 f.scene = Some(new);
@@ -994,6 +1006,7 @@ impl Emitter {
                 }
             }
             self.sent.remove(&n);
+            self.passwords.remove(&n);
             self.alloc.free(n);
         }
         self.ops.push(SceneOp::Remove { id, window: false });
@@ -1009,6 +1022,9 @@ impl Emitter {
             Some(v) if *v == value => return,
             None if matches!(value, PropValue::Unset) => return,
             _ => {}
+        }
+        if prop == Prop::InputType && matches!(&value, PropValue::Keyword(k) if k == "password") {
+            self.passwords.insert(id);
         }
         sent.insert(prop, value.clone());
         self.ops.push(SceneOp::SetProp {

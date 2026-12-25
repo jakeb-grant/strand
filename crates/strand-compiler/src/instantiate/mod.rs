@@ -1961,7 +1961,8 @@ impl Instance {
     /// The compositor's report on the session lock (the binary's
     /// `ToLogic::LockState`). At `Unlocking` (or an `Unlocked` with no
     /// exit before it), and at a refusal, the runtime writes each
-    /// `lock`'s two-way `open` false; see `lock.rs`. The change lands with the next tick.
+    /// `lock`'s two-way `open` false; see `lock.rs`. The change lands with
+    /// the next tick.
     pub fn set_session_lock(&self, state: SessionLock) {
         let Some(track) = self.ctx.lock.borrow().clone() else {
             return;
@@ -2931,6 +2932,13 @@ impl Instance {
     /// given to `import(…)`.
     pub fn theme_files(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
         self.ctx.vm.theme().map(|t| t.files()).unwrap_or_default()
+    }
+
+    /// (public-release) `path`, a wallpaper among [`Instance::theme_files`],
+    /// was read as a picture. What `material(image:)` is given can be a
+    /// path another program chose (`media.art`), of any file.
+    pub fn theme_image_read(&self, path: &std::path::Path) -> bool {
+        self.ctx.vm.theme().is_some_and(|t| t.read_image(path))
     }
 
     /// Whether [`Instance::theme_files`] grew since the last call (a
