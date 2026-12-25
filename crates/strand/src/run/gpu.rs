@@ -897,7 +897,14 @@ mod host {
         fn change(&mut self, state: &mut State<Host>, change: BackendChange) {
             match change {
                 BackendChange::Promote(id) => {
-                    if self.attached.contains_key(&id) {
+                    if let Some(a) = self.attached.get(&id) {
+                        // (gallery) The thread still holds the surface its
+                        // panel had before it was made again (or one it
+                        // failed): a later frame asks again, or the new
+                        // one would stay on the CPU for good.
+                        if a.releasing {
+                            state.host_mut().renderer.refuse_promotion(id);
+                        }
                         return;
                     }
                     // A surface an ending thread may still present

@@ -423,6 +423,8 @@ impl Renderer {
             self.anim.shared_hidden(root, place, now);
         }
         self.forget_fade(surface);
+        #[cfg(feature = "gpu")]
+        self.gpu_detached(surface);
         self.extras.images.forget(surface);
         self.lock_settle.remove(&surface);
         self.reap_exits();
