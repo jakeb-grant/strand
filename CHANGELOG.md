@@ -188,6 +188,9 @@ Tools:
   later.
 - Desktop entries with shell-style quoting launched with broken
   arguments.
+- An `input` whose placeholder is wider than its box shows the start of
+  it, not the end, and long text with the caret at its start is cut at
+  the box.
 
 ### Security
 

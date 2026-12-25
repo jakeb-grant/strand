@@ -611,10 +611,12 @@ monitor, the keyboard always).
   root element's (`Chip "a" { id: c; on click { n += 1 } }`, then
   `c.hover`). The handlers run in the caller's scope and are checked
   against the root element's events; a call whose root is another
-  component's call reaches the element at the bottom. On a call of a
-  component whose tree is not one element, either is a load error
-  naming the fix (wrap the call in a `box`). A component with an `id`
-  parameter takes `id:` as its argument.
+  component's call reaches the element at the bottom. An event the
+  component handles there too runs both: its own handler first, then
+  the call's, which reads what the first wrote. On a call of a component
+  whose tree is not one element, either is a load error naming the fix
+  (wrap the call in a `box`). A component with an `id` parameter takes
+  `id:` as its argument.
 - `screen` in a component is the screen of the surface instance it is
   mounted in, as in that surface itself (section 5.1): a `bar`'s, a
   `panel`'s or `osd`'s whose `screens:` picks monitors, or the

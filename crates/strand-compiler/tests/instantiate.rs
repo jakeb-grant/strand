@@ -5709,6 +5709,27 @@ fn a_calls_handlers_and_id_are_its_root_elements() {
     );
 }
 
+/// (gallery) An event both a component's root and its call handle runs
+/// both, the component's own first: the call's reads what it wrote.
+#[test]
+fn a_components_own_handler_runs_before_its_calls() {
+    let src = "state said = \"\"\n\
+        component Chip { box { on click { said += \"own\" } } }\n\
+        component Wrap { Chip { on click { said += \" wrap\" } } }\n\
+        bar B { row { Wrap { on click { said += \" call\" } }; text said } }\n";
+    let mut shell = boot(&[("t.strand", src)], |rt, host| {
+        screens(rt, host, &["DP-1"])
+    });
+    let chip = shell.scene.of_kind(NodeKind::Box)[0];
+    assert!(shell.inst.event(chip, "click", Vec::new()));
+    shell.flush();
+    assert!(
+        shell.scene.find_text("own wrap call").is_some(),
+        "{:?}",
+        shell.scene.texts()
+    );
+}
+
 /// (M6, owner testing Gaps 7) `screen` in a component is the screen of
 /// the bar it is in, on each monitor: read directly, through a component
 /// that calls it, and through a `slot`'s children.
