@@ -1279,6 +1279,28 @@ impl Renderer {
         }
     }
 
+    /// (gallery) `surface` went away, and what the GPU was told of it with
+    /// it: the id comes back when its panel is made again on its monitor
+    /// (a `keyboard` that turned `exclusive`), and the new surface is the
+    /// CPU's until the host hands it to the GPU thread. Kept, the old
+    /// record had the new surface's first frames lowered for a thread that
+    /// never got them: they were committed blank, and the glyphs, shadows
+    /// and images they queued counted as uploaded and were never sent.
+    ///
+    /// A frame of the old surface still to be answered may come back
+    /// `Failed` with no record left to say what it carried, so its uploads
+    /// are forgotten now (as [`Uploads::forget`] does for a failed one).
+    pub(super) fn gpu_detached(&mut self, surface: SurfaceId) {
+        if let Some(s) = self.gpu.surfaces.remove(&surface) {
+            for (_, ids) in s.uploading {
+                self.gpu.uploads.forget(&ids);
+            }
+        }
+        self.gpu.demand.remove(&surface);
+        self.gpu.pointer_users.remove(&surface);
+        self.gpu.fades.remove(&surface);
+    }
+
     /// Until when `surface`'s next frame holds for the GPU.
     pub(super) fn gpu_hold(&self, surface: SurfaceId) -> Option<Instant> {
         self.gpu.surfaces.get(&surface).and_then(|s| s.hold)

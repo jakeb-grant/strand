@@ -1622,6 +1622,67 @@ fn a_failed_frames_uploads_are_sent_again() {
     }
 }
 
+/// (gallery) A panel made again keeps its surface's id (one per panel and
+/// monitor), and its first frames are the CPU's until the GPU thread has
+/// let go of the old one. Render kept the old surface's record, so those
+/// frames were lowered for a thread that never got them: the panel came
+/// up blank, and its glyphs, shadows and images counted as uploaded, so
+/// no later frame sent them and it stayed without its text for good.
+/// Needs no device: no GPU thread runs here.
+#[test]
+fn a_surface_made_again_under_its_id_sends_its_uploads() {
+    let mut r = renderer();
+    rich(&mut r);
+    let root = r.tree().roots()[0];
+    let mut buf = Buffer::new(240, 60, Scale::ONE);
+    let mut paint = |r: &mut Renderer, at: u64| {
+        buf.pixels.fill(0);
+        buf.paint_at(r, S, 0, Duration::from_secs(at));
+        r.update();
+        buf.paint_at(r, S, 0, Duration::from_secs(at) + Duration::from_millis(16));
+        buf.pixels.clone()
+    };
+    let present = |r: &mut Renderer, at: u64| {
+        r.promote_now(S);
+        r.set_backend(S, Backend::GpuPresent);
+        let _ = r.take_backend_changes();
+        r.paint_gpu(S, Duration::from_secs(at))
+            .expect("the switch's frame")
+    };
+    let want = paint(&mut r, 1);
+    let first = present(&mut r, 2);
+    assert!(!first.uploads.is_empty(), "the scene uploads something");
+    // What the GPU thread holds: only what a frame sent to it carried.
+    let mut held: std::collections::HashSet<u64> = first.uploads.iter().map(|u| u.id).collect();
+
+    // Its surface goes and comes back, as when `keyboard` turns
+    // `exclusive`; the thread answers the release a frame later.
+    r.detach_surface(S);
+    r.attach_surface(S, root);
+    r.configure_surface(S, Size::new(240, 60), Scale::ONE);
+    assert_eq!(r.backend(S), Backend::Cpu, "the new surface is the CPU's");
+    assert_eq!(paint(&mut r, 3), want, "drawn whole, not left blank");
+    r.deliver_gpu(GpuReply::Released(S));
+
+    let again = present(&mut r, 4);
+    held.extend(again.uploads.iter().map(|u| u.id));
+    for id in &again.retire {
+        held.remove(id);
+    }
+    let drawn: Vec<u64> = again
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            strand_gpu::Op::Image { image, .. } => Some(*image),
+            _ => None,
+        })
+        .collect();
+    assert!(!drawn.is_empty(), "the frame draws its uploads");
+    for id in drawn {
+        assert!(held.contains(&id), "image {id} drawn and never sent");
+    }
+}
+
 /// (M5, m5-tools review) `strand report`'s frame time of a promoted
 /// surface includes the GPU's work: a `GpuPresent` frame runs from its
 /// `paint` to its `Presented`'s `at` (its submission; round 3,
