@@ -337,6 +337,14 @@ pub enum ToLogic {
         value: strand_scene::PropValue,
         input: Option<strand_compiler::vm::InputCtx>,
     },
+    /// (gallery) A press on `on` beside the open exclusive surface `node`:
+    /// `Instance::press_away` closes it, unless the click is a button of
+    /// it (`Intent::PressAway`); `input` is that press.
+    PressAway {
+        node: NodeId,
+        on: NodeId,
+        input: Option<strand_compiler::vm::InputCtx>,
+    },
     /// The rows a virtualised `list` wants mounted: its view plus
     /// overscan, as global row indexes (`Renderer::take_list_windows`),
     /// applied with `Instance::set_list_window`.

@@ -298,6 +298,10 @@ monitor, the keyboard always).
   (on a `window`, only the compositor's close and `w.close()`, below).
   A click on the surface's own buffer where it takes no input (beside a
   panel's box on the output it is stretched across) is a click away.
+  A press on another of the shell's own surfaces is one too, except on
+  the element that toggles the surface: when a click there runs an
+  `on click` that writes the state `open` is bound to (`on click { menu
+  = !menu }` on the bar), that handler alone decides.
 - **A closed surface's handlers wait.** While a `bar`, `panel`, `osd`
   or `window` is closed, only its own events run (`on show`, `on hide`,
   `on key`, and the other events of the surface itself). Its
@@ -664,7 +668,9 @@ monitor, the keyboard always).
 - **Where let lives.** `let` may be declared at the top level of a
   file, anywhere in a component's or surface's tree (not in a
   props-only block such as a `when`), and in a handler or `fn` body as
-  a local binding.
+  a local binding. One in a component call's block belongs to what the
+  component's `slot` holds: the call's own parameters and handlers,
+  which run in the scope around the call, cannot read it.
 - An untyped `state i = 0` is an `int` until a fraction is written to
   it; then it is a `float`. The same holds for a list literal of whole
   numbers (`[1, 2]` is an `[int]`, and a `let` or a handler's local

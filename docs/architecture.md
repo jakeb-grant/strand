@@ -91,7 +91,11 @@ edits, and closing a two-way `open` on Escape, focus loss and
 click-away, never a `lock`'s (only `auth` closes one; lock-int review).
 A `window` closes only on click-away, its compositor's close
 or `WindowAsk::Close`, and the router never writes its root's
-`Focused`. An `Intent` is `Flag`, `Event`, `Write` or
+`Focused`. `PressAway { node, on }` is a left press on `on` beside the
+open `keyboard: exclusive` surface `node`: `Instance::press_away` writes
+`node`'s `open` false, unless a click on `on` runs a handler that writes
+the cell it is bound to, which only logic knows. An `Intent` is `Flag`,
+`Event`, `Write`, `SelectedIndex`, `PressAway` or
 `Clipboard(ClipboardAsk)`; the binary's host (`demo/host.rs`, `Forward`)
 maps them to `ToLogic` and keeps clipboard asks for
 `SurfaceHost::take_clipboard_asks`. The host passes each diff to

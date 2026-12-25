@@ -120,6 +120,13 @@ pub enum Intent {
         prop: Prop,
         value: PropValue,
     },
+    /// (gallery) A left press on `on` (the innermost node under it), on
+    /// another surface than the open `keyboard: exclusive` surface
+    /// `node`, whose `open` is two-way: a click away from `node`, unless
+    /// `on`'s `on click` writes the state `node`'s `open` is bound to (a
+    /// bar's button that toggles the panel), which then decides. Only
+    /// logic knows what a handler writes, so it closes `node` or not.
+    PressAway { node: NodeId, on: NodeId },
     /// (keyboard) `list`'s selection is at the row with this global index,
     /// or nowhere (`results.selected_index`). (list-start) `moved`: the
     /// user moved it (an arrow, a click, a list action) since the list
@@ -2950,6 +2957,10 @@ impl Router {
     /// landed under (audit-exclusive-popup): a press in a popup nested in
     /// the panel is inside the panel, not away from it.
     ///
+    /// (gallery) Whether it closes that surface is logic's to say
+    /// ([`Intent::PressAway`]): the element pressed may be the button
+    /// that opens and closes it.
+    ///
     /// (integration-r8) Likewise from every other open popup with a
     /// two-way `open` ([`InputScene::popup_open`]): a popup's grab ends
     /// only on a press on another client's surface, so a press on the
@@ -2990,7 +3001,12 @@ impl Router {
         others.sort();
         others.dedup();
         for other in others {
-            self.close(scene, other);
+            match under.first() {
+                Some(&on) if scene.exclusive_open(other) && !is_lock(tree, other) => {
+                    self.emit(Intent::PressAway { node: other, on });
+                }
+                _ => self.close(scene, other),
+            }
         }
     }
 

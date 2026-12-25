@@ -650,10 +650,28 @@ impl<'a> Checker<'a> {
             self.declare_block(items);
         }
         for item in items {
-            self.tree_item(item, place, &mut out);
+            if place == Place::Call && matches!(item.kind, ItemKind::Prop(_) | ItemKind::On(_)) {
+                self.outside_block(|c| c.tree_item(item, place, &mut out));
+            } else {
+                self.tree_item(item, place, &mut out);
+            }
         }
         self.pop_scope();
         out
+    }
+
+    /// (gallery) Runs `f` without the innermost scope, a component call's
+    /// block: its `let`s are declared where the component's `slot` mounts
+    /// what the block holds (later, more than once, or never), while the
+    /// call's parameters and handlers run in the scope around the call.
+    fn outside_block(&mut self, f: impl FnOnce(&mut Self)) {
+        let block = self.scopes.pop().unwrap_or_default();
+        let names = block.iter().map(|(n, _)| n.clone()).collect();
+        let name = self.calls.last().map(|c| c.name.clone());
+        let saved = std::mem::replace(&mut self.call_block, name.map(|c| (c, names)));
+        f(self);
+        self.call_block = saved;
+        self.scopes.push(block);
     }
 
     /// One item of a tree block. Trees nest deeply, so this dispatcher and

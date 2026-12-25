@@ -874,6 +874,12 @@ fn to_logic(
                 }
                 any = true;
             }
+            Intent::PressAway { node, on } => {
+                if let Err(e) = inst.press_away(node, on) {
+                    notes.push(format!("click away: {e}"));
+                }
+                any = true;
+            }
             Intent::SelectedIndex { list, index, moved } => {
                 inst.set_selected_index(list, index, moved);
                 any = true;

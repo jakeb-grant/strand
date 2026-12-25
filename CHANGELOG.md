@@ -28,6 +28,10 @@ A config that checked on 0.1.0 can now fail `strand check`:
   `check::reserved_field`: every service has `ready` now.
 - `strand check` reads each settings file the config declares. One that
   cannot be read or is not TOML is an error.
+- A component call's own parameter or handler that reads a `let` from
+  the call's block (`Chip { tip: said; let said = "x" }`) is
+  `check::unknown_name`. It checked on 0.1.0 and failed when the shell
+  ran. Declare the `let` before the call.
 
 Keys and focus:
 
@@ -191,6 +195,13 @@ Tools:
 - A panel made again while it is open (its `keyboard` turned
   `exclusive`) came up blank, then without its text and icons for as
   long as it stayed open.
+- A bar's button can close the `keyboard: exclusive` panel it opened
+  (`on click { menu = !menu }`). The press closed the panel as a click
+  away, and the click then opened it again.
+- A handler that moved a closed panel to another monitor and opened it
+  logged a scene error, and `strand-eval` refused the change.
+- Tooltips take their text colour from the palette (`$inverse_fg`). It
+  was always white, which could not be read in a dark palette.
 - An `input` whose placeholder is wider than its box shows the start of
   it, not the end, and long text with the caret at its start is cut at
   the box.

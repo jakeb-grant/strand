@@ -78,6 +78,8 @@ impl BootRead {
 #[derive(Clone)]
 pub(crate) struct Listener {
     pub queue: strand_core::EventQueue<Rc<EventCtx>>,
+    /// The handler's site, which core knows its writes by.
+    pub site: CoreId,
     pub when: Option<strand_core::Memo<bool>>,
 }
 
@@ -1012,6 +1014,24 @@ impl Emitter {
         self.ops.push(SceneOp::Remove { id, window: false });
     }
 
+    /// (gallery) `id` is in a parked fragment, so off the scene: a prop
+    /// set on it is kept in `sent`, for [`Emitter::unpark`], and not
+    /// sent. A parked scope is suspended, but a binding that changed
+    /// earlier in the tick that parks it is still to be emitted (a
+    /// handler that moves a panel to another monitor and opens it).
+    fn set_aside(&self, id: NodeId) -> bool {
+        if self.parked.is_empty() {
+            return false;
+        }
+        let mut top = id;
+        while let Some(p) = self.nodes.get(&top).and_then(|e| e.parent) {
+            top = p;
+        }
+        // Parking takes a fragment's top nodes out of their parent's
+        // order; an external node is never parked.
+        self.nodes.contains_key(&top) && !self.order.get(&None).is_some_and(|o| o.contains(&top))
+    }
+
     /// Set a prop now (initial values), skipping unchanged ones.
     pub fn set(&mut self, id: NodeId, prop: Prop, value: PropValue, transition: Transition) {
         if !self.alloc.is_live(id) {
@@ -1027,6 +1047,9 @@ impl Emitter {
             self.passwords.insert(id);
         }
         sent.insert(prop, value.clone());
+        if self.set_aside(id) {
+            return;
+        }
         self.ops.push(SceneOp::SetProp {
             id,
             prop,
@@ -1041,6 +1064,9 @@ impl Emitter {
             return;
         }
         self.sent.entry(id).or_default().insert(prop, value.clone());
+        if self.set_aside(id) {
+            return;
+        }
         self.ops.push(SceneOp::SetProp {
             id,
             prop,

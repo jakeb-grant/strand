@@ -825,26 +825,22 @@ fn a_press_on_the_bar_closes_an_exclusive_launcher() {
         state,
         time: 0,
     };
-    let close = |node| Intent::Write {
-        node,
-        prop: Prop::Open,
-        value: PropValue::Bool(false),
-    };
+    let closes = |i: &&Intent| matches!(i, Intent::Write { .. } | Intent::PressAway { .. });
     f.input(&press(2, ButtonState::Pressed), &mut r);
     f.input(&press(2, ButtonState::Released), &mut r);
     let out = f.drain();
-    assert!(
-        !out.iter().any(|i| matches!(i, Intent::Write { .. })),
-        "{out:?}"
-    );
+    assert_eq!(out.iter().find(closes), None, "{out:?}");
     f.input(&press(1, ButtonState::Pressed), &mut r);
     f.input(&press(1, ButtonState::Released), &mut r);
     let out = f.drain();
-    let writes: Vec<&Intent> = out
-        .iter()
-        .filter(|i| matches!(i, Intent::Write { .. }))
-        .collect();
-    assert_eq!(writes, [&close(launcher)]);
+    // Logic closes it, unless what was pressed is the button that opens it.
+    assert_eq!(
+        out.iter().filter(closes).collect::<Vec<_>>(),
+        [&Intent::PressAway {
+            node: launcher,
+            on: bar
+        }]
+    );
     assert!(
         out.contains(&Intent::Event {
             node: bar,
