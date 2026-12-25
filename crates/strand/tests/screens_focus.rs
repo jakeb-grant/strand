@@ -289,6 +289,18 @@ impl Desk {
 
     /// How many pixels of [`ROW`] on `output` are `colour`.
     fn count(&self, output: &str, colour: [u8; 3]) -> usize {
+        let shot = self.shot(output);
+        let (w, px) = ppm(&shot);
+        of(&px[ROW * w * 3..(ROW + 1) * w * 3], colour)
+    }
+
+    /// How many pixels anywhere on `output` are `colour`.
+    fn all(&self, output: &str, colour: [u8; 3]) -> usize {
+        of(ppm(&self.shot(output)).1, colour)
+    }
+
+    /// `output` as a PPM.
+    fn shot(&self, output: &str) -> Vec<u8> {
         let out = Command::new("grim")
             .args(["-t", "ppm", "-o", output, "-"])
             .env("XDG_RUNTIME_DIR", &self.dir)
@@ -296,11 +308,7 @@ impl Desk {
             .output()
             .unwrap();
         assert!(out.status.success(), "grim -o {output}");
-        let (w, px) = ppm(&out.stdout);
-        px[ROW * w * 3..(ROW + 1) * w * 3]
-            .chunks(3)
-            .filter(|p| *p == colour)
-            .count()
+        out.stdout
     }
 
     /// Waits for `cond` (at most [`PATIENCE`]), strand alive throughout.
@@ -346,6 +354,11 @@ impl Desk {
             }
         });
     }
+}
+
+/// How many of the RGB pixels `px` are `colour`.
+fn of(px: &[u8], colour: [u8; 3]) -> usize {
+    px.chunks(3).filter(|p| *p == colour).count()
 }
 
 /// A binary PPM (`P6`): its width and its RGB bytes.
@@ -922,4 +935,44 @@ fn the_monitor_profiles_page_arranges_sways_monitors() {
         text.contains("position = \"1600x0\", scale = 1, transform = 0 })"),
         "{text}"
     );
+}
+
+/// A wallpaper as the how-to on remembering by key writes it, and a bar
+/// over part of it.
+const WALLPAPER: &str = r#"
+panel Wallpaper { screens: all; layer: background; width: 100%; height: 100%
+  image "red.svg" { fit: cover; width: 100%; height: 100% }
+}
+bar Top { edge: top; height: 40; margin: 0, 300; bg: #00ff00 }
+"#;
+
+/// (gallery) `width: 100%; height: 100%` covers each monitor from its
+/// first row to its last, on both sides of a bar and under it, and stays
+/// so as a monitor's size changes. It drew nothing, and a panel of the
+/// monitor's size in px was centred beside the bar, its top bare.
+#[test]
+fn a_panel_of_the_whole_monitor_lies_under_a_bar() {
+    let red = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'>\
+               <rect width='16' height='9' fill='#ff0000'/></svg>";
+    let files = [("shell.strand", WALLPAPER), ("red.svg", red)];
+    let Some(mut desk) = start_with("cover", &files, "HEADLESS-1", true, &[]) else {
+        return;
+    };
+    let covered = |d: &Desk, output: &str, w: usize, h: usize| {
+        let (reds, greens) = (d.all(output, RED), d.all(output, GREEN));
+        let bar = (w - 600) * 40;
+        if greens == bar && reds == w * h - bar {
+            Ok(())
+        } else {
+            Err(format!("{output}: {reds} red, {greens} green of {}", w * h))
+        }
+    };
+    desk.until("the wallpaper on both monitors", |d| {
+        covered(d, "HEADLESS-1", 1280, 720)?;
+        covered(d, "HEADLESS-2", 1600, 900)
+    });
+    set_mode(&desk, "1920", "1080", "1");
+    desk.until("the wallpaper on the larger monitor", |d| {
+        covered(d, "HEADLESS-2", 1920, 1080)
+    });
 }

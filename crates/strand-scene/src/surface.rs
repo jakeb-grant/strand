@@ -199,6 +199,11 @@ pub struct SurfaceSpec {
     /// or `osd` anchored to one edge, along that edge; `(false, false)`
     /// otherwise.
     pub stretch: (bool, bool),
+    /// (gallery) A `panel` or `osd` with `width: 100%; height: 100%`: it
+    /// covers its whole monitor, over or under the bars there, and the
+    /// compositor sizes it, as it does a lock. `width` and `height` are
+    /// `None`; its `anchor` is the centre and it is attached to no edge.
+    pub covers: bool,
     pub screens: Screens,
     /// (screens-focus) A [`Screens::Focused`] surface whose `screen` is
     /// the focused monitor ([`FOLLOW_FOCUS`]): the surface manager places
@@ -361,6 +366,15 @@ impl SurfaceSpec {
             }
         };
         let layer_shell = matches!(kind, NodeKind::Bar | NodeKind::Panel | NodeKind::Osd);
+        let whole = |p: Prop| {
+            matches!(
+                get(p).as_ref().map(AsRef::as_ref),
+                Some(PropValue::Length(Length::Percent(n))) if *n == 100.0
+            )
+        };
+        let covers = matches!(kind, NodeKind::Panel | NodeKind::Osd)
+            && whole(Prop::Width)
+            && whole(Prop::Height);
         let edge = keyword(Prop::Edge)
             .and_then(|k| Edge::from_name(&k))
             .or((kind == NodeKind::Bar).then_some(Edge::Top));
@@ -413,6 +427,7 @@ impl SurfaceSpec {
             edge,
             anchor: keyword(Prop::Anchor)
                 .and_then(|k| Anchor::from_name(&k))
+                .filter(|_| !covers)
                 .unwrap_or(Anchor::Center),
             layer,
             keyboard: keyword(Prop::Keyboard)
@@ -420,9 +435,10 @@ impl SurfaceSpec {
                 .unwrap_or(Keyboard::None),
             margin,
             margin_set,
-            width: px(Prop::Width).or(size),
-            height: px(Prop::Height).or(size),
+            width: px(Prop::Width).or(size).filter(|_| !covers),
+            height: px(Prop::Height).or(size).filter(|_| !covers),
             stretch: (false, false),
+            covers,
             screens,
             follows_focus,
             open: !matches!(
@@ -430,7 +446,9 @@ impl SurfaceSpec {
                 Some(PropValue::Bool(false))
             ),
             closing: false,
-            attach: keyword(Prop::Attach).and_then(|k| Edge::from_name(&k)),
+            attach: keyword(Prop::Attach)
+                .and_then(|k| Edge::from_name(&k))
+                .filter(|_| !covers),
             overhang: Insets::default(),
             open_two_way: is_two_way(get(Prop::TwoWay).as_ref().map(AsRef::as_ref), Prop::Open),
             parent: None,

@@ -1114,7 +1114,10 @@ is being saved, so the idle-wakeup windows hold.
 
 - **Surfaces**: `SurfaceSpec` (`crates/strand-scene/src/surface.rs`) is
   what a surface-kind node asks of Wayland, with `thickness()`,
-  `exclusive_edge()`, `exclusive_zone()` and `needs_recreate()`. Logic
+  `exclusive_edge()`, `exclusive_zone()` and `needs_recreate()`. A
+  `panel` or `osd` of `100%` by `100%` has `covers`: no size, anchor or
+  edge of its own, all four anchors and zone -1 in its `LayerConfig`, and
+  render sizes it by its output, as a lock. Logic
   pins each per-monitor instance of a `bar`, `panel` or `osd` whose
   `screens:` picks monitors (`Screens::Named`); a `lock` has one
   instance per monitor its `screens:` picks, and with `screens: focused`

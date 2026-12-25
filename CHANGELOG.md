@@ -95,6 +95,10 @@ Surfaces and look:
   behind the surface wherever no element takes input.
 - A content-sized panel or OSD anchored to one edge spans the monitor
   along that edge and never resizes there.
+- `width: 100%; height: 100%` on a `panel` or `osd` covers its whole
+  monitor, bars included, as a wallpaper does. It was ignored, and the
+  surface took the size of its content. Any other percentage there is
+  still ignored, now with a warning.
 - On Hyprland, paste the new first rule `strand compositor-rules`
   prints. It turns Hyprland's layer animations off for Strand's
   surfaces.

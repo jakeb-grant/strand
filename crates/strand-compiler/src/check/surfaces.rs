@@ -16,6 +16,10 @@
 //! `keyboard`): the compositor places, stacks and focuses it. Its
 //! `open:` unset or one-way is warned: the compositor's close writes
 //! only a two-way one.
+//!
+//! (gallery) A `panel` or `osd` takes a percentage for its size only as
+//! `100%` both ways, its whole monitor; any other is warned, since the
+//! surface is then sized by its content.
 
 use super::Checker;
 use crate::hir::{self, Node};
@@ -32,6 +36,9 @@ impl Checker<'_> {
         }
         if matches!(kind, "bar" | "panel") {
             self.exclusive(kind, props);
+        }
+        if matches!(kind, "panel" | "osd") {
+            self.surface_percent(kind, props);
         }
         if kind == "window" {
             self.window_props(props, children);
@@ -261,6 +268,45 @@ impl Checker<'_> {
         }
     }
 
+    /// (gallery) A `width` or `height` in percent on a `panel` or `osd`,
+    /// other than `100%` for both (its whole monitor): warned, with the
+    /// length in terms of `screen` that says it.
+    fn surface_percent(&mut self, kind: &str, props: &[hir::Prop]) {
+        let percent = |p: &hir::Prop| match &p.value.kind {
+            hir::ExprKind::Number { value, unit }
+                if *unit == Some(crate::syntax::ast::Unit::Percent) =>
+            {
+                Some(*value)
+            }
+            _ => None,
+        };
+        let sizes: Vec<_> = props
+            .iter()
+            .filter(|p| matches!(p.name.as_str(), "width" | "height"))
+            .filter_map(|p| Some((p.name.clone(), p.value.span, percent(p)?)))
+            .collect();
+        if sizes.len() == 2 && sizes.iter().all(|(_, _, n)| *n == 100.0) {
+            return;
+        }
+        for (name, span, n) in sizes {
+            let part = if n == 100.0 {
+                String::new()
+            } else {
+                format!(" * {}", n / 100.0)
+            };
+            self.warning(
+                "check::surface_percent",
+                format!("this `{name}` is ignored: a `{kind}` is sized in px or by its content"),
+                span,
+                "a percentage",
+            )
+            .help = Some(format!(
+                "write `{name}: screen.{name}{part}` for that much of its monitor; \
+                 `width: 100%; height: 100%` together cover the whole monitor, bars included"
+            ));
+        }
+    }
+
     /// (M6) A popup's `trigger`: a variant as written, on the popup;
     /// with `hover`, no two-way `open` beside it (in its props or a
     /// `when`).
@@ -409,6 +455,35 @@ panel Dash { anchor: top_right; attach: top; scrim: #00000040; width: 300; heigh
         ] {
             assert!(warned(ok).is_empty(), "{ok}");
         }
+    }
+
+    /// (gallery) A percentage of the monitor is `100%` both ways or a
+    /// warning naming the `screen` length; an element inside may take any.
+    #[test]
+    fn a_surface_takes_only_its_whole_monitor_in_percent() {
+        let warned = |src: &str| -> Vec<(String, String)> {
+            let mut map = SourceMap::new();
+            map.add("surfaces.strand", src.to_string());
+            crate::compile_with(&map, crate::schema::Schema::builtin())
+                .diagnostics
+                .iter()
+                .map(|d| (d.code.to_string(), d.help.clone().unwrap_or_default()))
+                .collect()
+        };
+        for ok in [
+            "panel W { layer: background; width: 100%; height: 100%; box { width: 50%; height: 10% } }\n",
+            "osd O { width: 100%; height: 100% }\n",
+            "bar B { height: 30; box { width: 50% } }\n",
+        ] {
+            assert_eq!(warned(ok), [], "{ok}");
+        }
+        let got = warned("panel P { width: 50%; height: 200 }\n");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "check::surface_percent");
+        assert!(got[0].1.contains("`width: screen.width * 0.5`"), "{got:?}");
+        let got = warned("panel P { width: 100%; height: 40% }\n");
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got[0].1.contains("`width: screen.width`"), "{got:?}");
     }
 
     /// (M6) `trigger: hover` takes no two-way `open:` (m6-owner-fixes:

@@ -538,6 +538,10 @@ pub fn layer_config_with(
             Edge::Left => (Anchors::new(true, true, true, false), th, 0, reach(ol)),
             Edge::Right => (Anchors::new(true, true, false, true), th, 0, reach(or)),
         }
+    } else if spec.covers {
+        // (gallery) The whole monitor: anchored to every edge, sized by
+        // the compositor, and with zone -1 no bar's zone moves it.
+        (Anchors::new(true, true, true, true), 0, 0, -1)
     } else {
         let (Some(w), Some(h)) = (spec.width, spec.height) else {
             return Err(PlacementError::AutoSize(spec.kind));
@@ -1205,6 +1209,45 @@ mod tests {
         assert_eq!((c.width, c.height, c.exclusive_zone), (400, 300, 0));
         assert_eq!(c.layer, Layer::Overlay);
         assert_eq!(c.keyboard, Keyboard::Exclusive);
+    }
+
+    /// (gallery) `width: 100%; height: 100%` covers the monitor: every
+    /// edge, the compositor's size, and zone -1, so it lies under or over
+    /// a bar and not beside it; its anchor changes nothing. One dimension
+    /// alone, or less than all of it, is no size.
+    #[test]
+    fn a_panel_of_the_whole_monitor_covers_the_bars_too() {
+        let pct = |n: f32| PropValue::Length(crate::Length::Percent(n));
+        for extra in [None, Some("top_left"), Some("bottom")] {
+            let mut props = vec![
+                (Prop::Layer, kw("background")),
+                (Prop::Width, pct(100.0)),
+                (Prop::Height, pct(100.0)),
+            ];
+            props.extend(extra.map(|a| (Prop::Anchor, kw(a))));
+            let c = layer_config(&spec(NodeKind::Panel, &props)).unwrap();
+            assert_eq!(c.anchors, Anchors::new(true, true, true, true));
+            assert_eq!((c.width, c.height, c.exclusive_zone), (0, 0, -1));
+            let bar = layer_config(&spec(
+                NodeKind::Bar,
+                &[(Prop::Height, PropValue::Number(40.0))],
+            ))
+            .unwrap();
+            let area = arranged_area((1280, 720), &[(0, &bar), (1, &c)], &1);
+            assert_eq!(area, UsableArea::full((1280, 720)));
+            assert_eq!(c.position_in_rect((1280, 720), area), (0, 0));
+        }
+        for (w, h) in [(100.0, 50.0), (50.0, 50.0)] {
+            let s = spec(
+                NodeKind::Panel,
+                &[(Prop::Width, pct(w)), (Prop::Height, pct(h))],
+            );
+            assert!(!s.covers);
+            assert_eq!(
+                layer_config(&s),
+                Err(PlacementError::AutoSize(NodeKind::Panel))
+            );
+        }
     }
 
     /// (centred-surface) A panel or OSD anchored to one edge and stretched

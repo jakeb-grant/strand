@@ -82,6 +82,9 @@ panel Wallpaper {
 }
 ```
 
+`width: 100%; height: 100%` makes the panel cover its whole monitor, so
+the picture lies behind the bar too.
+
 The dictionary is a table in the file, one line per monitor. A monitor
 it does not name shows the fallback:
 

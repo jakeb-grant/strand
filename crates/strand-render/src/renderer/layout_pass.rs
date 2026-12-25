@@ -793,7 +793,7 @@ impl Renderer {
                 spec.width.unwrap_or(boxes.size.w),
                 spec.height.unwrap_or(boxes.size.h),
             );
-            let grown = self.reserve_reach(root, spec.kind, grown, any, at_rest);
+            let grown = self.reserve_reach(root, (spec.kind, spec.covers), grown, any, at_rest);
             let o = crate::fillet::flush(
                 &self.tree,
                 root,
