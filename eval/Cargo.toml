@@ -10,7 +10,7 @@ publish = false
 # Its own workspace, not a member of the root one: root `--workspace`
 # builds, tests and feature unification never see it, so strand-render's
 # `eval-hooks` stays out of the product (docs/architecture.md, "Crate
-# graph"; docs/decisions.md eval-sandbox). Run it from the repository
+# graph"; docs/internal/decisions.md eval-sandbox). Run it from the repository
 # root with `--manifest-path eval/Cargo.toml` (scripts/eval/eval.sh).
 [workspace]
 
@@ -46,7 +46,7 @@ strand-icons = { path = "../crates/strand-icons" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 # The surface leg (src/wire.rs): the real surface manager (default
 # features keep `gpu`, its hand-off to the GPU thread) against the fake
-# compositor, in-process (docs/decisions.md eval-surface-leg).
+# compositor, in-process (docs/internal/decisions.md eval-surface-leg).
 strand-surface = { path = "../crates/strand-surface" }
 strand-fake-wayland = { path = "../crates/strand-fake-wayland" }
 wayland-client = "0.31.15"
@@ -103,11 +103,11 @@ todo = "warn"
 
 # Builds without debug info: the dev container's disk is small and every
 # agent and CI must build with the same settings, or cargo keeps a second
-# copy of each crate per setting (docs/decisions.md, wave3-cleanup). The
+# copy of each crate per setting (docs/internal/decisions.md, wave3-cleanup). The
 # workspace's own crates compile incrementally in debug builds (the test
 # profile inherits it), set here once for every agent; GitHub's jobs turn
 # it off (CARGO_INCREMENTAL=0), as their builds start fresh
-# (docs/decisions.md, ci-speed).
+# (docs/internal/decisions.md, ci-speed).
 [profile.dev]
 debug = 0
 incremental = true
@@ -117,7 +117,7 @@ incremental = true
 # a shadowed popup's animated frames in 100 to 380 ms, which made the
 # debug tests' animation windows a matter of luck (owner-testing.md bug
 # 18); at 2 they take 1 to 11 ms. Built once, then cached
-# (docs/decisions.md, m6-service-gaps).
+# (docs/internal/decisions.md, m6-service-gaps).
 [profile.dev.package."*"]
 opt-level = 2
 
@@ -183,7 +183,7 @@ opt-level = "s"
 # above and its single codegen unit included (a custom profile inherits
 # them), without the cross-crate link-time optimisation that makes a
 # release build slow. The memory gates (demo, services, budgets) and
-# the acceptance tests keep `release` (docs/decisions.md, laptop-ci).
+# the acceptance tests keep `release` (docs/internal/decisions.md, laptop-ci).
 # Without LTO it cannot see the link-time pass's opt-level; strand's
 # `speed-bench` feature runs the render benches in the shipped binary's
 # LTO session (crates/strand/src/speed.rs; decisions.md, m5-speed-profile).

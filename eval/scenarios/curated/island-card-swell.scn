@@ -4,7 +4,7 @@ ids and four rows): the notch card swells from the island into a dashboard on
 its own springs, `x` springing with `width` so it stays centred, under a clip;
 its rows mount staggered with `enter { opacity: 0; y: -8 }` as it grows and
 leave by the mirrored pose as it folds. The bar has no text: its first
-layout places the open popup (docs/decisions.md popup-boot-wake)."""
+layout places the open popup (docs/internal/decisions.md popup-boot-wake)."""
 screen = { width = 1280, scale = 1.0 }
 
 === shell.strand

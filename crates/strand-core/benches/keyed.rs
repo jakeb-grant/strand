@@ -6,7 +6,7 @@
 //! row (the write-edge bookkeeping must stay linear).
 //!
 //! Run: `cargo bench -p strand-core --bench keyed`. Results go in
-//! `docs/benchmarks.md`.
+//! `docs/internal/benchmarks.md`.
 
 use std::hint::black_box;
 use std::rc::Rc;

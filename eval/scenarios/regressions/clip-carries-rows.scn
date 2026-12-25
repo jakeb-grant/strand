@@ -1,5 +1,5 @@
 id     = "clip-carries-rows"
-about  = """A finding of round 5 (docs/decisions.md clip-blink): a centred, content-sized
+about  = """A finding of round 5 (docs/internal/decisions.md clip-blink): a centred, content-sized
 panel's card clips its list. When the list lost rows, the card snapped to its
 new, smaller box at once (the panel is laid out where its smaller box will be),
 while the rows that stayed glided from where they were on screen: the first,

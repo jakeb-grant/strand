@@ -1,4 +1,4 @@
-//! The surface leg (docs/eval.md, "Surface leg"; docs/decisions.md
+//! The surface leg (docs/eval.md, "Surface leg"; docs/internal/decisions.md
 //! eval-surface-leg): a run's frames handed through the real surface
 //! manager (`strand_surface::SurfaceManager`) to an in-process fake
 //! compositor (`strand_fake_wayland`) on the run's virtual clock, and

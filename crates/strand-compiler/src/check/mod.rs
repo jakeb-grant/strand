@@ -7,7 +7,7 @@
 //! [`Ty::Error`], which is accepted everywhere, so one mistake gives one
 //! diagnostic.
 //!
-//! Scoping (see `docs/decisions.md`, wave2-check):
+//! Scoping (see `docs/internal/decisions.md`, wave2-check):
 //! - components, surfaces, enums, types, fns, token sets, keyframes and
 //!   custom services are global across the config's files; declaring one
 //!   twice is an error naming both places;

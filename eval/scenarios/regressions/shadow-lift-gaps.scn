@@ -1,5 +1,5 @@
 id     = "shadow-lift-gaps"
-about  = """A finding of round 8 (docs/decisions.md shadow-buffer): a surface's
+about  = """A finding of round 8 (docs/internal/decisions.md shadow-buffer): a surface's
 buffer reserves its shadows' reach, which layout reads at rest, so when a
 hovered card's lifted shadow sprang back the buffer shrank the same tick to the
 resting shadow's reach and cut the shadow still drawn at nearly its lifted

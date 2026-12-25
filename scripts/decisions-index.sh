@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prints docs/decisions.md's tracks, one a line, tab-separated: the heading's
+# Prints docs/internal/decisions.md's tracks, one a line, tab-separated: the heading's
 # line, the track, its first and last entry dates, and its first line. The file
 # is too long to read through, so this finds a track:
 #
@@ -30,4 +30,4 @@ match($0, /^[*(]*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) {
   if (date > last) last = date
 }
 END { flush() }
-' "${1:-$(dirname "$0")/../docs/decisions.md}"
+' "${1:-$(dirname "$0")/../docs/internal/decisions.md}"

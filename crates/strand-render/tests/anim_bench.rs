@@ -65,7 +65,7 @@
 //! Timings on a hybrid CPU move by up to 2× between runs as the thread
 //! lands on a performance or an efficiency core: pin the run to the
 //! performance cores (`taskset -c 0-3` on the owner's laptop, inside the
-//! container) and compare repeats, not single runs (docs/benchmarks.md,
+//! container) and compare repeats, not single runs (docs/internal/benchmarks.md,
 //! "Animation frame cost").
 
 #![allow(dead_code)]

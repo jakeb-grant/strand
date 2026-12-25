@@ -1,5 +1,5 @@
 id     = "fade-layer-redraw"
-about  = """A finding of round 3's held-out set (docs/decisions.md shadow-redraw): an
+about  = """A finding of round 3's held-out set (docs/internal/decisions.md shadow-redraw): an
 opacity group holding a shadow is drawn from a fade layer, whose pixels are 8-bit
 before they are composited, so it lands a step off the same group rastered as a
 group. Whether a frame drew it from a layer depended on what earlier frames had

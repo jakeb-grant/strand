@@ -15,7 +15,7 @@
 # The budget is a tripwire, not a cap (docs/live-examples.md, "Size"):
 # WASM_BROTLI_BUDGET bytes of brotli -q 11 (default 2,500,000 against
 # 2.27 MB measured), so a change that adds a large dependency to the
-# render path is seen. Raise it, with a reason in docs/decisions.md,
+# render path is seen. Raise it, with a reason in docs/internal/decisions.md,
 # when the growth is worth it.
 #
 # WASM_RUST_OPT sets the release opt-level (default "s"; 3 is the
@@ -108,6 +108,6 @@ print(f"live examples: the module is {br} bytes brotli (budget {budget}); {total
 if br > budget:
     print(f"live examples: the module is {br} bytes brotli, over its budget of {budget}: "
           "see what grew (docs/live-examples.md, \"Size\"); raise WASM_BROTLI_BUDGET only with a reason "
-          "in docs/decisions.md", file=sys.stderr)
+          "in docs/internal/decisions.md", file=sys.stderr)
     sys.exit(1)
 PY

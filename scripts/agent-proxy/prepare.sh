@@ -35,7 +35,6 @@ esac
 mkdir -p "$OUT/guide" "$OUT/config" "$OUT/bin" "$OUT/home/.config"
 ln -s "$OUT/config" "$OUT/home/.config/strand"
 cp -r "$ROOT/docs/guide/." "$OUT/guide/"
-rm -f "$OUT/guide/target-checklist.md"
 
 "$ROOT/scripts/container/run.sh" cargo build -q -p strand --bin strand
 cat > "$OUT/bin/strand" <<WRAP

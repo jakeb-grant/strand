@@ -1,5 +1,5 @@
 id     = "ghost-passengers"
-about  = """A removed row's own `exit` carries what is in it (docs/decisions.md evalfix,
+about  = """A removed row's own `exit` carries what is in it (docs/internal/decisions.md evalfix,
 owner-2026-10-21, replay-owner): a list drops its middle entry, which plays
 its `exit` to `opacity: 0; width: 70` on a linear 200 ms fade while it clips
 what it holds (spec.md 6.4: "a removed subtree plays its `exit` pose";

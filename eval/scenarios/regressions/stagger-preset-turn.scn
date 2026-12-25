@@ -1,5 +1,5 @@
 id     = "stagger-preset-turn"
-about  = """A finding of the stagger review (docs/decisions.md stagger): a child whose
+about  = """A finding of the stagger review (docs/internal/decisions.md stagger): a child whose
 `enter` is a preset takes a turn and is held to it. A panel opens with its
 staggered column's children created in the same diff: a plain header, then
 three tiles with an `enter` (a pose block, `fade`, `popin(0.8)`), 40 ms

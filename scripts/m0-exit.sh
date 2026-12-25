@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M0 exit gates (docs/features.md, "M0 Spike"), measured on a headless sway
+# M0 exit gates (docs/internal/features.md, "M0 Spike"), measured on a headless sway
 # with two 2560x1440 outputs (HEADLESS-1 at scale 1.0, HEADLESS-2 at 1.25)
 # running `strand run --demo`:
 #

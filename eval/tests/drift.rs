@@ -1,6 +1,6 @@
 //! eval/ is its own workspace, so it cannot inherit the root's profiles
 //! and lints: eval/Cargo.toml copies them, and this test keeps the copy
-//! equal (docs/decisions.md eval-sandbox). The precedent is
+//! equal (docs/internal/decisions.md eval-sandbox). The precedent is
 //! crates/strand/tests/m5/plugin.rs's guide profile check.
 //!
 //! (eval-host-loop) The driver runs the shell's frame sequence through
@@ -158,7 +158,7 @@ fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 /// r.update()`) or a helper that takes the router by another name gets
 /// past it. The steps stay public because the crates' own tests and the
 /// shell's other hosts call them; what holds the order is review, with
-/// this test catching the plain case (docs/decisions.md eval-r3).
+/// this test catching the plain case (docs/internal/decisions.md eval-r3).
 #[test]
 fn the_driver_takes_the_host_loops_steps_only_through_its_reactions() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

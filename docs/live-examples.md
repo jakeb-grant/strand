@@ -12,7 +12,7 @@ not compile. Every other page shows an example as its recorded frames.
 
 It began as a spike (branch `laptop/wasm-spike`, 2026-10-26; its shims
 and build measurements are kept below) and shipped on the same branch.
-The decisions are in docs/decisions.md under `live-examples`; the
+The decisions are in docs/internal/decisions.md under `live-examples`; the
 figures stopped offering "Try it live" under `docs-tune`.
 
 ## What a reader gets
@@ -144,7 +144,7 @@ unpatched wasm draws; eval's references already assume FMA.
 The budget is 2,500,000 bytes brotli for the module
 (`WASM_BROTLI_BUDGET`). It is a tripwire: it fails CI's `wasm` job when
 a change adds a large dependency to the render path. Raise it with a
-reason in docs/decisions.md.
+reason in docs/internal/decisions.md.
 
 The build is opt-level s, wasm-opt -Oz and the simd128 target feature.
 The spike measured it the smallest build as fast as opt-level 3 (see

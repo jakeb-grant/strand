@@ -1,4 +1,4 @@
-//! The animation evaluation sandbox (docs/eval.md; docs/decisions.md
+//! The animation evaluation sandbox (docs/eval.md; docs/internal/decisions.md
 //! eval-sandbox): scenario scripts run on a virtual clock against
 //! strand-render (with its `eval-hooks` feature) and the logic VM in
 //! one process, every painted frame traced node by node and checked.

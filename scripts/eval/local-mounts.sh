@@ -1,5 +1,5 @@
 # Sourced by scripts/container/run.sh for `run.sh eval local …` alone
-# (docs/eval.md, "Local configs and fonts"; docs/decisions.md eval-local).
+# (docs/eval.md, "Local configs and fonts"; docs/internal/decisions.md eval-local).
 # Adds to run.sh's `mounts` and `envs`, read-only:
 #
 # - each config the gitignored eval/scenarios/local/*.scn name by an

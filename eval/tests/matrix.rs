@@ -78,10 +78,10 @@ fn every_effect_alone_compiles_and_passes_or_is_known() {
     // Each effect does what it says: the motion it is named for shows,
     // in each of the segments named (any frame when none is). The jelly
     // cell's drag is previewed by each pointer motion's wake
-    // (`Host::input`) and still squashes (docs/decisions.md jelly-drag).
+    // (`Host::input`) and still squashes (docs/internal/decisions.md jelly-drag).
     // A shared morph goes both ways: the partner unmounting becomes the
     // subject mounting (`on`, from a box painted only by scenes the
-    // frames reused: docs/decisions.md shared-morph-on), and back (`off`).
+    // frames reused: docs/internal/decisions.md shared-morph-on), and back (`off`).
     let has = |name: &str, bit: strand_render::probe::Motions, segments: &[&str]| {
         let d = done.iter().find(|d| d.cell.name == name).unwrap();
         let t = &d.entry.as_ref().unwrap().trace;

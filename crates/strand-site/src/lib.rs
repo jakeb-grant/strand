@@ -1,5 +1,5 @@
 //! `strand-site`: the documentation site, built from markdown (docs/
-//! architecture.md, "strand-site"; docs/decisions.md, docs-site). Pages
+//! architecture.md, "strand-site"; docs/internal/decisions.md, docs-site). Pages
 //! are listed in `site/SUMMARY.md`; the guide is read where it lives
 //! (`docs/guide/`), the reference is generated from the schema and the
 //! CLI page from the binary's help, every Strand example is checked, and

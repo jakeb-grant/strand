@@ -1,4 +1,4 @@
-//! The live sandbox (docs/eval.md, "Live sandbox"; docs/decisions.md
+//! The live sandbox (docs/eval.md, "Live sandbox"; docs/internal/decisions.md
 //! eval-live): a session is the scenario it records (the recording runs
 //! to the session's own trace digest and passes `check`), and the window
 //! shows the stage and takes keys, the pointer and stdin's commands on a
@@ -786,7 +786,7 @@ fn the_window_runs_on_a_headless_sway() {
     // The pointer onto #grow (the bar's first box): the popup's grace
     // ends and it closes. Its anchor is to move next, and a popup open
     // while its anchor moves follows it only at the shell's next wake, in
-    // one jump `teleport` fails (docs/decisions.md integration-r4, the
+    // one jump `teleport` fails (docs/internal/decisions.md integration-r4, the
     // product's popup-boot-wake trade-off, left to the owner): this test
     // is the window's, so the popup is closed first.
     let (x, y) = on_output(win, &s2, [38.0, 20.0]);

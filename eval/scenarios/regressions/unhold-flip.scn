@@ -1,5 +1,5 @@
 id     = "unhold-flip"
-about  = """A finding of round 4 (docs/decisions.md held-glides, integration-r5): a
+about  = """A finding of round 4 (docs/internal/decisions.md held-glides, integration-r5): a
 centred launcher, 216 px wide and as tall as its results, filters them while
 the query is typed a letter at a time, faster than its motion settles: rows
 that stay glide, rows that leave fade out and fold to nothing. While its

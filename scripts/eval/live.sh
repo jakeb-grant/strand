@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The live sandbox (docs/eval.md, "Live sandbox"; docs/decisions.md
+# The live sandbox (docs/eval.md, "Live sandbox"; docs/internal/decisions.md
 # eval-live): builds strand-eval in the container (the timing profile, so
 # the CPU leg keeps up) and runs `strand-eval live` here, a window on the
 # session this shell runs in. Only the window runs on the host: the

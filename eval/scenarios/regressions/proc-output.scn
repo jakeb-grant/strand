@@ -1,5 +1,5 @@
 id     = "proc-output"
-about  = """Following programs' output (docs/decisions.md proc-run): an updater view
+about  = """Following programs' output (docs/internal/decisions.md proc-run): an updater view
 of `upd.lines`, `upd.code` and `upd.error`, replayed as a recording replays a
 job (`line action`, `end action … code N failed "…"`). Its progress line shows
 open while it is redrawn and ends whole; the failure's reason, from stderr,

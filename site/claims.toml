@@ -1028,7 +1028,7 @@ proof  = "read: xdg-open unless --no-open"
 page   = "site/tools/reporting.md"
 text   = "1. Drag across the timeline to set when, or press `[` at the start and"
 source = ['''eval/viewer/viewer.js "else if (REPLAY && e.key === '[') { setEnd('from'); e.preventDefault(); }"''', '''eval/viewer/viewer.js "else if (REPLAY && e.key === ']') { setEnd('to'); e.preventDefault(); }"''']
-proof  = "docs/features.md, Glitch reports (a clip for the agent)"
+proof  = "docs/internal/features.md, Glitch reports (a clip for the agent)"
 
 [[claim]]
 page   = "site/tools/reporting.md"
@@ -1679,7 +1679,7 @@ proof  = "crates/strand-compiler/tests/instantiate.rs::on_change_skips_boot_and_
 [[claim]]
 page   = "site/concepts/state.md"
 text   = "A closed panel's handlers wait, and run once for what they missed when it opens. A change made in the tick that opens it is seen too"
-source = ['docs/spec.md "When it opens, what they missed runs once."', 'docs/spec.md "and also for a change made in the tick that opens it"', "docs/decisions.md#panel-change-closed"]
+source = ['docs/spec.md "When it opens, what they missed runs once."', 'docs/spec.md "and also for a change made in the tick that opens it"', "docs/internal/decisions.md#panel-change-closed"]
 proof  = "crates/strand-compiler/tests/instantiate.rs::a_panels_on_change_sees_the_tick_that_opens_it; crates/strand-compiler/tests/instantiate.rs::a_closed_panels_on_change_runs_once_for_what_it_missed"
 
 [[claim]]
@@ -1715,13 +1715,13 @@ proof  = "strand check in the container (scripts/container/run.sh) on a probe co
 [[claim]]
 page   = "site/concepts/state.md"
 text   = "When a watched path moves to another item, its new value is the new"
-source = ['''docs/spec.md "the new object's value becomes the baseline."''', "docs/decisions.md#change-optional-chain"]
+source = ['''docs/spec.md "the new object's value becomes the baseline."''', "docs/internal/decisions.md#change-optional-chain"]
 proof  = "crates/strand-compiler/tests/instantiate.rs::on_change_over_an_identity_fires_on_a_switch"
 
 [[claim]]
 page   = "site/concepts/state.md"
 text   = "Watch the item's key too and it runs on each new one:"
-source = ['docs/spec.md "`on change clipboard.history.first?.id, clipboard.history.first?.text` runs on a new copy,"', "docs/decisions.md#change-optional-chain"]
+source = ['docs/spec.md "`on change clipboard.history.first?.id, clipboard.history.first?.text` runs on a new copy,"', "docs/internal/decisions.md#change-optional-chain"]
 proof  = "crates/strand-compiler/tests/instantiate.rs::on_change_over_an_identity_fires_on_a_switch"
 
 [[claim]]
@@ -1955,13 +1955,13 @@ proof  = "crates/strand-render/tests/motion.rs::paint_only_springs_never_relayou
 [[claim]]
 page   = "site/concepts/layout.md"
 text   = "A line of text is as tall as CSS's `line-height: normal` makes it"
-source = ['''docs/decisions.md "a text's line box stays CSS's `line-height: normal`, with"''']
+source = ['''docs/internal/decisions.md "a text's line box stays CSS's `line-height: normal`, with"''']
 proof  = "crates/strand-render/tests/layout.rs::a_text_line_box_is_css_normal"
 
 [[claim]]
 page   = "site/concepts/layout.md"
 text   = "The ascent keeps room above the"
-source = ['docs/decisions.md "saying why text can look low in an even `pad`."']
+source = ['docs/internal/decisions.md "saying why text can look low in an even `pad`."']
 proof  = "crates/strand-render/tests/layout.rs::a_text_line_box_is_css_normal (an H's ink starts 20.5 px down under pad 12)"
 
 [[claim]]
@@ -2219,7 +2219,7 @@ proof  = "crates/strand-services/tests/power.rs (power_follows_power_profiles_da
 [[claim]]
 page   = "site/concepts/services.md"
 text   = "If the daemon settles on another profile right after, Strand asks once more."
-source = ['crates/strand-services-schema/src/power.schema "two seconds of a write it took is asked once more, then followed"', "docs/decisions.md#power-reask"]
+source = ['crates/strand-services-schema/src/power.schema "two seconds of a write it took is asked once more, then followed"', "docs/internal/decisions.md#power-reask"]
 proof  = "crates/strand-services/tests/power.rs (a_profile_the_daemon_settles_away_from_is_asked_once_more, a_daemon_that_settles_elsewhere_again_is_followed)"
 
 [[claim]]
@@ -2417,20 +2417,20 @@ proof  = "crates/strand/src/demo/mod.rs::a_minute_tick_repaints_at_most_2000_px2
 [[claim]]
 page   = "site/concepts/performance.md"
 text   = "Strand draws on the CPU by default, into shared memory, with exact"
-source = ['docs/features.md "vello_cpu (single-threaded) paints the scene IR into shm with rect clips to damage"', 'crates/strand-render/src/promote.rs "A surface is promoted at the first large frame"']
+source = ['docs/internal/features.md "vello_cpu (single-threaded) paints the scene IR into shm with rect clips to damage"', 'crates/strand-render/src/promote.rs "A surface is promoted at the first large frame"']
 proof  = "read"
 
 [[claim]]
 page   = "site/concepts/performance.md"
 text   = "redraw the whole surface, and it keeps its GPU buffers"
-source = ['''docs/decisions.md "The price: a promoted surface's small frames present in full, and it keeps its swapchain while idle."''', 'docs/design.md "GPU frames send full damage until"']
+source = ['''docs/internal/decisions.md "The price: a promoted surface's small frames present in full, and it keeps its swapchain while idle."''', 'docs/design.md "GPU frames send full damage until"']
 proof  = "read: design.md, Damage and pacing; crates/strand-render/src/promote.rs::a_promoted_surface_stays_on_the_gpu"
 
 [[claim]]
 page   = "site/concepts/performance.md"
 text   = "holds about 126 MiB"
-source = ['docs/benchmarks.md "| **Total** | **292,956** | **129,116** |"', 'docs/decisions.md "`MemoryHints::MemoryUsage` brings it to 129,116 KiB"']
-proof  = "docs/benchmarks.md, GPU memory of the warm device: 129,116 KiB, measured on Intel ANV; crates/strand-gpu/src/thread.rs::tests::a_warm_device_reserves_little_beyond_what_it_uses"
+source = ['docs/internal/benchmarks.md "| **Total** | **292,956** | **129,116** |"', 'docs/internal/decisions.md "`MemoryHints::MemoryUsage` brings it to 129,116 KiB"']
+proof  = "docs/internal/benchmarks.md, GPU memory of the warm device: 129,116 KiB, measured on Intel ANV; crates/strand-gpu/src/thread.rs::tests::a_warm_device_reserves_little_beyond_what_it_uses"
 
 [[claim]]
 page   = "site/concepts/performance.md"
@@ -2868,7 +2868,7 @@ proof  = "crates/strand-services/tests/power.rs::power_follows_power_profiles_da
 page   = "site/how-to/dbus-and-actions.md"
 text   = "`HoldProfile`, which"
 source = ['''crates/strand-services/src/power.rs "(`HoldProfile`) are not this service's: a config declares them as a"''']
-proof  = "read: the power schema has no hold; docs/decisions.md power-media-kbd"
+proof  = "read: the power schema has no hold; docs/internal/decisions.md power-media-kbd"
 
 [[claim]]
 page   = "site/how-to/dbus-and-actions.md"
@@ -3099,7 +3099,7 @@ proof  = "crates/strand-compiler/tests/pointer.rs::hover_and_the_cursor_follow_r
 [[claim]]
 page   = "site/concepts/surfaces.md"
 text   = "Only its box takes the pointer."
-source = ['docs/design.md "While its box is short of its buffer, the box alone takes the pointer"', '''docs/decisions.md "out as a held surface's is (`RootSize::Placed`, the growth spring, the box"''']
+source = ['docs/design.md "While its box is short of its buffer, the box alone takes the pointer"', '''docs/internal/decisions.md "out as a held surface's is (`RootSize::Placed`, the growth spring, the box"''']
 proof  = "crates/strand-render/tests/growth.rs::the_margin_a_growth_has_not_reached_passes_the_pointer"
 
 [[claim]]
@@ -3136,13 +3136,13 @@ proof  = "crates/strand-render/tests/boxes.rs::hit_none_takes_no_input_in_its_ow
 [[claim]]
 page   = "site/how-to/island.md"
 text   = "takes the whole width of the monitor from its first frame"
-source = ['''docs/design.md "lets the compositor size it there: its first configure gives it its output's length"''', '''docs/decisions.md "panel or OSD anchored to one edge now asks for its output's size along that edge from the first frame"''']
+source = ['''docs/design.md "lets the compositor size it there: its first configure gives it its output's length"''', '''docs/internal/decisions.md "panel or OSD anchored to one edge now asks for its output's size along that edge from the first frame"''']
 proof  = "crates/strand-render/tests/layout.rs::a_panel_centred_on_one_axis_never_resizes_there; eval/scenarios/docs/island.scn's trace: the surface is 460 wide on a 460 output on every frame"
 
 [[claim]]
 page   = "site/how-to/island.md"
 text   = "only the box takes the pointer"
-source = ['docs/decisions.md "the growth spring, the box alone taking input"']
+source = ['docs/internal/decisions.md "the growth spring, the box alone taking input"']
 proof  = "eval/scenarios/docs/island.scn's trace: its input region is the box's rectangle on every frame"
 
 [[claim]]
@@ -3154,7 +3154,7 @@ proof  = "crates/strand/tests/kept_sizes.rs::a_panel_maps_next_session_at_the_si
 [[claim]]
 page   = "site/how-to/island.md"
 text   = "an `exit { height: 0 }` collapses the card first"
-source = ['docs/decisions.md "the card collapses in four frames and the width follows only ten frames later"']
+source = ['docs/internal/decisions.md "the card collapses in four frames and the width follows only ten frames later"']
 proof  = "seen in a trace of this file with that exit: height 87 to 28 in frames 69-72, width unchanged until frame 83"
 
 [[claim]]
@@ -3228,7 +3228,7 @@ proof  = "seen on headless sway: rewriting the file sprang the colours (decision
 [[claim]]
 page   = "site/how-to/theme-from-file.md"
 text   = "a missing or broken"
-source = ['docs/spec.md "A role left out or null comes from `from`"', 'docs/decisions.md "a broken or missing file sprang to `from`"']
+source = ['docs/spec.md "A role left out or null comes from `from`"', 'docs/internal/decisions.md "a broken or missing file sprang to `from`"']
 proof  = "crates/strand-compiler/tests/theme.rs::a_palette_follows_its_colours_and_falls_back_when_they_go; seen on headless sway: a broken and a removed file both went to `from` (decisions.md palette-value)"
 
 [[claim]]
@@ -3427,7 +3427,7 @@ proof  = "read: spec.md's lock paragraph; run in the lock VM by crates/strand/te
 [[claim]]
 page   = "site/concepts/surfaces.md"
 text   = "it takes the whole monitor that way from its first frame and never resizes there"
-source = ['''docs/design.md "lets the compositor size it there: its first configure gives it its output's length"''', 'docs/decisions.md "edge from the first frame its bounds are known"']
+source = ['''docs/design.md "lets the compositor size it there: its first configure gives it its output's length"''', 'docs/internal/decisions.md "edge from the first frame its bounds are known"']
 proof  = "crates/strand-render/tests/layout.rs::a_panel_centred_on_one_axis_never_resizes_there"
 
 [[claim]]
@@ -4224,7 +4224,7 @@ proof  = "crates/strand-scene/src/markup/tests.rs::basic_is_unchanged"
 [[claim]]
 page   = "site/how-to/monitor-profiles.md"
 text   = "for each monitor, the first program still running that arranged it."
-source = ['docs/decisions.md "that saved a state for it; and a manager leaves that list only when its resource is destroyed"', 'crates/strand-services/src/outputs.rs "//! follows, for each monitor, the configuration of the oldest manager"']
+source = ['docs/internal/decisions.md "that saved a state for it; and a manager leaves that list only when its resource is destroyed"', 'crates/strand-services/src/outputs.rs "//! follows, for each monitor, the configuration of the oldest manager"']
 proof  = "seen on nested Hyprland 0.57 (decisions.md outputs-apply: `hl.monitor` moves of a monitor Strand applied were overridden); Hyprland 0.57 src/config/shared/monitor/MonitorRuleManager.cpp (`getOutputStateFor` over every connected manager)"
 
 [[claim]]
@@ -4481,7 +4481,7 @@ proof  = "crates/strand/src/run/exec.rs::a_stopped_run_keeps_its_lines_and_code_
 [[claim]]
 page   = "site/how-to/buffered-output.md"
 text   = "most programs hold their own output when it goes to a pipe instead of a terminal"
-source = ['docs/spec.md "Most programs hold back their output when it goes to a pipe"', '''docs/decisions.md "buffering when piped is the program's to fix"''']
+source = ['docs/spec.md "Most programs hold back their output when it goes to a pipe"', '''docs/internal/decisions.md "buffering when piped is the program's to fix"''']
 proof  = "the plan's probes (world.md section 2, 2026-11-08): C stdio, Python, grep, sed, gawk and jq held their output until exit when piped"
 
 [[claim]]

@@ -5,7 +5,7 @@ to yellow along `$motion.bouncy` and its border from grey to green along a
 looser `spring(500, 0.5)`, and back. Each rings a little past its end along
 the straight way between its two colours in premultiplied OKLab, never
 further than its spring overshoots, and never back past where it started
-(docs/decisions.md eval-rules-3). The box at the start of the row never
+(docs/internal/decisions.md eval-rules-3). The box at the start of the row never
 moves."""
 screen = { width = 320, scale = 1.0 }
 

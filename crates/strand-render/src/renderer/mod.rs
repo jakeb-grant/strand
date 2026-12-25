@@ -1210,7 +1210,7 @@ impl Renderer {
     /// capped clock's ticks (`effect shimmer`, a raster rate) run on the
     /// time of a host that runs on a virtual clock, the evaluation
     /// sandbox's and the web host's, and [`Renderer::next_wake`]
-    /// answers on it (docs/decisions.md eval-sandbox, live-examples).
+    /// answers on it (docs/internal/decisions.md eval-sandbox, live-examples).
     pub fn set_now(&mut self, now: Option<Instant>) {
         self.clock = now;
     }

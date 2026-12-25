@@ -67,7 +67,7 @@ fn the_gpu_leg_draws_every_frame_on_the_gpu() {
     // last painted time, where the CPU's draws nothing and does not: a
     // motion starting at the next frame takes its first step from
     // there, a frame shorter on the GPU (the exit fade after the rest
-    // here, 5e-6 apart). docs/decisions.md eval-sandbox, the driver's
+    // here, 5e-6 apart). docs/internal/decisions.md eval-sandbox, the driver's
     // wakes.
     let rows = |t: &strand_eval::trace::RunTrace| -> Vec<_> {
         t.frames

@@ -129,20 +129,27 @@ Read 2026-12-24. What each read found and what was done about it is in
 
 ## 5. The repository's own records
 
-- [ ] The working records move to `docs/internal/`, as they are:
-      `decisions.md`, `features.md`, `eval.md`, `benchmarks.md`,
-      `live-examples.md`, the roadmap, `guide/target-checklist.md`
-- [ ] `docs/internal/README.md` says what they are and why they are kept
-- [ ] Every citation of a moved file still resolves (code comments,
+- [x] The working records move to `docs/internal/`, as they are:
+      `decisions.md`, `features.md`, `benchmarks.md` and the guide's
+      `target-checklist.md`. `eval.md` and `live-examples.md` stay in
+      `docs/`: they specify two components, as `architecture.md` does
+      the crates. The roadmap stays in design.md, which it is part of
+- [x] `docs/internal/README.md` says what they are and why they are kept
+- [x] Every citation of a moved file still resolves (code comments,
       scripts, `site/claims.toml`, CLAUDE.md, the tests that read docs)
-- [ ] `docs/development.md` reads for a newcomer: build, test and the
-      crate map on one page
-- [ ] "The owner", week numbers and one machine's details are out of what
-      a visitor reads
-- [ ] `spikes/` removed
-- [ ] The milestone exit scripts removed (`scripts/m0-exit.sh`,
-      `m2-exit.sh`, `m3-shots.sh`), with what cites them
-- [ ] `scripts/agent-proxy` removed or kept with a reason
+- [x] `docs/development.md` reads for a newcomer: where the rules are,
+      which documents say what Strand is, the three checks, then the
+      crate map
+- [x] "The owner", week numbers and one machine's details are out of what
+      a visitor reads first (README, CONTRIBUTING, SECURITY, CHANGELOG,
+      the site, the guide, `docs/development.md`). design.md and spec.md
+      still say "the owner's ruling" where a decision was his, and
+      `docs/internal/README.md` says who that is
+- [x] `spikes/` removed
+- [x] The milestone scripts (`scripts/m0-exit.sh`, `m2-exit.sh`,
+      `m3-shots.sh`) are kept: they still measure the budgets over whole
+      minutes, and tests depend on their formats
+- [x] `scripts/agent-proxy` is kept: it scores the newcomer test
 - [x] `AGENTS.md` for coding agents other than Claude: a link to
       CLAUDE.md, so the two cannot drift, and CLAUDE.md tells an agent
       that does not load `CLAUDE.local.md` by itself to read it

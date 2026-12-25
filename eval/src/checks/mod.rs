@@ -1,4 +1,4 @@
-//! The checks (docs/eval.md, "Checks"; docs/decisions.md eval-sandbox):
+//! The checks (docs/eval.md, "Checks"; docs/internal/decisions.md eval-sandbox):
 //! invariants over a run's trace, per segment, that hold for any correct
 //! animation and that bugs 24 and 25 broke.
 //!

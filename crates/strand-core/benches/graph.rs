@@ -6,7 +6,7 @@
 //! reports memory per node through a counting global allocator.
 //!
 //! Run: `cargo bench -p strand-core --bench graph`. Results go in
-//! `docs/benchmarks.md`.
+//! `docs/internal/benchmarks.md`.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;

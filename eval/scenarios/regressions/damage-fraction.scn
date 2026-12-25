@@ -1,5 +1,5 @@
 id     = "damage-fraction"
-about  = """A finding of round 6's held-out set F (docs/decisions.md damage-fraction):
+about  = """A finding of round 6's held-out set F (docs/internal/decisions.md damage-fraction):
 a round play button turns into a wider pill as playback starts. A shape's
 outline is a curve through its points, and while it morphs it passes outside
 its box by a fraction of a pixel, which antialiasing paints; damage was the

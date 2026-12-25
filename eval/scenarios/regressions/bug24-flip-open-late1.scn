@@ -4,7 +4,7 @@ is a text worker slower than the frame's waits (NEW_TEXT_WAIT and ESTIMATE_WAIT,
 crates/strand-render/src/renderer/mod.rs: a font's first load), answering after
 the frame that asked, then the runtime's text_ready (Renderer::update) before the
 next frame. That frame is laid out with the text taking no room of its own
-(docs/decisions.md late-text-dip): its fixed 14 px width, no height. The bars
+(docs/internal/decisions.md late-text-dip): its fixed 14 px width, no height. The bars
 glide left once from the frame that mounts it, on their level, and the glyph
 appears where it is shaped. Before late-text-dip the frame was laid out by the
 text's estimate (lines wrapped in its 14 px): the bars' layout dropped 9 px for

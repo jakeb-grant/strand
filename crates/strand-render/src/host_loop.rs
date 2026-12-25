@@ -14,7 +14,7 @@
 //! how long logic takes to answer, which surface paints when) is its
 //! own, and the order inside one is not: the sandbox runs the frame
 //! sequence the shell runs because both run this code
-//! (docs/decisions.md, eval-host-loop).
+//! (docs/internal/decisions.md, eval-host-loop).
 //!
 //! Every function is generic over the host and does only what the host
 //! did by hand before, in the same order, so the shipped binary pays

@@ -1,5 +1,5 @@
 id     = "reveal-enter"
-about  = """An enter a moving clip uncovers is judged where it starts (docs/decisions.md
+about  = """An enter a moving clip uncovers is judged where it starts (docs/internal/decisions.md
 evalfix, replay-owner): a drawer whose width springs open from 50 to 380 px,
 clipping what it holds, mounts two tiles that enter from `opacity: 0; scale:
 0.6`. The near one is in view from its first frame and is judged there. The

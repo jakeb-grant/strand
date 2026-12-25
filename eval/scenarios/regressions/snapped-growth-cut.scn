@@ -1,5 +1,5 @@
 id     = "snapped-growth-cut"
-about  = """A finding of round 4 (docs/decisions.md held-glides), kept for growth: a
+about  = """A finding of round 4 (docs/internal/decisions.md held-glides), kept for growth: a
 centred launcher sized by its content on both axes filters its results
 while the query is typed a letter at a time, faster than its motion
 settles, then erased: rows that stay glide, rows that leave fade out,

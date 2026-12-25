@@ -1,4 +1,4 @@
-# The mutants (docs/eval.md, "Mutants"; docs/decisions.md eval-sandbox):
+# The mutants (docs/eval.md, "Mutants"; docs/internal/decisions.md eval-sandbox):
 # each patch reverts a fix in the product's crates, and the regression
 # scenario that reproduces its bug must pass on HEAD and fail under it
 # with at least the checks listed. scripts/eval/mutants.sh runs them.

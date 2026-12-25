@@ -2,7 +2,7 @@
 //! run in their one order: what the shell's main thread and the
 //! evaluation sandbox's driver both do when logic's diff arrives, the
 //! loop wakes, input comes, a surface is attached, configured, detached
-//! or painted (docs/decisions.md, eval-host-loop).
+//! or painted (docs/internal/decisions.md, eval-host-loop).
 
 mod common;
 

@@ -203,7 +203,7 @@ impl Device {
 
     /// Ends the thread and waits for it (at most [`WAIT`]): a process
     /// ending under a running lavapipe thread can crash in the driver's
-    /// static destructors (docs/decisions.md gpu-first, exit).
+    /// static destructors (docs/internal/decisions.md gpu-first, exit).
     pub fn finish(mut self) {
         let deadline = Instant::now() + WAIT;
         while !self.gpu.try_join() && Instant::now() < deadline {

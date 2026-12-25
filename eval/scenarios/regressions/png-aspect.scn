@@ -1,5 +1,5 @@
 id     = "png-aspect"
-about  = """A finding of eval-coverage-3, fixed in round 7 (docs/decisions.md png-aspect):
+about  = """A finding of eval-coverage-3, fixed in round 7 (docs/internal/decisions.md png-aspect):
 a PNG drawn at half its size or less is reduced by a whole factor as it is
 read, and a side the factor did not divide was rounded up to a whole pixel,
 so `art.png` (60 x 40) read for a 16 x 12 box reported a 20 x 14 source and

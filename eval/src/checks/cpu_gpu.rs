@@ -16,7 +16,7 @@
 //! regions compared here cannot differ by construction: this is no
 //! detector for bug 23 (a GPU-presented surface's regions not reaching
 //! the compositor), which lives in the surface manager, out of the
-//! sandbox's reach (docs/decisions.md eval-sandbox).
+//! sandbox's reach (docs/internal/decisions.md eval-sandbox).
 
 use std::collections::{BTreeMap, BTreeSet};
 

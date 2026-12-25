@@ -1,19 +1,38 @@
 # Developing Strand
 
 How the repository is laid out, how to build it, and how it is tested.
-The user documentation is the site (`site/`, built by `crates/strand-site`,
-published at https://strand.jacobgrant.dev). The project's own records
-live beside this file:
+[CONTRIBUTING.md](../CONTRIBUTING.md) says what changes Strand takes
+and how to propose one. Read that first.
+
+The user documentation is the site (`site/`, built by
+`crates/strand-site`, published at https://strand.jacobgrant.dev). The
+documents that say what Strand is are beside this file:
 
 - `design.md`: behaviour, syntax and budgets, the source of truth;
 - `spec.md` and `grammar.md`: the language, precisely;
 - `architecture.md`: the crates, their boundaries and interfaces;
-- `features.md`: the feature checklist, each box with its test;
-- `decisions.md`: one dated paragraph per decision;
+- `guide/`: the guide the site publishes, level by level;
+- `reference/`: the services and types, generated from their schemas
+  (`strand-dev reference`);
 - `eval.md`: the animation evaluation sandbox;
-- `live-examples.md`: the site's in-browser examples;
-- `benchmarks.md`: measured numbers, updated by hand, so they go
-  stale (the gates themselves are tests);
+- `live-examples.md`: the site's in-browser examples.
+
+`internal/` holds the project's working records, kept as they were
+written: `decisions.md` (one dated paragraph per decision, which
+comments in the code cite by track), `features.md` (the feature
+checklist, each box with its test) and `benchmarks.md` (measured
+numbers, updated by hand, so they go stale: the gates themselves are
+tests). [Its README](internal/README.md) says how to read them.
+
+To change Strand you need Docker and nothing else: every build and
+test runs in the image CI uses, through `scripts/container/run.sh`
+("Development" below). The three checks before a commit are
+
+```sh
+scripts/container/run.sh cargo fmt --all
+scripts/container/run.sh cargo clippy --workspace --all-targets -- -D warnings
+scripts/container/run.sh affected     # the tests of the crates you changed
+```
 
 ## Layout
 
@@ -50,13 +69,9 @@ Beside the workspace, `eval/` is the animation evaluation sandbox: a Cargo
 workspace of its own, never part of the shipped binary, that runs a config
 on a virtual clock and checks every frame's nodes (docs/eval.md).
 
-## Roadmap
-
-![Roadmap](images/roadmap.png)
-
-Every milestone ends on measurable exit criteria. Usable v0.1 comes at week 24.
-M5 closes at week 52 with the language frozen, but it is not the 1.0
-release: the owner releases 1.0 after using Strand for a while.
+The Milestone column names the milestone in which each crate was built
+(design.md, "Roadmap"). Strand is not at 1.0: the language may still
+change before it.
 
 ## Building and installing
 
@@ -137,7 +152,7 @@ Release builds use the workspace's `[profile.release]` in the root
 wait on (rendering, image and SVG decoding, Wayland dispatch) at
 opt-level 3, and 20 per-package `opt-level` overrides that build the
 event-rate glue (D-Bus, services, settings parsing) for size
-(`docs/decisions.md`, wave4-exitMemory, m4-integration-w2, which moved
+(`docs/internal/decisions.md`, wave4-exitMemory, m4-integration-w2, which moved
 to fat LTO, and m5-speed-profile, which re-chose the levels for
 speed). Copy the
 tables from `Cargo.toml` itself, not from this paragraph. The memory figures in the docs
@@ -176,7 +191,11 @@ dependency's license in `THIRD-PARTY-LICENSES.txt`):
   CI runs every job again on the tag; the `package` job fails when the
   tag is not the workspace's version, and the `release` job publishes
   the release `vX`. Its notes say how to install it; edit them on
-  GitHub to say what changed.
+  GitHub to say what changed. Before step 1, move `CHANGELOG.md`'s
+  "Unreleased" entries under a heading for X. After the release is
+  published, set `pkgver` and the archive's `sha256sums` in
+  `packaging/aur/strand-bin/PKGBUILD` (the checksum is the release's
+  `.sha256` file) and publish that to the AUR.
 
 The archive's layout (one `strand-<version>/` directory holding the four
 programs) is what every installer reads, the one on the site and those

@@ -1,6 +1,6 @@
 //! `strand-eval bench` (docs/eval.md, "Cost"): per scenario, the p50,
 //! p95 and max of each cost a surface's paint records, as a markdown
-//! table ready for docs/benchmarks.md. The deterministic proxies (damage,
+//! table ready for docs/internal/benchmarks.md. The deterministic proxies (damage,
 //! raster, items, records, layout, text) come first; the wall times
 //! (flatten, text wait, raster) follow, marked advisory. Nothing here
 //! gates: `[budget]` lines are the only cost gate, on deterministic

@@ -1,5 +1,5 @@
 id     = "offset-early-callback"
-about  = """An offset called back early (docs/decisions.md evalfix review,
+about  = """An offset called back early (docs/internal/decisions.md evalfix review,
 replay-owner): the sheet of offset-out-and-back is called back by logic's own
 timer 40 ms in, before it is a third of the way down. Retargeting mid-flight
 keeps velocity (design.md "Springs everywhere"), so it turns and springs home

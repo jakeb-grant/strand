@@ -15,7 +15,7 @@
 //!   ([`PREDICTED`]), and each output's bar matches its reference
 //!   (`tests/refs/newcomer/`; one settled shot per output). Last, a
 //!   click on the clock opens the calendar, and the agent proxy's
-//!   checklist (`docs/guide/target-checklist.md`) scores the result in
+//!   checklist (`docs/internal/target-checklist.md`) scores the result in
 //!   full, which proves the scorer on the guide's own bar. The whole test
 //!   is meant to take 120 s or less in the container: a `timing gate
 //!   missed` panic at its end says by how much it did not. It runs in
@@ -807,7 +807,7 @@ fn the_guide_builds_bar_a_on_two_outputs() {
 }
 
 // ---------------------------------------------------------------------------
-// The agent proxy's checklist (docs/guide/target-checklist.md).
+// The agent proxy's checklist (docs/internal/target-checklist.md).
 
 /// One checklist item's result.
 #[derive(Debug)]
@@ -818,7 +818,7 @@ struct Scored {
 }
 
 /// The checklist's items, by the id each has in
-/// `docs/guide/target-checklist.md` (`the_checklist_page_names_every_item`
+/// `docs/internal/target-checklist.md` (`the_checklist_page_names_every_item`
 /// holds the two together).
 const ITEMS: &[&str] = &[
     "bar-per-output",
@@ -1327,7 +1327,7 @@ fn proxy_score(desk: &mut Desk) -> Vec<Scored> {
 #[test]
 fn the_checklist_page_names_every_item() {
     let page = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide/target-checklist.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/internal/target-checklist.md"),
     )
     .unwrap();
     let ids: Vec<&str> = page
@@ -1335,7 +1335,7 @@ fn the_checklist_page_names_every_item() {
         .filter_map(|l| l.strip_prefix("- **`"))
         .filter_map(|l| l.split('`').next())
         .collect();
-    assert_eq!(ids, ITEMS, "docs/guide/target-checklist.md's items");
+    assert_eq!(ids, ITEMS, "docs/internal/target-checklist.md's items");
 }
 
 /// The guide's bar laid out and drawn otherwise passes in full: the clock

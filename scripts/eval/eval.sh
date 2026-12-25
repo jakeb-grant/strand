@@ -3,7 +3,7 @@
 # run from the repository root: eval/ is a Cargo workspace of its own, so
 # it is reached with --manifest-path, which keeps the target directory
 # (run.sh's CARGO_TARGET_DIR=target/container, else target/) and the
-# shared compile cache the root workspace's (docs/decisions.md
+# shared compile cache the root workspace's (docs/internal/decisions.md
 # eval-sandbox).
 #
 # Usage: scripts/eval/eval.sh <command> [args...]   (strand-eval's commands)

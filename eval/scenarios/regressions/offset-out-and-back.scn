@@ -1,6 +1,6 @@
 id     = "offset-out-and-back"
 about  = """An offset sprung out and called back within one segment travels its whole
-excursion (docs/decisions.md evalfix, replay-owner): a sheet whose `y:` springs
+excursion (docs/internal/decisions.md evalfix, replay-owner): a sheet whose `y:` springs
 down 400 px is called back by logic's own `after` timer 120 ms in, most of the
 way down, and springs home. It starts and rests at the same place, and `y:` is
 a paint offset, so no frame lays it out elsewhere; a rule that took a

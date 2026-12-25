@@ -1,5 +1,5 @@
 id      = "gradient-far-hue"
-about   = """A finding of round 3's probes (docs/decisions.md gradient-cpu-gpu): linear
+about   = """A finding of round 3's probes (docs/internal/decisions.md gradient-cpu-gpu): linear
 gradients between colours far apart in hue, red to blue across a pill and green
 to magenta down a bar, drawn on both legs while a box beside them widens. The
 CPU draws design.md's OKLab ramp from a dithered table; the GPU interpolates per

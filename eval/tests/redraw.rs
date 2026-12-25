@@ -1,4 +1,4 @@
-//! The `redraw` check (docs/eval.md, "Checks"; docs/decisions.md
+//! The `redraw` check (docs/eval.md, "Checks"; docs/internal/decisions.md
 //! eval-refs): a partial redraw's buffer against a full repaint of the
 //! same frame. Its comparison on synthetic buffers, its findings on a
 //! synthetic trace, a real failure (the renderer's damage mutant, which

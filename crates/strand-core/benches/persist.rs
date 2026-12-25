@@ -5,7 +5,7 @@
 //! queues the live value only if it changed); mount reads every file.
 //!
 //! Run: `cargo bench -p strand-core --bench persist`. Results go in
-//! `docs/benchmarks.md`.
+//! `docs/internal/benchmarks.md`.
 
 use std::hint::black_box;
 use std::path::PathBuf;

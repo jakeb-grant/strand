@@ -1,6 +1,6 @@
 id     = "title-gives-way"
 about  = """A bar's full row gives way to its content (design.md "Layout": children
-give way by `shrink`; docs/decisions.md wave3-pixels: an ellipsised text's
+give way by `shrink`; docs/internal/decisions.md wave3-pixels: an ellipsised text's
 min-content is 0 and a surface root never widens to its content): a window
 pill (an icon and a long ellipsised title, with no widths of their own) sits
 between a workspace dot and a status text that grows from a short clock to a

@@ -4853,7 +4853,7 @@ impl Ctx {
         // A fire while the previous run is still suspended at an `await`
         // is skipped: one run of a timer at a time, so a slow `await`
         // neither piles up runs nor lets an older run write after a newer
-        // one (docs/decisions.md, wave2-vm).
+        // one (docs/internal/decisions.md, wave2-vm).
         let last: Rc<Cell<Option<strand_core::Task>>> = Rc::default();
         let run = move |rt: &Runtime| {
             if last.get().is_some_and(|t| !t.is_finished(rt)) {

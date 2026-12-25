@@ -1,5 +1,5 @@
 //! The surface leg's checks (docs/eval.md, "Surface leg";
-//! docs/decisions.md eval-surface-leg), over what the fake compositor
+//! docs/internal/decisions.md eval-surface-leg), over what the fake compositor
 //! received ([`crate::wire::WireLog`]):
 //!
 //! - `regions-on-wire`: after each commit that carries a frame, and each

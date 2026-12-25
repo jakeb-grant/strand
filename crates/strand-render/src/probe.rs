@@ -1,7 +1,7 @@
 //! (eval-sandbox) The evaluation sandbox's view into a frame: what each
 //! painted frame drew, node by node, and a hold on inline text so a test
 //! can make text arrive late on purpose (docs/eval.md,
-//! docs/decisions.md eval-sandbox).
+//! docs/internal/decisions.md eval-sandbox).
 //!
 //! Built only with the `eval-hooks` feature, which no crate of the
 //! workspace enables: the `eval/` workspace does

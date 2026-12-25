@@ -1,4 +1,4 @@
-//! strand-render's `eval-hooks` as the sandbox reads them (docs/decisions.md
+//! strand-render's `eval-hooks` as the sandbox reads them (docs/internal/decisions.md
 //! eval-sandbox): the frame trace, the inline text hold and the router's
 //! pinned clock, driven directly through `Renderer` and the logic VM
 //! (the scenario driver builds on the same calls).
