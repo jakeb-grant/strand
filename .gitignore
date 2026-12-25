@@ -4,3 +4,5 @@
 *~
 /eval/scenarios/local/
 /CLAUDE.local.md
+# One machine's agent files (worktrees, local skills, scratch builds).
+/.claude/

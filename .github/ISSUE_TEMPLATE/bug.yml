@@ -1,0 +1,52 @@
+name: Bug report
+description: Something Strand does wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A fault in the lock screen, the admin password dialog, the login screen or the installer is reported privately: see SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what Strand did.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Strand version
+      description: The output of `strand --version`.
+    validations:
+      required: true
+  - type: input
+    id: compositor
+    attributes:
+      label: Compositor and version
+      placeholder: Hyprland 0.57, sway 1.11, niri 25.08, labwc 0.9
+    validations:
+      required: true
+  - type: textarea
+    id: shell
+    attributes:
+      label: The running shell
+      description: The output of `strand report` with no words after it. It lists the compositor's globals, the monitors, the memory in use and the GPU's status.
+      render: text
+  - type: textarea
+    id: check
+    attributes:
+      label: What `strand check` prints
+      render: text
+  - type: textarea
+    id: config
+    attributes:
+      label: The smallest config that shows it
+      render: text
+  - type: textarea
+    id: capture
+    attributes:
+      label: A saved report or a clip
+      description: |
+        For something that looked wrong on screen: `strand report <what you saw>`, then attach the folder as a .zip, or a clip made with `strand replay`.
+        A saved report holds a recording of the shell's input, every service's state, a picture of each surface, the picture files your config draws and a copy of your config, comments included. Typed characters and the lock screen are left out, but window titles, notification text, network and device names and the host name are in it. Read it before attaching it here.

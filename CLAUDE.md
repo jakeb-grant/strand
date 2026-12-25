@@ -134,5 +134,13 @@ scripts/container/lockvm.sh <cmd>  # a command in the lock VM (KVM); CI's lock-v
   compositor outside it.
 - Commit on your own branch and push only that branch after each commit;
   never push `main`, never force-push.
+- A commit's subject line is at most 72 characters and says what
+  changed; why, and what proves it, go in the body. `CONTRIBUTING.md`
+  holds the rules an outside contributor shares with you (tests with
+  every fix, the three checks, what Strand declines).
 - Rules for one machine (what may run on its host, its session, its
   resources) go in a git-ignored `CLAUDE.local.md` beside this file.
+  Read it when it is there: an agent that does not load it by itself is
+  held to it all the same.
+- `AGENTS.md` is a link to this file, so every coding agent works by the
+  same rules.
