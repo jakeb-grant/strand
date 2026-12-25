@@ -23,14 +23,14 @@ use palette palette(
   cyan: theme.cyan, blue: theme.blue, magenta: theme.pink,
 ) ?? material(seed: theme.accent, dark: is_dark)
 let ink    = $surface_lowest      // the island
-let lit    = $fg                  // the workspace on screen, the clock
-let edge   = $fg.alpha(0.09)      // its hairline
+let lit    = $fg                  // a level's symbol and bar, a track's title
+let edge   = $fg.alpha(0.09)      // the island's hairline
 // on a light theme the greys and the orange are stronger: at a dark theme's alphas their
 // contrast with the pale island would be under 3:1
 let dim    = $fg.alpha(is_dark ? 0.70 : 0.90)  // status symbols
 let used   = $fg.alpha(is_dark ? 0.60 : 0.82)  // a workspace with windows
 export let faint = $fg.alpha(is_dark ? 0.55 : 0.82)  // the date, and what is said beside the main thing
-let empty  = $fg.alpha(is_dark ? 0.30 : 0.50)  // an empty one
+let empty  = $fg.alpha(is_dark ? 0.30 : 0.50)  // an empty workspace
 let track  = $fg.alpha(0.16)      // behind a volume or brightness bar
 export let warn = is_dark ? $orange : $orange.mix($fg, 0.5)  // attention: a workspace, a low battery, no network, a live mic
 let danger = $red                 // a very low battery, a muted mic
@@ -40,8 +40,8 @@ let danger = $red                 // a very low battery, a muted mic
 export let island_h = 34
 export let island_w = 640        // the launcher and notifications open at this width too
 export let corner   = 12        // its corners (squircle): the launcher's and a notification's too
-let left_w   = 300              // room for five workspaces, a few apps on each
-let right_w  = 290              // room for every status symbol, the date and the clock
+let left_w   = 300              // room for five workspaces with two apps on each
+let right_w  = 290              // room for about eight status symbols, the date and the clock
 let pad      = 12               // inside the island's ends
 export let gap_top = 4          // from the screen's edge to the island
 let gap_low  = 2                // from the island to the windows
@@ -412,14 +412,19 @@ component Level(glyph: text, value: float) {
 // nothing, and each carries the gap after it. That keeps the row from jumping while the
 // highlight moves.
 component Chips(on: int?) {
+  state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
   let chips = workspaces.slots(screen)
   let at = chips.index_of(ws => ws.id == (on ?? -1))
   // both layers from the left (each is as tall as the island), so the highlight's
   // sums line up with the chips
   stack { height: island_h; align: start
     on scroll(dy) {
-      let i = clamp((at ?? 0) + (dy > 0 ? 1 : -1), 0, max(chips.len - 1, 0)).round()
-      chips.skip(i).first?.focus()
+      turned += dy
+      if turned.abs() >= 1 {
+        let i = clamp((at ?? 0) + (turned > 0 ? 1 : -1), 0, max(chips.len - 1, 0)).round()
+        chips.skip(i).first?.focus()
+        turned = 0
+      }
     }
     // the highlight: the launcher's selection, small
     row { height: island_h; align: center

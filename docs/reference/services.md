@@ -124,7 +124,7 @@ Month grids for calendars.
 
 | Method | |
 | --- | --- |
-| `fn days(month: Date) -> [Day]` | The days of the weeks that cover `month`, padded with days of the months around it: `for d in calendar.days(month)`. |
+| `fn days(month: Date) -> [Day]` | The days of a month's grid: always 42, six weeks from the Monday on or before the first of `month`, so the days of the months around it that fall in them too (their `in_month` is false): `for d in calendar.days(month)`. |
 
 ## `clipboard`
 
@@ -160,7 +160,7 @@ read changes.
 
 | Method | |
 | --- | --- |
-| `fn format(pattern: text) -> text` | Wakes only as often as the pattern changes (once a minute for %H:%M). |
+| `fn format(pattern: text) -> text` | The date and time as text, by a strftime pattern: `clock.format("%H:%M")` is `14:05`. It wakes the shell only as often as the text can change: once a minute, or once a second when the pattern shows seconds. |
 
 ## `cpu`
 
@@ -460,7 +460,8 @@ manager (TLP, auto-cpufreq) keeps it stopped.
 
 ## `screens`
 
-Monitors.
+The monitors that are on, and which one has keyboard focus. To change a
+monitor's mode, scale or place, use `outputs`.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -533,7 +534,8 @@ or screen-cast indicator.
 
 ## `windows`
 
-Toplevel windows, from `ext-foreign-toplevel-list`.
+The open windows of every app, and which one has focus, from
+`ext-foreign-toplevel-list` and the compositor's IPC.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -542,7 +544,8 @@ Toplevel windows, from `ext-foreign-toplevel-list`.
 
 ## `wm`
 
-The compositor.
+The compositor: its name, its binding mode (a Hyprland submap, a sway
+mode), and when it reloads its config.
 
 | Field | Type | |
 | --- | --- | --- |

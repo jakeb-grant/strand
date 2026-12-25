@@ -20,7 +20,7 @@ commands:
   replay            replay a glitch report [report-dir] (default: the newest) and open its viewer, unless --no-open is given; needs strand-eval next to strand or on PATH
 
 options:
-  --write-schemas   write this plugin binary's service schemas for strand check and the LSP
+  --write-schemas   for a binary built with plugin services: write their schemas, which strand check and the language server read
   -V, --version     print the version
 
 environment (not passed to programs the shell starts):
@@ -43,7 +43,7 @@ usage: strand reload [--hard]
 $ strand get --help
 usage: strand get [--json] <file.name | '$token'>
 $ strand set --help
-usage: strand set <file.name> <value>
+usage: strand set <file.name | service.field | '$token'> <value>
 $ strand toggle --help
 usage: strand toggle <file.name>
 $ strand call --help

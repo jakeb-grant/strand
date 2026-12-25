@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The CI image, one for the laptop and GitHub: scripts/container/Dockerfile
-# as published at ghcr.io/jakeb-grant/strand-ci:<first 12 hex digits of the
-# Dockerfile's sha256> by ci.yml's image-publish job (publish-image.sh),
-# never from a laptop.
+# The CI image, the same on your machine and on GitHub:
+# scripts/container/Dockerfile as published at
+# ghcr.io/jakeb-grant/strand-ci:<first 12 hex digits of the Dockerfile's
+# sha256> by ci.yml's image-publish job (publish-image.sh) and nowhere else.
 #
 # Usage: image.sh        makes it local and prints its local name,
 #                        strand-ci:<hash>, on stdout alone

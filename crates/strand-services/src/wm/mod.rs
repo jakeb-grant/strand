@@ -973,7 +973,10 @@ fn route(
     let (id, op) = match req.action {
         WmAction::FocusWorkspace(id) => {
             let Some(client) = protocol.filter(|_| proto.workspace_manager) else {
-                return fail(req.reply, unsupported("no workspace source"));
+                return fail(
+                    req.reply,
+                    unsupported("the compositor does not offer ext-workspace-v1"),
+                );
             };
             let Some(p) = proto.workspaces.iter().find(|p| p.key as i64 == id) else {
                 return fail(req.reply, WmError::UnknownWorkspace(id));
@@ -983,7 +986,10 @@ fn route(
         // A workspace the protocol lists whose name is that number.
         WmAction::FocusWorkspaceNumber(n) => {
             let Some(client) = protocol.filter(|_| proto.workspace_manager) else {
-                return fail(req.reply, unsupported("no workspace source"));
+                return fail(
+                    req.reply,
+                    unsupported("the compositor does not offer ext-workspace-v1"),
+                );
             };
             let Some(p) = proto
                 .workspaces
@@ -998,7 +1004,10 @@ fn route(
         // is a group's request this client does not make.
         WmAction::FocusWorkspaceNamed(name) => {
             let Some(client) = protocol.filter(|_| proto.workspace_manager) else {
-                return fail(req.reply, unsupported("no workspace source"));
+                return fail(
+                    req.reply,
+                    unsupported("the compositor does not offer ext-workspace-v1"),
+                );
             };
             let Some(p) = proto
                 .workspaces
@@ -1020,15 +1029,18 @@ fn route(
             return fail(
                 req.reply,
                 unsupported(
-                    "no compositor IPC (the standard protocols cannot move a window \
-                     to a workspace)",
+                    "only sway, Hyprland and niri let Strand move a window to a workspace; \
+                     the standard Wayland protocols cannot",
                 ),
             );
         }
         WmAction::SwitchLayout(_) => {
             return fail(
                 req.reply,
-                unsupported("no compositor IPC (the standard protocols cannot switch layouts)"),
+                unsupported(
+                    "only sway, Hyprland and niri let Strand switch keyboard layouts; \
+                     the standard Wayland protocols cannot",
+                ),
             );
         }
         // (ws-move) `ext-workspace-v1`'s `assign` is not used: every
@@ -1037,8 +1049,8 @@ fn route(
             return fail(
                 req.reply,
                 unsupported(
-                    "no compositor IPC (the standard protocols cannot move a workspace \
-                     to a screen)",
+                    "only sway, Hyprland and niri let Strand move a workspace to a screen; \
+                     the standard Wayland protocols cannot",
                 ),
             );
         }
@@ -1049,8 +1061,8 @@ fn route(
         return fail(
             req.reply,
             unsupported(
-                "no zwlr_foreign_toplevel_management_v1 \
-                 (ext-foreign-toplevel-list-v1 has no window actions)",
+                "the compositor does not offer zwlr_foreign_toplevel_management_v1, which \
+                 window actions need (ext-foreign-toplevel-list-v1 has none)",
             ),
         );
     };

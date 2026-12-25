@@ -11,4 +11,4 @@ check::needs_default
    ·                                 ───┬──
    ·                                    ╰── no default
    ╰────
-  help: a deleted or bad key springs back to its default: `accent: … = value`
+  help: a key missing from the file takes its default: `accent: … = value`

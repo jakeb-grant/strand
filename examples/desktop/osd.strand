@@ -1,5 +1,6 @@
-// osd.strand: the level that shows for a moment over the dock when a key
-// changes the volume, the microphone or the brightness.
+// osd.strand: the level that shows for a moment over the dock when the volume or
+// the brightness changes or the microphone is muted, by a key or anything else.
+// It doesn't show while the control centre is open.
 
 enum Shown { volume, mic, light }
 state what = Shown.volume

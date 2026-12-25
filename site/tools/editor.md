@@ -4,6 +4,14 @@ Strand's editor support is a language server and a tree-sitter grammar.
 The repository ships no editor plugin or editor configuration; this page
 gives the settings that start them in Helix and Neovim.
 
+The install script does not include the grammar, which does the
+highlighting. Clone the repository for it, and write the clone's path in
+place of `/path/to/strand` below:
+
+```sh
+git clone --depth 1 https://github.com/jakeb-grant/strand
+```
+
 ## The language server
 
 The language server is `strand-dev lsp`. The

@@ -15,7 +15,7 @@ Strand is a Rust shell toolkit where you write bars, launchers, OSDs and notific
 3. **Few concepts, learned in layers.** One conditional-style form (`when`), source order wins like CSS, one loop form (`for`), one two-way binding (`<->`). A hello bar uses 6 concepts.
 4. **Design tokens are runtime signals.** `$accent`, `$space.2` and friends live in the graph. A theme swap springs the palette in OKLab; nothing rebuilds.
 5. **Hot reload is a reconcile, with real-time change detection.** Config directories, symlink targets, wallpapers, TOML settings, portal dark-mode and monitor hotplug all flow in live. State is kept by identity; a broken save keeps the last good tree.
-6. **CPU-first rendering with exact damage.** vello\_cpu draws into shared memory, a clock tick repaints at most 2,000 px², and the GPU draws only what animates heavily. Surfaces start on the CPU and move up once, one way: a surface that reached the GPU stays there. A two-monitor bar's own memory is about 41 MB with the GPU cold, and CI's budgets catch growth past that without capping a shell.
+6. **CPU-first rendering with exact damage.** vello\_cpu draws into shared memory, a clock tick repaints at most 2,000 px², and the GPU draws only what animates heavily. Surfaces start on the CPU and move up once, one way: a surface that reached the GPU stays there. A two-monitor bar's own memory is about 41 MB with the GPU cold, meaning no GPU device has been made; the device `strand run` keeps ready where there is a GPU adds 21 to 23 MB on Intel graphics. CI's budgets catch growth past that without capping a shell.
 7. **Blur is declared, never captured.** The compositor blurs through `ext-background-effect-v1` where supported, with a clear fallback ladder.
 
 **The whole hello bar**
@@ -91,7 +91,7 @@ The test for every API choice: does it remove a concept, or add one? Good design
 
 Every "ugly" row is removed by construction: one typed language, dynamic keyed lists, runtime tokens, reload as reconcile, and loud errors for redeclaration and bound-prop assignment.
 
-## The proposed API
+## The API
 
 Shells are written in `.strand` files: a QML/KDL-like tree with TypeScript-like expressions. The four examples below come to 169 lines, with no imports, no entry file and no second language.
 
@@ -113,11 +113,11 @@ A markup-plus-Luau split needs a bridge keyed by strings between the two languag
 - **The pointer as a value.** `self.pointer` is where the pointer is in the node's box (`x`, `y`), null when it is not over it, and held in the frame a press began in while the press lasts. Knobs (`atan2` of it), resize grips, region selectors, colour pickers and a dock that swells with the pointer's distance read it; there are no press, drag or release events beside it.
 - **Structure.** `if`/`else`, `match`, `for x in xs [key e]`. Service items and keyed collections bring their own keys; plain data without a key is a compile error.
 - **Poses.** `enter {}` is where a node animates in from; `exit {}` mirrors it unless given. Opening cascades, closing is one unit: every node that mounts plays its own `enter`, but when a subtree is removed only its root's `exit` plays, carrying everything inside it; a node's own `exit` plays only when it is itself the node removed (decisions.md owner-2026-10-21).
-- **State.** `state x = 0`; add `persist` to keep it across restarts. `state prefs from "prefs.toml" { … }` is a typed, two-way settings file. `let` is derived and read-only. `export` makes a value reachable as `file.name` from the CLI.
+- **State.** `state x = 0`; add `persist` to keep it across restarts. `state prefs from "prefs.toml" { … }` is a typed, two-way settings file. `let` is derived and read-only. `export` makes a value reachable as `file.name` from other files and from the CLI.
 - **Events and time.** `on click`, `on scroll(dy)`, `on show`. `on change x` fires on changes, never at boot or reload; `on change x after 1.2s` debounces. Every service has `ready`, true once it has answered: a handler that names `svc.ready` too runs once the service has answered, so it also acts on the starting value (decisions.md service-ready). `after T while cond` and `every T while cond` are timers that pause when the condition is false. A closed surface's handlers wait and run once for what they missed when it opens, and a change made in the tick that opens it is seen too, so a launcher's `on change view` runs when one key sets `view` and opens it (decisions.md panel-change-closed).
 - **Two-way.** `prop: <-> target` binds a widget to `state`, a writable service field or a settings field.
 - **Values and plain functions.** Numbers carry their units (`4px`, `40%`, `90deg`, `200ms`, `1.5s`, `5min`, `3h`). Formatting, text and maths are plain functions, never a mini-language in a string: `pct`, `dur`, `num(x, digits: 1)`, `bytes(n)`, `number(text)`, `sin`, `cos`, `atan2`, `sqrt`, `pow`, `pi`, and text's `slice` and `index_of` by character, and `plain(html)` and `links(html)` for what a `markup:` level shows (decisions.md doc-formats); lists join with `+` and fold with `reduce`. docs/reference/functions.md lists them all.
-- **Errors, not surprises.** Assigning to a bound prop, redeclaring a name across files and an unknown name are all load errors with a fix.
+- **Errors, not surprises.** Assigning to a bound prop, an unknown name, and declaring a surface, service, action, token set or `keyframes` name twice in the config are all load errors with a fix. A component, type, enum or `fn` may share its name with another file's; using it from a third file without saying which one (`menu.Row`) is a load error too.
 
 ### Learning ladder
 
@@ -359,7 +359,7 @@ Tokens are live values in the reactive graph, not constants. Swapping a theme, a
 | Component tokens | Knobs a component exposes for overriding | `component Toast(n) tokens { radius: $radius.lg }` exposes `$Toast.radius` |
 
 - **Derived tokens stay derived.** `$fg.muted: $fg.alpha(0.65)` re-evaluates when `$fg` changes. Derived tokens form a graph; a cycle is a load error. Results are gamut-mapped.
-- **Methods are calls.** A `$` path segment followed by `(` is a method (`alpha`, `mix`, `lighten`, `darken`), so adding methods later never breaks token names. Templates and a `file`'s `text:` also have `.light()` and `.dark()` (the token in that mode), `.red()`, `.green()` and `.blue()` (0–255) and `.opacity()` (0–1), and the format functions `hex()` and `argb()`; in a prop these are a load error.
+- **Methods are calls.** A `$` path segment followed by `(` is a method (`alpha`, `mix`, `lighten`, `darken`), so adding methods later never breaks token names. Templates and a `file`'s `text:` also have `.light()` and `.dark()` (the token in that mode), `.red()`, `.green()` and `.blue()` (0–255) and `.opacity()` (0–1); in a prop these are a load error. The format functions `hex()` and `argb()` work in templates and anywhere else.
 - **Importers** for Material seed or image, base16/base24, Catppuccin, matugen output and W3C design-token JSON must fill the whole palette schema. One table derives any role they lack.
 - **Hue roles.** `$red`, `$orange`, `$yellow`, `$green`, `$cyan`, `$blue`, `$magenta` and `$bright_red`, `$bright_yellow`, `$bright_green`, `$bright_cyan`, `$bright_blue`, `$bright_magenta` are palette roles for what has to stay recognisably coloured (terminal colours, success and warning). A source with hues fills them as given (base16 `08`–`0E`, base24 `12`–`17`, Catppuccin's own red, peach, yellow, green, teal, blue and pink); a source without them (a seed or a wallpaper) gets each canonical hue harmonised toward the accent (at most 15°), at Material tone 80 in dark and 40 in light, brights a step lighter in dark and darker in light. They are fills, not text/background pairs. Their names are palette roots, so a user token named `red` needs `override` like any role.
 - **Nothing is lost.** An importer also keeps every colour of its source, under the source's own name and in its order (`$palette.mauve`, `$palette.base0d`), with the palette's name, source and dark flag (`$palette.name`). They are read in templates and `file` text and (decisions.md m6-w2-language) in props, bindings and handlers too: `bg: $palette.mantle ?? $surface` springs with a swap as a role does, and an extra the palette lacks gives `??`'s fallback.
@@ -427,7 +427,7 @@ Writing `look`, a portal dark-mode change, a new wallpaper, `strand set` and sav
 
 ### Overrides
 
-Inherited props (`font`, `color`) work on any container. To override tokens for a subtree, `set { $surface: $surface.alpha(0.5) }`; on the right-hand side `$surface` means the inherited value, so this is not a cycle. The inspector shows provenance: `bg ← surface.hi ← base ← palette:wallpaper`.
+Inherited props (`font`, `weight`, `color`) work on any container. To override tokens for a subtree, `set { $surface: $surface.alpha(0.5) }`; on the right-hand side `$surface` means the inherited value, so this is not a cycle. The inspector shows provenance: `bg ← surface.hi ← base ← palette:wallpaper`.
 
 ## Layout, animation and input
 
@@ -501,7 +501,7 @@ This catalogue comes from a survey of popular Quickshell shells (end-4, caelesti
 | Blend modes | `blend: screen \| add \| multiply \| overlay \| difference` | Ok |
 | Masks: edge fades, radial reveals, shape masks | `mask: fade(bottom, 24)`, `mask: radial(…)`, `mask: shape(cookie)` | Trivial–ok |
 | Blur over your own content | `backdrop: blur(16)` inside a surface | Ok; drawn once at quarter scale and kept while what is behind it stays; on a surface the GPU draws, drawn in its frame at the same scale, so it looks the same on either |
-| Blur behind the surface | `blur: 24` (existing) | Free; the compositor does it |
+| Blur behind the surface | `blur: 24` | Free; the compositor does it |
 
 Tuning the compositor's blur (saturation, noise, vibrancy) belongs to the compositor; `strand compositor-rules` prints matching Hyprland rules.
 
@@ -511,7 +511,7 @@ Tuning the compositor's blur (saturation, noise, vibrancy) belongs to the compos
 
 | Primitive | Syntax | Cost |
 | --- | --- | --- |
-| Springs, poses, FLIP | Existing | — |
+| Springs, poses, FLIP | `width: 24 ~ $motion.bouncy`, `enter { … }`, `exit { … }`; FLIP needs none | — |
 | Named curves and cubic béziers | `~ ease(out_back, 300ms)`, `~ bezier(0.05, 0.9, 0.1, 1.05)` | — |
 | Pose presets | `enter: popin(0.8) \| slide(top) \| slidefade \| fade` | — |
 | Time signals | `wave(1.6s)`, `t`, `noise(x)` | Only that node repaints, only while visible |
@@ -569,6 +569,8 @@ Nine lines give a squircle pill with a slowly rotating gradient border, a spinni
 
 ### Runtime changes these need
 
+All seven are built.
+
 1. **Effect layers in the scene IR.** A tagged group (filter, blend, mask, colour matrix, shader) whose dirty area grows by the effect's reach. Each backend lowers it its own way, so the GPU path is never asked for masks it can't do.
 2. **Cached offscreen groups.** Text glows, filtered subtrees and glass sources render once and redraw only when children change; about 32 MB, freed when idle (unused for 30 s, so a launcher or popup opened again draws its first frame from what it cached).
 3. **CPU raster nodes** for particle sprites, goo fields, grain and dithering, avoiding the per-path overhead that dominates large particle counts.
@@ -619,7 +621,7 @@ The budgets are targets for Strand's own benchmarks and tests, never limits on a
 | GPU device, kept warm where a render node exists (gpu-first) | +21 to +23 measured on Intel ANV; about +190 on lavapipe; 0 with no render node | +22 to +38 measured on Intel ANV with the launcher drawn on the GPU, kept for the session |
 | That device's own memory, which PSS does not see (fdinfo's `drm-total-gtt`; real RAM on an integrated GPU; decisions.md gpu-memory) | 126 on Intel ANV, whatever the outputs: a 64 image atlas, 32 of allocator blocks, 30 the driver's; 0 with no render node | The same, plus what surfaces drawn on the GPU hold: +10 measured with a bar animating |
 
-For comparison, real Quickshell configs reach 0.5–1.26 GB, driven by a GL context per popup and full-resolution image decodes. Scrims and lock backgrounds use single-pixel buffers; a 4K triple buffer would cost about 99 MB. A lock's content is a surface on each monitor it shows on, with its buffers: in the lock VM the second 1280×720 monitor's adds 7 MB (a lock VM tripwire at 10 MiB); `screens: focused` keeps it to one, the others the single pixel. A lock's `thumbnail screen` holds one still per monitor it shows, taken at 1280×720 at most, for as long as the lock lasts (decisions.md lockmon review); the thumbnails fed one still's pixels at one size (a lock's sharp still and the blurred copy over it, fed the still at its own size) draw it into one pixmap between them; a still a thumbnail's `max` scales down is scaled for each thumbnail, which then draws its own (decisions.md blur-ready).
+For comparison, real Quickshell configs reach 0.5–1.26 GB, driven by a GL context per popup and full-resolution image decodes. Scrims and lock backgrounds use single-pixel buffers; a 4K triple buffer would cost about 99 MB. A lock's content is a surface on each monitor it shows on, with its buffers: in the lock VM the second 1280×720 monitor's adds 7 MB (a lock VM tripwire at 10 MiB); `screens: focused` keeps it to one, the others the single pixel. A lock's `thumbnail screen` holds one still per monitor it shows, taken at that monitor's own size (9 MiB for 1920×1200, 32 MiB for 4K), for as long as the lock lasts (decisions.md lock-int); the thumbnails fed one still's pixels at one size (a lock's sharp still and the blurred copy over it, fed the still at its own size) draw it into one pixmap between them; a still a thumbnail's `max` scales down is scaled for each thumbnail, which then draws its own (decisions.md blur-ready).
 
 **Blur ladder.** You write `blur: 24` and optionally `blur_fallback: tint | none`.
 
@@ -627,7 +629,7 @@ For comparison, real Quickshell configs reach 0.5–1.26 GB, driven by a GL cont
 2. **Hyprland layer rules.** Each layer surface gets a stable `strand-<Name>` namespace, and `strand compositor-rules` prints the rules to paste; a `window` is blurred by the compositor's own window rules, matched on its `app_id` (`strand-<Name>` while unset), which it does not print.
 3. **Tint**, the default fallback: alpha rises by 0.15 so text stays readable, and the inspector says why.
 
-Blur over your own content inside a surface is rendered by Strand at quarter scale on the CPU, because vello\_cpu 0.3 filters are experimental and cannot blur what lies behind a layer; on a surface the GPU draws, it draws the blur in the surface's frame at the CPU's scale, whatever its size, so a blur looks the same whichever draws the surface. Strand never captures the screen.
+Blur over your own content inside a surface is rendered by Strand at quarter scale on the CPU, because vello\_cpu 0.3 filters are experimental and cannot blur what lies behind a layer; on a surface the GPU draws, it draws the blur in the surface's frame at the CPU's scale, whatever its size, so a blur looks the same whichever draws the surface. Strand never captures the screen to blur it.
 
 ## Live reload and real-time config changes
 
@@ -768,16 +770,16 @@ Services are typed Rust structs that start lazily when a shell first references 
 | pipewire 0.10 | Audio, levels, default sink, stream moves, card profiles | No usable WirePlumber binding; read and write PipeWire's `default` metadata and the cards' `Profile` param |
 | logind-zbus 5.3 | The screen's and keyboard's backlights via `SetBrightness` | No root or udev rules needed |
 | Own zbus clients | NetworkManager | nmrs 3.5 was the first choice; it only connects to the machine's system bus, so it cannot run on the buses the services are given or a private test bus (decisions.md, wave4-a2) |
-| bluer 0.17, or own zbus proxies | Bluetooth | bluer uses libdbus; a few zbus proxies may be lighter |
+| Own zbus clients | Bluetooth | bluer uses libdbus (decisions.md, wave4-a2) |
 | Own zbus clients | StatusNotifierItem host plus DBusMenu | system-tray 0.8.9 was the first choice; it only connects to the machine's session bus and leaves detached tasks running after its client is dropped (decisions.md, wave4-a2) |
 | Own zbus `#[interface]` | Notification server | notify-rust's server is experimental; fail clearly if dunst or mako owns the name |
 | freedesktop-desktop-entry 0.8; own icon theme lookup | Launcher data and icons | Watched live; freedesktop-icons 0.4 was the first choice, but its theme and lookup caches are process statics nothing can refresh, so it cannot follow a theme change (decisions.md, wave4-a3) |
 | nucleo-matcher 0.3 (nucleo 0.5's matcher) | Fuzzy matching with match ranges, for `apps.search` and `xs.fuzzy` | Releases stalled since 2024; wrap it (`strand-fuzzy`), fork if needed. The matcher alone, since the compiler links it and builds for wasm and nucleo's worker pool is not used (decisions.md keyboard, piece 3) |
-| swayipc-async 3.0; own Hyprland and niri IPC | Compositor adapters | `hyprland` and `niri-ipc` crates are GPL-3.0; their IPC is simple JSON over a socket |
+| swayipc-types 2.0; own Hyprland, niri and sway IPC | Compositor adapters | swayipc-types has sway's message types only, without swayipc-async's async-io stack; `hyprland` and `niri-ipc` crates are GPL-3.0; their IPC is simple JSON over a socket |
 | rustix inotify, blake3 | Live reload | Directory watches without `IN_OPEN`; see live reload |
 | taffy 0.14, parley 0.11, swash | Layout and text | taffy runs on the render thread |
 | vello\_cpu, vello\_gpu 0.3, wgpu 30, naga | Rendering and shaders | Behind our own scene IR |
-| material-colors 0.5, palette 0.7 | Palettes and importers | Material spec version pinned |
+| material-colors 0.5 | Palettes and importers | Material spec version pinned; the OKLab and OKLCH maths is in `strand-scene` |
 | toml\_edit, miette, lsp-server, tree-sitter | Settings, diagnostics, LSP | LSP ships in `strand-dev` only |
 | roxmltree 0.21 | `keyboard.layout_code`, looked up in xkeyboard-config's list | The version resvg already links |
 | xkbcommon 0.8 (no default features), zeroize 1.9 | Hyprland's layout names (`keyboard.layouts`) and dead keys and Compose; wiping polkit's and greetd's answers and a held key's text | xkbcommon wraps the libxkbcommon strand-surface already links |
@@ -846,7 +848,7 @@ When something on screen looks wrong, type one command in a terminal, with a few
 
 ## Toward 1.0
 
-Version 0.1.0 was released on 2026-10-30 with every part of this document built. Before 1.0 the language may still change where daily use shows it should, and each change that breaks a config is listed in the changelog. At 1.0 the compatibility policy ([spec.md](spec.md), section 14) takes effect. No date is set for it.
+Version 0.1.0 was released on 2026-10-30. This document describes `main`, which has gained features since then (the `power` and `drives` services, for example): the changelog lists them under Unreleased, and the `edge` channel installs them. Before 1.0 the language may still change where daily use shows it should, and each change that breaks a config is listed in the changelog. At 1.0 the compatibility policy ([spec.md](spec.md), section 14) takes effect. No date is set for it.
 
 ## Sources
 

@@ -742,7 +742,7 @@ impl<'a> Checker<'a> {
                     "not a literal",
                 )
                 .help = Some(
-                    "the router matches patterns without asking logic, so they are fixed: `on key \"ctrl+n\" { … }`; to turn one on and off, put it in a `when`"
+                    "a key pattern is fixed when the config loads, so write it out: `on key \"ctrl+n\" { … }`; to turn one on and off, put it in a `when`"
                         .into(),
                 );
                 continue;

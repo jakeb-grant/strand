@@ -1,4 +1,4 @@
-//! Widgets (design.md, "The proposed API" examples; features.md M2
+//! Widgets (design.md, "The API" examples; features.md M2
 //! "Widgets"): offline PNGs of `button`, `meter`, `slider`, `segmented`
 //! and `input` (caret, selection, placeholder, password), and the input
 //! routing that drives them: a slider dragged, a segmented option

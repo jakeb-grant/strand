@@ -20,7 +20,9 @@ way it is.
 
 Three things to know when reading them:
 
-- "The owner" is the maintainer.
+- "The owner" is the maintainer, and "the laptop" is the maintainer's
+  development machine. M0 to M6 are the milestones in `features.md`, and
+  a "wave" is one round of the work on them.
 - A paragraph says what was true when it was written. A later one in
   the same track may reverse it, and the code and
   [`docs/design.md`](../design.md) are what hold now.

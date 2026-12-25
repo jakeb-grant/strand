@@ -12,10 +12,10 @@ check::box_layout_loop
     ·           ╰── a box loop
  11 │ }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -27,10 +27,10 @@ check::box_layout_loop
     ·             ╰── a box loop
  19 │     // Through a `let`, and through a `fn`.
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -42,10 +42,10 @@ check::box_layout_loop
     ·            ╰── a box loop
  21 │     box { height: wider(a.box.height) }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -57,10 +57,10 @@ check::box_layout_loop
     ·              ╰── a box loop
  22 │     // Through a handler's state.
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -72,10 +72,10 @@ check::box_layout_loop
     ·             ╰── a box loop
  24 │     on change a.box.x { seen = 1 }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -126,10 +126,10 @@ check::box_layout_loop
     ·              ╰── a box loop
  32 │     // Naming by it: a conditional id's condition renames on this surface.
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -156,10 +156,10 @@ check::box_layout_loop
     ·                      ╰── a box loop
  36 │     // Absolute, but its own box, or one inside it.
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -171,10 +171,10 @@ check::box_layout_loop
     ·                                      ╰── a box loop
  38 │     box { place: absolute; height: inner.box.height; text "x" { id: inner } }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -187,10 +187,10 @@ check::box_layout_loop
     ·                               ╰── a box loop
  39 │     // Absolute only while a `when` leaves it so.
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -202,10 +202,10 @@ check::box_layout_loop
     ·                              ╰── a box loop
  41 │     // Two absolutes each sized from the other.
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -221,10 +221,10 @@ check::box_layout_loop
     ·                                     ╰── the loop goes on here
  44 │     // A popup placed by a box (its own).
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -240,10 +240,10 @@ check::box_layout_loop
     ·                                     ╰── a box loop
  44 │     // A popup placed by a box (its own).
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -255,10 +255,10 @@ check::box_layout_loop
     ·                                        ╰── a box loop
  46 │     // A bar item and a popup's content each sized from the other.
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -270,10 +270,10 @@ check::box_layout_loop
     ·                            ╰── a box loop
  48 │     box { size: 20; popup { width: 100; height: 40; box { id: isl; height: 10; width: item.box.width } } }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -289,10 +289,10 @@ check::box_layout_loop
     ·                                                                                  ╰── a box loop
  49 │   }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -305,10 +305,10 @@ check::box_layout_loop
     ·               ╰── a box loop
  58 │     box { size: 20; popup { width: 200; height: 50; row { pad: $space.2; text "c" { id: chip } } } }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -321,10 +321,10 @@ check::box_layout_loop
     ·               ╰── a box loop
  66 │     box { size: 20; popup { width: $space.2 * 4; height: 50; text "c" { id: chip } } }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -350,10 +350,10 @@ check::box_layout_loop
     ·      ╰── a box loop
  81 │   row {
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -366,10 +366,10 @@ check::box_layout_loop
     ·       ╰── a box loop
  84 │     box { size: 20; popup { width: 200; height: 50; text "c" { id: chip } } }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)
 
 check::box_layout_loop
 
@@ -382,7 +382,7 @@ check::box_layout_loop
     ·                 ╰── a box loop
  94 │       box { size: 20; popup { width: 100; height: 40; row { pad: $space.2; text "c" { id: chip } } } }
     ╰────
-  help: `.box` is where layout put an element, a frame late: a value on it may set what moves no
-        box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's
-        effects, the size of a `place: absolute` element it is not inside, or what is on another
-        surface and reads nothing back)
+  help: `.box` is where layout put an element, a frame late: use a value read from it only for
+        what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a
+        surface's effects, the size of a `place: absolute` element it is not inside, or what is on
+        another surface and reads nothing back)

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# A nightly job that failed, where the owner sees it: one open issue labelled
+# A nightly job that failed, where a maintainer sees it: one open issue labelled
 # `nightly-red`, a new comment on it for each red night, closed by hand once
 # triaged. GitHub's own mail for a scheduled run goes only to whoever last edited
 # the cron line, and only if their settings ask for it; an issue reaches every
-# watcher, and `gh issue list --label nightly-red` shows it from the laptop
+# watcher, and `gh issue list --label nightly-red` lists it in a terminal
 # (docs/development.md). Runs on the runner, in the `nightly-red` jobs of ci.yml
 # and eval-matrix.yml, the only jobs whose token may write issues.
 #

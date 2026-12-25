@@ -109,6 +109,11 @@ version it started with: restart it to run the new one. Commands such
 as `strand toggle` run the new version straight away, and still work
 with the older shell.
 
+To restart a shell that your compositor started, log out and in again.
+If you use the [systemd unit](running.md#if-your-config-locks-the-screen),
+run `systemctl --user restart strand`. To end a running shell, press
+Ctrl-C in its terminal or run `pkill -x strand`.
+
 The script keeps the version it replaced, and any version a program is
 still running from, such as your shell or an editor's language server.
 It removes older versions. A running shell's lock screen needs the

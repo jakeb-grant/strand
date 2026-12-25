@@ -46,8 +46,13 @@ strand run
 
 `strand run` stays in the foreground until the compositor goes away or
 it gets SIGINT or SIGTERM (Ctrl-C in its terminal). Before it ends it
-writes the `persist` state and settings it has not saved yet. `strand run
-~/shells/test` runs another directory.
+saves any settings, and any state your config marks `persist` (kept
+between runs), that are not on disk yet. `strand run ~/shells/test` runs
+another directory.
+
+The starter bar ends with the battery's charge, which reads 0% on a
+computer that has no battery. [Level 3 of the
+guide](../../docs/guide/level-3.md#battery) hides it there.
 
 If the directory has no `.strand` files yet, the shell starts with
 nothing to show and waits: the first file you save there appears.
@@ -228,7 +233,9 @@ below: `~/.local/bin/strand`, or `/home/you/.local/bin/strand` where
 the compositor does not expand `~`. Strand does not grab keys:
 whichever compositor you use, you bind a key there to a `strand` command.
 These are the lines for three compositors, to start the shell and open
-the launcher on Super+D.
+a launcher on Super+D. The starter bar has no launcher: [level 4 of the
+guide](../../docs/guide/level-4.md#an-app-launcher) adds one, and this
+key then opens it.
 
 sway, in `~/.config/sway/config`:
 
@@ -249,7 +256,11 @@ hl.bind("SUPER + D", hl.dsp.exec_cmd("strand toggle launcher.open"))
 
 and below them what `strand compositor-rules` prints, so Hyprland
 leaves Strand's surfaces to Strand's own animations
-([Strand and your compositor](../concepts/compositors.md)).
+([Strand and your compositor](../concepts/compositors.md)). If your
+Hyprland still reads `~/.config/hypr/hyprland.conf`, the two lines are
+`exec-once = strand run` and
+`bind = SUPER, D, exec, strand toggle launcher.open`, and
+`strand compositor-rules --classic` prints the rules for it.
 
 niri, in `~/.config/niri/config.kdl`:
 
@@ -259,6 +270,10 @@ binds {
     Mod+D { spawn "strand" "toggle" "launcher.open"; }
 }
 ```
+
+On labwc, put `strand run &` in `~/.config/labwc/autostart`, and bind the
+key in `~/.config/labwc/rc.xml` to an `Execute` action whose `command` is
+`strand toggle launcher.open`.
 
 Keys that should work while the screen is locked, such as volume and
 brightness, take a flag: `bindsym --locked` in sway, `{ locked = true }`

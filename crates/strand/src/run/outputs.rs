@@ -522,7 +522,7 @@ fn waiting_notice(
         .iter()
         .find(|s| snap.iter().any(|m| m.name == **s && !m.running))?;
     Some(format!(
-        "waits for `{down}`, which has no run up (its own notice says why); nothing is \
+        "waits for `{down}`, which is not running (its own notice says why); nothing is \
          written until it answers"
     ))
 }

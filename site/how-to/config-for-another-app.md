@@ -51,15 +51,16 @@ status line, a prompt or an OBS text source reads the second.
 - **It waits for the services it reads.** Until `media` has answered,
   its fields are defaults, so the file is not written at all, even
   with a `??` fallback, and a good file from the last session is never
-  replaced by an empty one. If a service it reads has stopped, the file
-  says so in a notice.
+  replaced by an empty one. If a service it reads has stopped, or
+  gives no answer within 10 s, Strand shows a notice naming it.
 - **It writes only what changed**, atomically, at most twice a second:
   a track change writes once, and the last value always lands.
 - **`run:`** runs 200 ms after a write, and needs `permit exec` for its
   program. A `run:` whose program changes what the file is made from
   would loop; Strand holds it after three rounds and says so.
-- **Strand never overwrites a file it did not write.** The first time,
-  a file already there gives a notice with `[replace]`.
+- **Strand never overwrites a file it did not write.** If one is
+  already there the first time, a notice on screen offers `[replace]`:
+  click it to let Strand write over that file.
 
 ## Variations
 
@@ -67,10 +68,13 @@ status line, a prompt or an OBS text source reads the second.
   condition can say when the file is not Strand's to write:
   `text: wm.name == "sway" ? swaycfg() : null`.
 - **Theme colours and live values.** A `text:` that reads only the
-  theme can use `$surface.light()` and the colour channels, as a
-  template can. One that also reads a setting cannot. When you need
-  both, write two files: a `template:` one for the theme and a `text:`
-  one for the rest.
+  theme can use `$surface.light()`, the colour that token has in light
+  mode, and a colour's channels. One that also reads a setting cannot.
+  When you need both, write two files: a `text:` one for the setting,
+  and one for the theme. That one can use a `template:`, a file of text
+  with holes for the colours (the guide's
+  [level 5](../../docs/guide/level-5.md#2-your-colours-for-other-programs)
+  makes one).
 - **A longer pause.** To write a file only once a value has settled,
   copy it into a `state` after a delay and write that:
   `on change prefs.font after 2s { font = prefs.font }`.

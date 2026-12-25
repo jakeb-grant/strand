@@ -155,9 +155,9 @@ proof  = "read: the release job needs `checks`, which needs every other job, the
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "tests the lock screen"
-source = ['''scripts/container/prior-run.sh "job<TAB>step: the step a job's path filter can skip, which must have run."''', '.github/workflows/ci.yml "cron: "17 3 * * *""', '.github/workflows/ci.yml "schedule:* | workflow_dispatch:* | push:tag:* | push:branch:refs/heads/main:* | *:true)"', '''.github/workflows/ci.yml "release: if: github.event_name == 'push' && (github.ref == 'refs/heads/main'"''']
-proof  = "read: the lock-vm job's Decide step boots the VM on a schedule, a dispatch, a tag or a push to main, and the release job, which publishes edge from main, needs `checks`, which takes a lock-vm job main skipped only when the same commit's branch run passed its Lock VM scenarios step (scripts/container/test-prior-run.sh)"
+text   = "installs, updates and removes Strand with this script on fresh Ubuntu and Arch systems"
+source = ['scripts/release/smoke.sh "case_ "Ubuntu 24.04" ubuntu:24.04"', 'scripts/release/smoke.sh "case_ "Arch" archlinux:latest"', 'scripts/release/test-install.sh "installs, checks the programs, updates on both channels,"', '.github/workflows/ci.yml "run: scripts/release/smoke.sh "$RUNNER_TEMP/dist""']
+proof  = "scripts/release/test-install.sh full, in CI's package job; read: its Decide step never skips it on main or a tag, and the release job needs it through `checks`"
 
 [[claim]]
 page   = "site/start/install.md"
@@ -390,7 +390,7 @@ proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 
 
 [[claim]]
 page   = "site/start/running.md"
-text   = "writes the `persist` state and settings it has not saved yet. `strand run"
+text   = "saves any settings, and any state your config marks `persist` (kept between runs), that are not on disk yet."
 source = ['crates/strand/src/run/mod.rs "debounced `persist` and settings writes reach the disk."']
 proof  = "read"
 
@@ -1847,7 +1847,7 @@ proof  = "read: a file is written when its rendered bytes differ, from the resol
 [[claim]]
 page   = "site/concepts/theming.md"
 text   = "One that also reads a setting or a service cannot, but the file then follows those as well"
-source = ['docs/spec.md "reads anything else is an ordinary expression whose value is written"', 'crates/strand-compiler/src/lower/mod.rs "None => FilePart::Value(l.expr_chunk(&p.value)),"']
+source = ['docs/spec.md "`.light()` and `.dark()` in such a text are an error (`file::other_mode`)"', 'docs/spec.md "reads anything else is an ordinary expression whose value is written"', 'crates/strand-compiler/src/lower/mod.rs "None => FilePart::Value(l.expr_chunk(&p.value)),"']
 proof  = "crates/strand-compiler/tests/outputs.rs::a_text_reads_the_files_scope"
 
 [[claim]]
@@ -2045,7 +2045,7 @@ proof  = "read"
 [[claim]]
 page   = "site/concepts/surfaces.md"
 text   = "grows it out of"
-source = ['crates/strand-compiler/src/schema/builtin.schema "/// Grows out of an edge with concave fillets: `attach: top`."', 'docs/spec.md "**`attach: <edge>`** (a `popup` or `panel`) grows the surface out of that edge with concave fillets"']
+source = ['crates/strand-compiler/src/schema/builtin.schema "/// Draws a `panel` or `popup` growing out of an edge, with concave"', 'docs/spec.md "**`attach: <edge>`** (a `popup` or `panel`) grows the surface out of that edge with concave fillets"']
 proof  = "read"
 
 [[claim]]
@@ -2153,7 +2153,7 @@ proof  = "read: STOP_GRACE"
 [[claim]]
 page   = "site/concepts/services.md"
 text   = "`clock.format(\"%H:%M\")` wakes once a minute"
-source = ['docs/reference/services.md "Wakes only as often as the pattern changes (once a minute for %H:%M)."']
+source = ['docs/reference/services.md "It wakes the shell only as often as the text can change: once a minute, or once a second when the pattern shows seconds."']
 proof  = "crates/strand-compiler/tests/instantiate.rs::the_hello_bar_clock_ticks_once_a_minute"
 
 [[claim]]
@@ -2489,13 +2489,13 @@ proof  = "the page's config checks clean (strand-site build)"
 [[claim]]
 page   = "site/how-to/calendar-popup.md"
 text   = "shows minutes, so it wakes the"
-source = ['docs/reference/services.md "Wakes only as often as the pattern changes (once a minute for %H:%M)."']
+source = ['docs/reference/services.md "It wakes the shell only as often as the text can change: once a minute, or once a second when the pattern shows seconds."']
 proof  = "crates/strand-compiler/tests/instantiate.rs::the_hello_bar_clock_ticks_once_a_minute"
 
 [[claim]]
 page   = "site/how-to/calendar-popup.md"
 text   = "gives the days of the weeks that cover"
-source = ['docs/reference/services.md "The days of the weeks that cover `month`, padded with days of the months around it"']
+source = ['''docs/reference/services.md "The days of a month's grid: always 42, six weeks from the Monday on or before the first of `month`"''']
 proof  = "read"
 
 [[claim]]
@@ -2566,7 +2566,7 @@ proof  = "crates/strand-render/tests/input.rs::keys_go_to_the_focused_input_and_
 
 [[claim]]
 page   = "site/how-to/launcher.md"
-text   = "each with a `name` and `a.launch()`"
+text   = "`for a in h.app.actions { button a.name { on click { a.launch() } } }`"
 source = ['crates/strand-services-schema/src/apps.schema "`for a in h.app.actions { button a.name { on click { a.launch() } } }`."']
 proof  = "read"
 
@@ -2837,8 +2837,8 @@ proof  = "crates/strand-compiler/tests/snapshots/checker__negative@export_shadow
 [[claim]]
 page   = "site/help/troubleshooting.md"
 text   = "`power` and `drives` were added after 0.1.0"
-source = ["crates/strand-services-schema/src/power.schema", "crates/strand-services-schema/src/drives.schema"]
-proof  = "read: decisions.md power-media-kbd and drives"
+source = ['CHANGELOG.md "- `power`: the power profile, from power-profiles-daemon. - `drives`: removable drives"']
+proof  = "git ls-tree --name-only v0.1.0 crates/strand-services-schema/src/ lists neither power.schema nor drives.schema"
 
 [[claim]]
 page   = "site/how-to/dbus-and-actions.md"
@@ -2993,7 +2993,7 @@ proof  = "read"
 [[claim]]
 page   = "site/how-to/dbus-and-actions.md"
 text   = "The library is available only from the git repository, and any commit may change it."
-source = ['''docs/spec.md "built from `strand`'s library with services of its own (git-only and marked unstable)"''', 'docs/guide/plugins.md "The plugin builder is git-only and may change in any commit."']
+source = ['''docs/spec.md "built from `strand`'s library with services of its own (the library is taken from Strand's git repository, and may change in any commit)"''', 'docs/guide/plugins.md "The plugin builder is git-only and may change in any commit."']
 proof  = "read"
 
 # Live examples (docs/live-examples.md), checked against the code and by
@@ -3174,13 +3174,13 @@ proof  = "crates/strand-compiler/tests/theme.rs::a_palette_follows_its_colours_a
 [[claim]]
 page   = "site/concepts/theming.md"
 text   = "gets a readable `on_accent`"
-source = ['''crates/strand-compiler/src/schema/builtin.schema "/// the roles it derives with it (`accent`'s `on_accent` and containers), and"''', 'crates/strand-compiler/src/schema/builtin.schema "/// text roles are adjusted to keep at least 3:1 contrast with what is behind"']
+source = ['''crates/strand-compiler/src/schema/builtin.schema "/// the roles it derives with it (`accent`'s `on_accent` and containers), and"''', 'crates/strand-compiler/src/schema/builtin.schema "/// text roles are adjusted to keep at least 3:1 contrast with the background"']
 proof  = "crates/strand-compiler/tests/theme.rs::a_palette_from_another_changes_only_what_it_is_given (readable)"
 
 [[claim]]
 page   = "site/concepts/theming.md"
 text   = "Left out, it is `from`'s, or else read from"
-source = ['''crates/strand-compiler/src/schema/builtin.schema "/// them. `dark` says light or dark; left out, it is `from`'s, or else read"''', 'crates/strand-compiler/src/schema/builtin.schema "/// from the surface."']
+source = ['''crates/strand-compiler/src/schema/builtin.schema "/// `dark` says light or dark; left out, it is `from`'s, or else read from the"''', 'crates/strand-compiler/src/schema/builtin.schema "/// surface."']
 proof  = "crates/strand-compiler/tests/theme.rs::a_palette_from_hand_written_colours_fills_the_rest"
 
 [[claim]]
@@ -3264,8 +3264,8 @@ proof  = "read: `[ \"$(id -u)\" != 0 ] || [ $force = 1 ]`"
 [[claim]]
 page   = "site/start/install.md"
 text   = "It tests Strand on sway, Hyprland, niri and labwc, tests the lock screen"
-source = ['.github/workflows/ci.yml "schedule:* | workflow_dispatch:* | push:tag:* | push:branch:refs/heads/main:* | *:true)"', '''.github/workflows/ci.yml "startsWith(github.ref, 'refs/tags/v')) && !cancelled() && needs.checks.result == 'success' # Every check job, through `checks`: lint, test, budgets, acceptance, # timing, eval, site, wasm, compositors, lock-vm, package. By its # result, as deploy. needs: checks"''', '.github/workflows/ci.yml "needs: [prior, lint, test, budgets, acceptance, timing, eval, site, wasm, compositors, lock-vm, package]"', '''scripts/container/checks-gate.sh "elif [ "$r" = skipped ] && [ "$pr" = true ] && [ "$p" = success ]; then"''']
-proof  = "read: a tag push always boots the VM, and the release job needs `checks`, which needs the lock-vm job"
+source = ['.github/workflows/ci.yml "name: sway, niri, Hyprland and labwc (pinned"', '''scripts/container/prior-run.sh "job<TAB>step: the step a job's path filter can skip, which must have run."''', '.github/workflows/ci.yml "schedule:* | workflow_dispatch:* | push:tag:* | push:branch:refs/heads/main:* | *:true)"', '''.github/workflows/ci.yml "startsWith(github.ref, 'refs/tags/v')) && !cancelled() && needs.checks.result == 'success' # Every check job, through `checks`: lint, test, budgets, acceptance, # timing, eval, site, wasm, compositors, lock-vm, package. By its # result, as deploy. needs: checks"''', '.github/workflows/ci.yml "needs: [prior, lint, test, budgets, acceptance, timing, eval, site, wasm, compositors, lock-vm, package]"', '''scripts/container/checks-gate.sh "elif [ "$r" = skipped ] && [ "$pr" = true ] && [ "$p" = success ]; then"''']
+proof  = "read: the compositors job runs the four; a push of a tag or to main boots the VM, unless the same commit's branch run passed its Lock VM scenarios step (scripts/container/test-prior-run.sh); the release job, which publishes edge too, needs `checks`, which needs both jobs"
 
 [[claim]]
 page   = "site/start/running.md"

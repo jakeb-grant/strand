@@ -2730,7 +2730,9 @@ impl Instance {
         }
         match settings(None, parts[0])[..] {
             [d] => Ok((d, rest(1))),
-            [] => Err(Error::failed(format!("nothing is exported as `{path}`"))),
+            [] => Err(Error::failed(format!(
+                "nothing is exported as `{path}`: check the name, and that its file marks it `export`"
+            ))),
             _ => Err(Error::failed(format!(
                 "more than one file has settings `{}`: name it as `<file>.{path}`",
                 parts[0]

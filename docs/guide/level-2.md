@@ -27,7 +27,7 @@ bar Top {
 ```
 
 The bar lifts off the screen edge, rounds its corners, turns
-translucent and casts a shadow, and every change springs into place.
+translucent and casts a shadow.
 
 **A name starting with `$` is a design token.** Tokens are the shell's
 shared values: spacing, radii, fonts, shadows and colours. You never
@@ -102,6 +102,12 @@ bar Top {
 
 Switch workspaces and the wide dot slides across.
 
+**`box` and `row` are two more nodes.** A `box` is a plain box to style:
+here 8 pixels wide and high, and round because of `radius: full`. A
+`row` places its children side by side, `gap` apart; `col`, from level 3
+on, places them one under another. [Layout](../../site/concepts/layout.md)
+has the other containers, and how sizes work.
+
 **`component Dot(ws: Workspace)` is your own node.** It takes one
 parameter, `ws`, of type `Workspace`. You call it like any other node:
 `Dot ws`, with `ws` as its positional. Parameters can also be passed by
@@ -159,8 +165,9 @@ A bare `Item` that worked in `bar.strand` becomes an error when you add
 the second `component Item`. The running bar then keeps the last version
 that loaded, without the new file. Fix `bar.strand` as the error says
 and both files load together, each `Item` keeping its state. `strand
-check` and the editor also put a note, not an error, on each declaration
-of a shared name, listing the other files.
+check`, and your editor once you have [set it up for
+Strand](../../site/tools/editor.md), also put a note, not an error, on
+each declaration of a shared name, listing the other files.
 
 ## The tray
 
@@ -198,7 +205,7 @@ bar Top {
 
 
 Each tray item is an `image` of its icon. A left click activates the
-app; **`on secondary`** is the other button. Here it calls
+app; **`on secondary`** runs on a right click. Here it calls
 `item.menu.open()`, which tells the app its menu is opening and sets
 `item.menu.opened` to true. An app that draws its own menu shows it
 then. Most apps (nm-applet, Discord, Steam) hand their menu to Strand

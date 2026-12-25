@@ -72,9 +72,14 @@ component NoteFace(n: Notification) {
 
 component Month {
   state month = clock.today.month_start()
+  state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
   on change open { if open { month = clock.today.month_start() } }
   col { width: 292; height: 100%; pad: $space.4; gap: $space.3; shrink: 0
-    on scroll(dy) { month = month.add(months: dy > 0 ? 1 : -1) }
+    on scroll(dy) {
+      turned += dy
+      if turned >= 1 { month = month.add(months: 1); turned = 0 }
+      else if turned <= -1 { month = month.add(months: -1); turned = 0 }
+    }
     col { pad: 0, $space.2; cursor: pointer; tooltip: "Back to today"; on click { month = clock.today.month_start() }
       text clock.today.format("%A") { color: $accent; font: $font.strong }
       text clock.today.format("%-d %B") { font: $font.big }

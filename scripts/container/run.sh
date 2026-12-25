@@ -4,17 +4,17 @@
 # with the checkout mounted at its own absolute path.
 #
 # Usage: scripts/container/run.sh ci            every step of CI's lint, test,
-#                                               budgets, acceptance, timing
-#                                               and eval jobs (CI_JOB=NAME:
+#                                               budgets, acceptance, timing,
+#                                               eval and site jobs (CI_JOB=NAME:
 #                                               one job)
 #        scripts/container/run.sh affected      the tests of the crates this
 #                                               branch changed (affected.sh:
 #                                               --deep, --list, BASE)
 #        scripts/container/run.sh eval CMD ...  the animation evaluation
 #                                               sandbox (scripts/eval/eval.sh:
-#                                               strand-eval's commands,
-#                                               `selftest`, scripts/eval/ci.sh,
-#                                               `mutants`, `ab-revs`, `matrix-all`: their .sh;
+#                                               strand-eval's commands, `selftest`:
+#                                               scripts/eval/ci.sh, `mutants`, `ab-revs`,
+#                                               `matrix-all`, `repeat`: their .sh;
 #                                               `local`: with the local configs
 #                                               and host fonts read-only,
 #                                               scripts/eval/local-mounts.sh;

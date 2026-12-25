@@ -56,6 +56,12 @@ goes away or is no longer shown. A shell that never reads `bluetooth`
 never talks to BlueZ. One that reads it only in a closed popup stops
 it a few seconds after the popup closes.
 
+There are two exceptions. A config that reads `clipboard.history`
+anywhere, even in a closed popup, records every copy while the shell
+runs. And a `graph` of a service's field, such as
+`graph cpu.usage { history: 60s }`, keeps that service running while the
+graph is hidden, so it opens with its past already drawn.
+
 A service also wakes the shell only as often as what you read changes.
 `clock.format("%H:%M")` wakes once a minute, and `"%H:%M:%S"` once a
 second.
@@ -155,7 +161,9 @@ panel Controls {
 ```
 
 - **`power.profile = p`** asks power-profiles-daemon to switch. Only
-  the profiles the machine offers are in `power.profiles`.
+  the profiles the machine offers are in `power.profiles`. If something
+  else switches it within two seconds of that, Strand asks once more, so
+  the other change is undone once.
 - **`st.move_to(dev)`** sends one app's sound to `dev`, where it stays
   when the default output changes; `st.device` is the output it plays
   to now.
@@ -253,11 +261,12 @@ When there is no service for something, a declared **action** runs a
 command, and a `from dbus` service can call the object's methods:
 
 ```strand fragment
-permit exec "hyprctl"
-action dispatch(ws: int) ["hyprctl", "dispatch", "workspace", ws]
+permit exec "grim"
+action shot(file: path) ["grim", file]
 ```
 
-`dispatch(3)` in a handler runs it, with each parameter as exactly one
+`shot("~/Pictures/shot.png")` in a handler runs it and saves a
+screenshot there, with each parameter as exactly one
 argument and no shell in between. An action with a result type, such
 as `-> text`, gives the command's output as a value.
 [Calling a D-Bus method or a declared action](../how-to/dbus-and-actions.md)

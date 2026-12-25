@@ -120,7 +120,8 @@ pub fn list_members(elem: &Ty, keyed: bool, key: &Ty) -> Vec<MemberInfo> {
             vec![param("by", any_fn)],
             list.clone(),
             false,
-            "The items ordered by `by`.",
+            "The items sorted by what `by` gives for each, smallest first: \
+             `ws.sort_by(w => w.name)`.",
         ),
         m(
             "fuzzy",

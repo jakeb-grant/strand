@@ -1,7 +1,7 @@
 // record.strand: a recording of the focused monitor, made by wf-recorder (which it
-// needs), into ~/Videos. Start and stop it from the launcher, the island's red dot, or a
-// key bound to: strand toggle record.key. A notification says where it went, or
-// why it failed.
+// needs), into ~/Videos. Start and stop it from the launcher, or with a key bound to:
+// strand toggle record.key. While it records, a click on the island's red dot stops it too.
+// A notification says where it went, or why it failed.
 
 permit exec "mkdir", "wf-recorder", "notify-send"
 

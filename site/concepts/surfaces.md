@@ -163,8 +163,10 @@ compositor, while `w.move()`, `w.maximize()` and `w.close()` ask it.
 
 `lock { … }` is the lock screen, on the `ext-session-lock` protocol. It
 is on every monitor its `screens:` picks, all of them by default, and a
-monitor it does not pick shows only the lock's `bg` colour. There is one
-password shared between them, and something in it must call `auth.submit`, or it is a load error, since
+monitor it does not pick shows only the lock's `bg` colour. Its own
+`state` is one for all its monitors, where a bar has one for each, so
+what you type on one monitor shows on every one. Something in it must
+call `auth.submit`, or it is a load error, since
 it would have no way out. It fails closed: if anything in it faults, a built-in password field takes
 its place. A save that changes it waits until you unlock. The guide's
 [level 4](../../docs/guide/level-4.md) builds one.

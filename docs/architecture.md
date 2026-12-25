@@ -5,6 +5,8 @@ file fixes boundaries; each crate is free inside its own boundary.
 
 A name in parentheses, such as (lock-int), is a track of
 `internal/decisions.md`, which records why that part is the way it is.
+M4 or M5 in a heading or label is the milestone of `internal/features.md`
+that added the part.
 
 ## Threads
 
@@ -351,8 +353,9 @@ Dev-dependencies, tests only:
   strand-surface  ~> strand-fake-wayland, strand-render, strand-text
   strand-services ~> strand-fake-wayland, strand-icons
   strand-watch    ~> strand-compiler
-  strand, strand-gpu, strand-introspect, strand-services, strand-surface,
-  strand-watch and eval's tests ~> strand-test-support
+  strand, strand-auth, strand-compiler, strand-core, strand-gpu,
+  strand-introspect, strand-scene, strand-services, strand-surface,
+  strand-theme, strand-watch and eval's tests ~> strand-test-support
   strand-dev      ~> strand-render, strand-scene, strand-services, strand-text,
                      tree-sitter-strand
   strand-web      ~> strand-site
@@ -531,7 +534,7 @@ files; each `mod.rs` re-exports what the crate uses.
   `Renderer::take_inline_shaped()` and `Router::set_now`. They change a
   frame only through the time they set (decisions.md live-examples).
 
-## M5 interfaces (wave 0a)
+## M5 interfaces
 
 The interfaces of IPC, the inspector, the handler input context and
 plugins (decisions.md m5-owner, m5-core, m5-ipc, m5-inspect,
@@ -3100,8 +3103,8 @@ both kinds.
 Also here: the tree-sitter package (`crates/strand-dev/tree-sitter-strand/`,
 linked into no binary), the reference generator (`strand-dev
 reference`, `src/reference.rs`) and the inspector client (`strand-dev
-inspect`, `src/inspect/`; protocol and write-back in "M5 interfaces
-(wave 0a)").
+inspect`, `src/inspect/`; protocol and write-back in "M5
+interfaces").
 
 ### `strand-services`
 
@@ -3573,7 +3576,7 @@ itself.
   absent and `audio.*` answers at the schema's defaults.
 
 - **Auth, spectrum and capture feeds.**
-  - `auth` (`services/auth.rs`, schema
+  - `auth` (`auth.rs`, schema
     `strand-services-schema/src/auth.schema`, `AUTH`): its store runs a
     `strand_auth::Client` (helper started with `restore_in_child`,
     killed when the store stops); each conversation is a blocking task

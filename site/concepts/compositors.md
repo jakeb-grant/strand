@@ -46,11 +46,16 @@ is:
   surface's margins. Its fade still goes to the compositor, which only
   changes its opacity.
 
-Two cases still resize. A panel sized in any other way does so when its
-content or its written size changes ([A panel the size of what it
-holds](surfaces.md#a-panel-the-size-of-what-it-holds)), and a bar does
-when a shadow that a hover adds reaches past its edge, so keep a bar's
-shadows inside it.
+Three cases still resize:
+
+- A panel sized in any other way does so when its content or its written
+  size changes ([A panel the size of what it
+  holds](surfaces.md#a-panel-the-size-of-what-it-holds)).
+- A panel grows once, the first time a shadow needs more room than it
+  kept, when the shadow is chosen in its value (`shadow: a ? b : c`) or
+  read from a service. Writing the choice as a `when` avoids that.
+- A bar does when a shadow that a hover adds reaches past its edge, so
+  keep a bar's shadows inside it.
 
 What Strand cannot stop is the animation a compositor plays as a
 surface appears and disappears. No Wayland protocol lets a program ask

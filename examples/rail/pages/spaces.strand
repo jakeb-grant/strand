@@ -10,7 +10,7 @@ component SpacesPage(s: Screen) {
   let wins = ws?.windows ?? []
   let at = mine.index_of(w => w.id == ws?.id) ?? 0
   Sheet (ws == null ? "Workspaces" : "Workspace " + (ws?.name ?? "")) { sub: ws == null ? "" : wins.len == 0 ? "Empty" : wins.len == 1 ? "1 window" : num(wins.len, 0) + " windows"
-    hint: drawer.open ? "Enter goes there, Delete closes, Shift+Up and Down turn" : ""
+    hint: drawer.open ? "Enter goes there, Delete closes, Shift+Up and Down show another workspace" : ""
     on key "shift+down" { drawer.look = mine.skip(min(at + 1, mine.len - 1).round()).first?.id }
     on key "shift+up" { drawer.look = mine.skip(max(at - 1, 0).round()).first?.id }
     on key "delete" { for w in wins.skip(grid_of.selected_index ?? 0).take(1) { w.close() } }

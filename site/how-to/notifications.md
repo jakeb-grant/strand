@@ -8,6 +8,9 @@ by line.
 
 ## The file
 
+Save this as `toasts.strand` in your config directory, `~/.config/strand`.
+If you have no shell yet, start with [Running a shell](../start/running.md).
+
 ```strand file=toasts.strand
 // toasts.strand
 export state dnd = false persist
@@ -60,8 +63,9 @@ notify-send "Hello" "from Strand"
 
 Here a first notification arrives, a second comes under it, and the
 first is dismissed: it slides out while its height folds, and the card
-below slides up into its place. The panel grows and shrinks with its
-cards.
+below slides up into its place. The panel has a fixed `height` here, so
+that every frame of the picture is one size. The one you made above has
+none, and grows and shrinks with its cards.
 
 ```example toasts
 ```

@@ -9,7 +9,7 @@
 #
 # The sway renders with GLES2 on the render node, else Vulkan, else
 # pixman (decisions.md m5-infra, spike 1: GLES2 and Vulkan both start
-# on the laptop's Intel GPU and offer linux-dmabuf, which ANV's WSI
+# on an Intel GPU and offer linux-dmabuf, which ANV's WSI
 # needs to present). The renderer that started, as sway's log reports
 # it (GLES2 or Vulkan on renderD128), is exported as
 # STRAND_GPU_SWAY_RENDERER, so tests that start their own sway can

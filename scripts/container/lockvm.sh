@@ -26,8 +26,8 @@
 # Exit:  CMD's status; 125 when the guest stopped without one (a crash,
 #        a kernel panic or the timeout).
 #
-# The container gets /dev/kvm (decisions.md m4-owner: owner-approved for
-# this container only) and nothing else from the host: no /dev/dri, no
+# The container gets /dev/kvm (the maintainer allows it for this container
+# only: decisions.md m4-owner) and nothing else from the host: no /dev/dri, no
 # Wayland or D-Bus socket, no network in the guest. QEMU runs as the
 # host user.
 

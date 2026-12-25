@@ -590,7 +590,9 @@ impl<'a> Checker<'a> {
                         "redefined without `override`",
                     )
                     .add_secondary(f, sp, "defined here")
-                    .help = Some(format!("redefining a token is loud: `override {path}: …`"));
+                    .help = Some(format!(
+                        "to redefine it on purpose, write `override {path}: …`"
+                    ));
                 } else if schema.is_some_and(|t| t.palette) {
                     self.error(
                         "check::override_needed",
@@ -742,7 +744,7 @@ impl<'a> Checker<'a> {
                     span,
                     format!("`${p}` depends on itself"),
                 )
-                .help = Some("derived tokens must bottom out in the palette or a value".into());
+                .help = Some("a token may be made from other tokens, but not from itself: give one of these a value of its own, or one from the palette".into());
                 return Ty::Error;
             }
             EntryState::Pending => {}

@@ -65,8 +65,8 @@ Changing only the curve moves nothing.
 
 ## Coming and going: `enter` and `exit`
 
-`enter { … }` is where a node animates in from, and `exit { … }` where
-it animates to before it goes. Without an `exit`, a node leaves the way
+`enter { … }` is the pose a node animates in from, and `exit { … }` the
+pose it animates to before it goes. Without an `exit`, a node leaves the way
 it came.
 
 ```strand fragment

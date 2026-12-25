@@ -202,7 +202,7 @@ in full:
 
 7. **Clause keywords stay on the line** of what they extend: `key` (in `for`
    and keyed `state`), `persist`, `while`, `after` (in `on change`),
-   `extends`, `every` (in `poll` services), `rw`. The only clause keyword
+   `extends`, `every` (in `poll` services), `ok`, `rw`. The only clause keyword
    that may start a new line is `else` (rule 3).
 
 ## Files
@@ -364,7 +364,7 @@ are an error with a did-you-mean). Their arguments:
 | Source | Arguments |
 | --- | --- |
 | `dbus` | `system` or `session`, the bus name string, optionally an object path string |
-| `dir` | one expression: the directory's path (services-round) |
+| `dir` | one expression: the directory's path (decisions.md services-round) |
 | `file` | one expression: the path |
 | `listen` | one expression: the command (string or array) |
 | `poll` | one expression: the command, then `every` and an interval |
@@ -396,8 +396,8 @@ walks the document segment by segment; a string (`= "dc:creator"`, `=
 "@state"`) is one key segment exactly as written, never split on `.`
 (spec.md 5.6; decisions.md doc-formats).
 
-`-> type` (flex) makes the command's output the call's value, an
-`Async` of that type (spec.md 5.7); a `from dbus` method's action takes
+`-> type` makes the command's output the call's value, an `Async` of
+that type (spec.md 5.7; decisions.md flex); a `from dbus` method's action takes
 none (the parser reads one there, and the checker refuses it).
 
 ```
@@ -421,10 +421,10 @@ follows the parameters on the same line; a missing command is one
 hold, and the checks, are in spec.md 5.7 (decisions.md
 m6-w2-language).
 
-(proc-ok, proc-run) `ok` is a keyword only right after a command (an
-action's, or a source's after its `every`) on the same line, followed
-by a number (or a `-`, so `ok -1` is one `syntax::expected`), so a
-name `ok` elsewhere is still a name. Its statuses are integer literals
+`ok` is a keyword only right after a command (an action's, or a
+source's after its `every`) on the same line, followed by a number (or
+a `-`, so `ok -1` is one `syntax::expected`), so a name `ok` elsewhere
+is still a name (decisions.md proc-ok, proc-run). Its statuses are integer literals
 (`2.5` and `2s` are `syntax::expected`). The parser reads an
 `ok_clause` after any source and an `action_block` after any action,
 and the checker refuses those the spec does not allow
@@ -433,7 +433,7 @@ dbus` action; `check::block_with_result` on an action with `-> T`;
 `check::misplaced` for a block on a `from dbus` action). An action's block holds fields only, written as a
 service block's fields are; a `permit` or an `action` in it is
 `syntax::expected`. A parameter's type may be a list (`pkgs: [text]`),
-as anywhere a type is written (spec.md 5.7, proc-list).
+as anywhere a type is written (spec.md 5.7; decisions.md proc-list).
 
 ### Keyframes and play
 
@@ -450,7 +450,7 @@ on click { play shake }
 ```
 
 `play` is accepted both in handlers (play once on the enclosing node) and as
-a tree item; the checker decides what a tree-level `play` means.
+a tree item (play once when the node mounts; spec.md 6.6).
 
 ## Tree blocks
 
@@ -584,7 +584,7 @@ selector = HASH tree_block
 on click { ws.focus() }
 on scroll(dy) { audio.sink.volume -= dy * 0.05 }
 on drop(p: Pin, at: int) { pins.move(p.app, at) }
-on key "ctrl+n", "down" { results_next() }
+on key "ctrl+n", "down" { results.next() }
 on key "esc" (k) { back(k.repeat) }
 on notifications.received(n) { log.push(n) }
 on change audio.sink.volume, audio.sink.muted after 1.2s { shown = false }

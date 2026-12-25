@@ -29,12 +29,12 @@ scen=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --) shift; scen=("$@"); break ;;
-    -h | --help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,19p' "$0"; exit 0 ;;
     *) revs+=("$1"); shift ;;
   esac
 done
 if [ "${#revs[@]}" -lt 1 ] || [ "${#revs[@]}" -gt 2 ]; then
-  sed -n '2,17p' "$0"
+  sed -n '2,19p' "$0"
   exit 2
 fi
 [ "${#scen[@]}" -gt 0 ] || scen=(eval/scenarios/curated eval/scenarios/regressions)

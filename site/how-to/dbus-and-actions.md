@@ -9,14 +9,14 @@ then call them like functions, and `strand check` checks every call.
 
 ```strand file=services.strand
 // services.strand: what no built-in service does
-permit exec "hyprctl", "qalc", "wf-recorder"
+permit exec "grim", "qalc", "wf-recorder"
 
 service ppd from dbus system "net.hadess.PowerProfiles" {
   profile: text rw = ActiveProfile
   action hold(profile: text, reason: text, app: text) = HoldProfile
 }
 
-action dispatch(ws: int) ["hyprctl", "dispatch", "workspace", ws]
+action shot(file: path) ["grim", file]
 action calc(q: text) -> text ["qalc", "-t", q]
 action rec(file: path) ["wf-recorder", "-f", file]
 ```
@@ -29,8 +29,7 @@ bar Top {
   bg: $surface; font: $font.ui; color: $fg
   split { pad: 0, $space.3
     start { gap: $space.2
-      button "1" { on click { dispatch(1) } }
-      button "2" { on click { dispatch(2) } }
+      button "Screenshot" { on click { shot("~/Pictures/shot.png") } }
     }
     center { gap: $space.2
       input { width: 160; text: <-> query; placeholder: "2 + 2" }
@@ -70,8 +69,8 @@ Strand's built-in `power` service already reads and sets the profile
   however long the daemon takes.
 - **Its name without a call is its state.** `ppd.hold.running` is true
   while a call waits for its answer. When the daemon refuses one,
-  `ppd.hold.error` is its error name and message (bolt, asked for an
-  `EnrollDevice` of a device it has, gives
+  `ppd.hold.error` is its error name and message (bolt, the Thunderbolt
+  daemon, told to enroll a device it already has, gives
   `org.freedesktop.bolt.Error.Exists: device already stored`), so the
   shell can say why: `text ppd.hold.error ?? ""`. A new call clears it,
   as does an answer without an error. `.error` also says when the call
@@ -94,7 +93,8 @@ A field follows its property as the daemon signals each change. Some
 properties change without a signal, and the object's introspection
 says so (logind's `Docked` is one). Strand warns about a field bound
 to such a property, `check::dbus_unfollowed`, because it would keep the
-value it read at start; read it some other way, or with `from poll`.
+value it read at start. Read it from something that does signal, or with
+`from poll`, running `busctl get-property …` every few seconds.
 
 ### The laptop's lid
 
@@ -111,24 +111,29 @@ service upower from dbus system "org.freedesktop.UPower" {
 on change upower.lid_closed { if upower.lid_closed { session.lock() } }
 ```
 
+`session.lock()` asks the system to lock the session, and the locker you
+run answers. If that is a Strand `lock` of your own, add
+`on session.lock_requested { locked = true }` beside it, where `locked`
+is the state that opens it ([Level 4 of the
+guide](../../docs/guide/level-4.md#a-lock-screen)).
+
 `lid_present` is false on a machine without a lid, and `on_battery`
 is true while it runs from its battery (the built-in
 `battery.on_battery` says the same, without declaring anything).
 
 ## A declared action runs a command
 
-`action dispatch(ws: int) ["hyprctl", "dispatch", "workspace", ws]`
-declares a command once, at the top level of a file. `dispatch(1)` in a
-handler runs it.
+`action shot(file: path) ["grim", file]` declares a command once,
+at the top level of a file. `shot("~/Pictures/shot.png")` in a handler
+runs it, and `grim` saves a picture of the screen there.
 
 - **The command is a list.** Its first item is the program, written
   out; the others are texts and the action's parameters. Each
   parameter is exactly one argument, never split on spaces (a list
   parameter one argument per item), and no shell stands between Strand
   and the program. A `path` parameter's
-  `~/…` is your home folder, as everywhere Strand takes a path, so
-  `rec("~/Videos/a.mp4")` with `action rec(file: path)` records there;
-  a `text` parameter is passed as written.
+  `~/…` is your home folder, as everywhere Strand takes a path; a `text`
+  parameter is passed as written.
 - **`permit exec` lists the programs a config may run.** An action
   whose program it does not allow is a load error. `strand check`
   lists every action with its command, so you can see what a config

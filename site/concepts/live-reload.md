@@ -44,7 +44,8 @@ monitor and survives a reload.
 ## Changed defaults
 
 A cell takes a new default only if it still holds the old one. If you
-changed it, it keeps your value, and the reload overlay says so:
+changed it, it keeps your value, and an overlay on screen says so. Click
+`[reset]` there to take the new default:
 
 ```text
 launcher.query: kept "fir" (default changed) [reset]

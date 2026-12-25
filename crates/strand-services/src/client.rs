@@ -1553,7 +1553,7 @@ impl<S: Service> ClientInner<S> {
         if ended {
             if self.retry.get().is_some() {
                 return Err(Error::failed(format!(
-                    "`{}` is not running: its body failed and restarts after a backoff",
+                    "`{}` is not running: it failed and restarts after a backoff",
                     self.name
                 )));
             }
@@ -2397,7 +2397,7 @@ fn keyed_records<S: Service>() -> Vec<(usize, String)> {
 
 /// The run's channel closed under a message: its body just ended.
 fn not_running(name: &str) -> Error {
-    Error::failed(format!("`{name}` is not running (its body ended)"))
+    Error::failed(format!("`{name}` is not running (it stopped)"))
 }
 
 /// A service as the language side drives it, by field index and name

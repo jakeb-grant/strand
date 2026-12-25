@@ -4,20 +4,24 @@
 // note the song. To reorder them, move the `Door`s below.
 
 component Status(s: Screen) {
+  state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
   col { gap: 2; align: center
     if media.title != null {
       Door player { s: s; glyph: media.playing ? "music_note" : "music_off"; dim: !media.playing
-        on scroll(dy) { if dy > 0 { media.next() } else { media.previous() } } }
+        on scroll(dy) {
+          turned += dy
+          if turned >= 1 { media.next(); turned = 0 } else if turned <= -1 { media.previous(); turned = 0 }
+        } }
     }
     Door notes { s: s; count: notifications.count; dim: notifications.count == 0
       glyph: notifications.dnd ? "notifications_paused" : "notifications" }
     Door networks { s: s; glyph: net_glyph; dim: !network.connected }
     Door sound { s: s; glyph: sound_glyph(audio.sink.volume, audio.sink.muted); dim: audio.sink.muted
-      on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - (dy > 0 ? 1 : -1) * 0.05, 0, 1) }
+      on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - dy * 0.05, 0, 1) }
       on middle { audio.sink.muted = !audio.sink.muted } }
     Door machine { s: s; glyph: battery.present ? battery_glyph : "power_settings_new"
       alarm: battery.present && !battery.charging && battery.percent <= 0.15
-      on scroll(dy) { if brightness.available { brightness.level = clamp(brightness.level - (dy > 0 ? 1 : -1) * 0.05, 0.02, 1) } } }
+      on scroll(dy) { if brightness.available { brightness.level = clamp(brightness.level - dy * 0.05, 0.02, 1) } } }
   }
 }
 

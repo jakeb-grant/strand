@@ -1,37 +1,35 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "docs-dbus"
 verdict good
-note "the D-Bus how-to's two files with the profile given and calc answered: 2, 2 +, 2 + 2 typed with the result beside it (2, then 4), a click on Record makes it Stop; checked in light and dark"
-date 2026-10-27
-rev "06f5c019+changes"
+note "a Screenshot button (grim) in place of the two hyprctl workspace buttons, which current Hyprland refuses; the profile, the sum typed and answered (2, then 4) and Record turning to Stop are as before; every frame looked at in light and dark"
+date 2026-12-25
+rev "85897a65+changes"
 approver "claude"
-scenario c0b61c43050574cf
-seal cb048c989627386a
+scenario a77a9a21fa4a569f
+seal 479a1d6bce864e0e
 S1 0 - "bar Top"
-N0 "|bar.strand:11:5|[Mock | DP-1]#0" "center@bar.strand:11"
-N1 "|bar.strand:12:7|[Mock | DP-1]#0" "input(\"\")"
-N2 "|bar.strand:13:7|[Mock | DP-1]#0" "text(\"\")"
-N3 "|bar.strand:15:5|[Mock | DP-1]#0" "end@bar.strand:15"
-N4 "|bar.strand:16:7|[Mock | DP-1]#0" "button(\"balanced\")"
-N5 "|bar.strand:17:7|[Mock | DP-1]#1" "button(\"Record\")"
+N0 "|bar.strand:10:5|[Mock | DP-1]#0" "center@bar.strand:10"
+N1 "|bar.strand:11:7|[Mock | DP-1]#0" "input(\"\")"
+N2 "|bar.strand:12:7|[Mock | DP-1]#0" "text(\"\")"
+N3 "|bar.strand:14:5|[Mock | DP-1]#0" "end@bar.strand:14"
+N4 "|bar.strand:15:7|[Mock | DP-1]#0" "button(\"balanced\")"
+N5 "|bar.strand:16:7|[Mock | DP-1]#1" "button(\"Record\")"
 N6 "|bar.strand:3:1|[Mock | DP-1]#0" "bar@bar.strand:3"
 N7 "|bar.strand:6:3|[Mock | DP-1]#0" "split@bar.strand:6"
 N8 "|bar.strand:7:5|[Mock | DP-1]#0" "start@bar.strand:7"
-N9 "|bar.strand:8:7|[Mock | DP-1]#0" "button(\"1\")"
-N10 "|bar.strand:9:7|[Mock | DP-1]#1" "button(\"2\")"
+N9 "|bar.strand:8:7|[Mock | DP-1]#0" "button(\"Screenshot\")"
 k0 p1
 s1 z=640,32
-n0 x=236 y=0 w=168 h=32 ord=5
-n1 x=236 y=8 w=160 h=17 txt=S ord=6 ink=236.5,10,28.5,9.5 fg=231917a6 gl=["2\u0020+\u00202"]
-n2 x=404 y=16 w=0 h=0 txt=S ord=7
-n3 x=404 y=0 w=224 h=32 ord=8
-n4 x=485 y=5 w=73 h=23 txt=S ord=9 ink=495.5,11,51.5,10 bg=ebe4e2ff fg=231917ff gl=["balanced"]
-n5 x=566 y=5 w=62 h=23 txt=S ord=10 ink=577,11,40.5,10 bg=ebe4e2ff fg=231917ff gl=["Record"]
+n0 x=236 y=0 w=168 h=32 ord=4
+n1 x=236 y=8 w=160 h=17 txt=S ord=5 ink=236.5,10,28.5,9.5 fg=231917a6 gl=["2\u0020+\u00202"]
+n2 x=404 y=16 w=0 h=0 txt=S ord=6
+n3 x=404 y=0 w=224 h=32 ord=7
+n4 x=485 y=5 w=73 h=23 txt=S ord=8 ink=495.5,11,51.5,10 bg=ebe4e2ff fg=231917ff gl=["balanced"]
+n5 x=566 y=5 w=62 h=23 txt=S ord=9 ink=577,11,40.5,10 bg=ebe4e2ff fg=231917ff gl=["Record"]
 n6 x=0 y=0 w=640 h=32 bg=fff8f6ff
 n7 x=0 y=0 w=640 h=32 ord=1
 n8 x=12 y=0 w=224 h=32 ord=2
-n9 x=12 y=5 w=28 h=23 txt=S ord=3 ink=23,11.5,6.5,9 bg=ebe4e2ff fg=231917ff gl=["1"]
-n10 x=48 y=5 w=28 h=23 txt=S ord=4 ink=59,11,6.5,9.5 bg=ebe4e2ff fg=231917ff gl=["2"]
+n9 x=12 y=5 w=86 h=23 txt=S ord=3 ink=22.5,11,65.5,10 bg=ebe4e2ff fg=231917ff gl=["Screenshot"]
 k1
 n1 ink=236.5,10,6.5,9.5 fg=231917ff gl=["2"]
 k2

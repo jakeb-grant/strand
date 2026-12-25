@@ -279,7 +279,10 @@ impl<'a> Checker<'a> {
                 let shown = self.types.show(&ty);
                 self.error(
                     "check::reserved_field",
-                    format!("`{}.{name}` is its run's already", a.name.name),
+                    format!(
+                        "`{}.{name}` is taken: every run of an action has `{name}`",
+                        a.name.name
+                    ),
                     f.name.span,
                     "a member of every action's run",
                 )

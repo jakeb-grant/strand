@@ -73,7 +73,9 @@ node.
 **`enum Kind { volume, brightness }` declares your own set of
 choices.** `state kind = volume` starts as one of them. Wherever Strand
 knows a `Kind` is expected, you write the bare name: `kind = brightness`,
-`kind == volume`.
+`kind == volume`. The two `state`s here are at the top of the file, not in
+a component, so there is one of each for the whole shell, not one per
+monitor.
 
 **`on change a, b { … }` runs when a value changes.** The first handler
 runs when the volume or the mute switch changes, from anywhere: your
@@ -98,8 +100,8 @@ what you write and `let` for what follows from it.
 (or 0 while muted); otherwise the brightness. `meter level` draws it as
 a filled bar, empty at 0 and full at 1; a value with other ends takes a
 `range` (`meter memory.used { range: 0, memory.total }`), and
-`range: auto` scales the bar from 0 to a round number (1, 2, 5, 10, 20,
-…) above the largest value it showed in the last minute.
+`range: auto` scales the bar from 0 to a round number (…, 0.5, 1, 2, 5,
+10, …) above the largest value it showed in the last minute.
 `text pct(level)` draws it as a percentage in a fixed-width font, `4ch`
 wide, so the digits do not jump.
 
@@ -231,6 +233,9 @@ back), use `on change … after` and check the condition in the body:
 on change card.hover after 200ms { if !card.hover { open = false } }
 ```
 
+Here `card` is the `id:` of the node to watch, as `popout` was in
+level 3, and `open` is a `state` of yours.
+
 There is a repeating twin, `every T while cond { … }`, which runs every
 `T` while `cond` holds. The lock screen below uses one.
 
@@ -312,8 +317,12 @@ after another, 80 ms apart, instead of all at once.
 
 A card can show more of what the sender says: `meter n.progress ?? 0`
 for a download's progress (0 to 1), `n.category` (`email.arrived`) to
-pick an icon, and, when `n.can_reply` is true (a chat app), an `input`
-whose `on activate { n.reply(draft) }` sends the reply back to the app.
+pick an icon, and, when `n.can_reply` is true (a chat app), a field to
+answer in: an `input`, as in the launcher below, with `text: <-> draft`
+(a `state draft = ""` in `Toast`) and `on activate { n.reply(draft) }`,
+which sends the reply back to the app when you press Return. To type in
+it, change the panel's `keyboard: none` to `keyboard: on_demand`, which
+gives a surface the keyboard when you click it.
 `n.can_activate` says whether the sender gave a default action. Without
 one, `n.activate()` only closes the card, or does nothing if the sender
 marked the notification resident (it stays after its actions are used).
@@ -477,6 +486,11 @@ key to:
 strand set lock.locked true
 ```
 
+Press the key: every monitor is covered, with the time and a password
+field. Type your password and press Return: "Checking..." counts its dots
+while the password is checked, and the session unlocks. A wrong password
+says so and empties the field.
+
 An idle daemon can run the same command. Locking before the machine
 sleeps needs care: `strand set` returns as soon as `locked` is written,
 and the compositor puts the lock up a moment later. If the machine
@@ -489,16 +503,15 @@ time to come up:
 swayidle -w before-sleep 'strand set lock.locked true && sleep 1'
 ```
 
+Some programs ask the system to lock the session instead, as
+`loginctl lock-session` and `session.lock()` do. For your lock to answer
+them, add `on session.lock_requested { locked = true }` to
+`lock.strand`.
+
 To lock after ten idle minutes without a daemon, add to `lock.strand`:
 `on change idle.after(600s) { if idle.after(600s) { locked = true } }`.
 Locking before the machine sleeps still needs swayidle's
 `before-sleep`, as above.
-
-Press the key:
-every monitor is covered, with the time and a password field. Type your
-password and press Return: "Checking..." counts its dots while the
-password is checked, and the session unlocks. A wrong password says so
-and empties the field.
 
 **`lock { … }` is the lock screen.** It uses the compositor's session
 lock (`ext-session-lock`), so while it is up nothing else on your
@@ -669,10 +682,11 @@ is not installed or Strand runs outside a login session); once that
 agent goes, Strand takes over. A bar can say so:
 `if !polkit.available { text polkit.error }`.
 
-`strand report` saves a recording of what the shell just did, for
-[reporting a glitch](../../site/tools/reporting.md). While this dialog
-or the lock shows, nothing is recorded and `strand report` refuses to
-save one. `strand call`, which runs an action from a terminal, refuses
+`strand report` with a few words after it saves a recording of what the
+shell just did, for [reporting a
+glitch](../../site/tools/reporting.md). While this dialog or the lock
+shows, nothing is recorded and `strand report` refuses to save one.
+`strand call`, which runs an action from a terminal, refuses
 `polkit`'s: a password is typed into the dialog, never sent from a
 terminal.
 

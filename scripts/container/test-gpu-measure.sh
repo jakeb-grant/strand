@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Static checks of scripts/gpu-measure.sh, which is owner-run only and
-# never run by an agent or CI (it starts a client on the live session):
+# Static checks of scripts/gpu-measure.sh, which the maintainer runs by
+# hand and no agent or CI job runs (it starts a client on the live session):
 # it parses, carries the header, and refuses before anything else
 # unless STRAND_OWNER_GPU_MEASURE=1. Nothing here executes it; only its
 # summary-header function runs alone, with no session and a fake PATH.

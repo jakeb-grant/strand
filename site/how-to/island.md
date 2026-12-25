@@ -7,6 +7,9 @@ card under it while the island is open.
 
 ## The file
 
+Save this as `island.strand` in your config directory, `~/.config/strand`.
+If you have no shell yet, start with [Running a shell](../start/running.md).
+
 ```strand file=island.strand
 // island.strand: one box, and what it holds decides its size
 let morph = spring(620, 0.92)
