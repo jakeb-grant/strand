@@ -30,6 +30,14 @@
 //!   SIGTERM).
 //! - `cancel()` is `cancel_session`.
 //!
+//! (public-release review) `start_session` is the one request whose
+//! success nothing takes back: greetd has scheduled the session, takes no
+//! other login from this greeter, and ends the greeter itself five
+//! seconds later. So a `login` or `cancel` that arrives while it is in
+//! flight waits for its answer and never drops it: a success still ends
+//! the greeter, the action dropped; a refusal is not shown, and the
+//! action runs then.
+//!
 //! Without `$GREETD_SOCK` (Strand is not greetd's greeter) `available` is
 //! false and every action says so in `error`. A lost connection ends the
 //! run with an error, which the contract retries. `greetd` is one of
@@ -344,6 +352,12 @@ struct Flow {
     configuring: bool,
     /// The user being logged in, asked again after a refused answer.
     user: String,
+    /// (public-release review) The last `login` or `cancel` that arrived
+    /// while `start_session` was in flight. greetd may already have
+    /// scheduled the session, which no request takes back, so that
+    /// answer is never made stale: a success ends the greeter and drops
+    /// this, a refusal runs it.
+    after_start: Option<GreetdAction>,
 }
 
 impl Flow {
@@ -552,6 +566,18 @@ fn answered(cx: &mut Cx<Greetd>, flow: &mut Flow, config: &GreetdConfig, r: Resp
         // A dropped login's: a cancel follows in the outbox.
         return true;
     }
+    // (public-release review) What waited for this start's answer: dropped
+    // when greetd took the session, run now when it did not (the refusal
+    // is the dropped login's, and not shown).
+    if sent == Sent::Start
+        && let Some(waiting) = flow.after_start.take()
+        && r != Response::Success
+    {
+        if let Response::Error { description, .. } = &r {
+            log::info!("greetd: {description}");
+        }
+        return act(cx, flow, waiting);
+    }
     match (sent, r) {
         (Sent::Cancel, _) => {
             flow.configuring = false;
@@ -596,6 +622,7 @@ fn answered(cx: &mut Cx<Greetd>, flow: &mut Flow, config: &GreetdConfig, r: Resp
                 s.busy = false;
                 s.failed = true;
                 s.prompt.clear();
+                s.echo = false;
                 s.error = description;
             })
         }
@@ -645,7 +672,10 @@ fn answered(cx: &mut Cx<Greetd>, flow: &mut Flow, config: &GreetdConfig, r: Resp
                 flow.outbox.push_back(Out::Start(cmd));
             }
             cx.update(|s| {
+                // (public-release review) `echo` goes with the question
+                // it was for, here and wherever the prompt is cleared.
                 s.prompt.clear();
+                s.echo = false;
                 s.busy = starting;
                 s.failed = false;
                 s.error.clear();
@@ -656,6 +686,14 @@ fn answered(cx: &mut Cx<Greetd>, flow: &mut Flow, config: &GreetdConfig, r: Resp
 
 /// An action from the config.
 fn act(cx: &mut Cx<Greetd>, flow: &mut Flow, a: GreetdAction) -> bool {
+    // (public-release review) A start in flight is never dropped: see
+    // `Flow::after_start`.
+    if flow.inflight == Some(Sent::Start)
+        && matches!(a, GreetdAction::Login { .. } | GreetdAction::Cancel)
+    {
+        flow.after_start = Some(a);
+        return true;
+    }
     match a {
         GreetdAction::Login { user } => {
             flow.drop_login();
@@ -677,6 +715,7 @@ fn act(cx: &mut Cx<Greetd>, flow: &mut Flow, a: GreetdAction) -> bool {
                 flow.outbox.push_back(Out::Answer(Some(answer)));
                 return cx.update(|s| {
                     s.prompt.clear();
+                    s.echo = false;
                     s.busy = true;
                     s.failed = false;
                     s.error.clear();

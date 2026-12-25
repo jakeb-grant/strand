@@ -4629,3 +4629,41 @@ page   = "site/how-to/your-own-control.md"
 text   = "turns the pointer's angle round the centre into a value with `atan2`"
 source = ['crates/strand-compiler/tests/fixtures/flex/knob.strand "clamp(((atan2(y - 50, x - 50) - 135deg + 360deg) % 360deg) / 270deg, 0, 1)"']
 proof  = "crates/strand-compiler/tests/pointer.rs::knob_turns_by_the_pointer_angle"
+
+# --- public-release: a lock needs a supervisor ---
+[[claim]]
+page   = "site/start/running.md"
+text   = "locked when its locker goes away, so with Strand gone there is no"
+source = ['docs/architecture.md "the session locked with no password field until strand starts again;"']
+proof  = "crates/strand/tests/lock.rs::a_supervised_strand_dying_while_locked_keeps_the_session_locked (the lock VM)"
+
+[[claim]]
+page   = "site/start/running.md"
+text   = "locked and shows a built-in password field. On Hyprland, also turn on"
+source = ['crates/strand/tests/lock.rs "strand shows the built-in password field hides it. Then a crash loop:"']
+proof  = "crates/strand/tests/lock.rs::a_supervised_strand_dying_while_locked_keeps_the_session_locked (the lock VM, sway); the Hyprland option is Hyprland's own, as its documentation describes it, not tested here"
+
+[[claim]]
+page   = "site/start/running.md"
+text   = "Restart=on-failure"
+source = ['docs/architecture.md "Restart=on-failure"', '''docs/architecture.md "`StartLimitIntervalSec=0` keeps a crash loop from ending the lock's"''']
+proof  = "crates/strand/tests/lock.rs::the_supervisor_gives_up_as_systemd_does_unless_the_unit_lifts_the_limit"
+
+# --- public-release: checking a download ---
+[[claim]]
+page   = "site/start/install.md"
+text   = "beside it. Both come from the same release, so a match shows the"
+source = ['scripts/install.sh "if fetch "$url.sha256" "$archive.sha256" && fetch "$url" "$archive"; then"']
+proof  = "read: the checksum file is fetched from the archive's own URL with .sha256 added"
+
+[[claim]]
+page   = "site/start/install.md"
+text   = "signed by GitHub that this repository's CI built that file from a"
+source = ['.github/workflows/ci.yml "subject-path: ${{ runner.temp }}/dist/strand-*.tar.gz"', '.github/workflows/ci.yml "attestations: write"']
+proof  = "read; the first attested build is the first edge build after this change, to be checked with `gh attestation verify` once it is published"
+
+[[claim]]
+page   = "site/start/install.md"
+text   = "sh install.sh --from strand-0.2.0-x86_64-linux.tar.gz"
+source = ['scripts/install.sh "--from FILE     a release archive already downloaded, with FILE.sha256"']
+proof  = "scripts/release/test-install.sh (CI's package job) installs with --from"

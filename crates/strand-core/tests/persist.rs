@@ -1458,3 +1458,27 @@ fn a_reload_write_to_a_keyed_cell_is_keyed_and_does_not_fire_on_change() {
     rt.flush();
     assert_eq!(*fired.borrow(), 1, "a real change still fires");
 }
+
+/// (public-release review) A persisted value is readable by its owner
+/// alone, in a directory Strand did not make as in one it did: a file
+/// from an earlier version that others could read is replaced by one
+/// they cannot.
+#[test]
+fn a_persisted_file_is_readable_only_by_its_owner() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new("modes");
+    // The directory made by hand, open to all, before Strand writes.
+    let dir = tmp.0.join("persist");
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    let store = tmp.store();
+    store.save("notes.kept", b"0", b"a secret").unwrap();
+    let file = store.file_of("notes.kept").unwrap();
+    assert!(file.starts_with(&dir), "{file:?}");
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&file), 0o600);
+    // One left readable by all is replaced private.
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    store.save("notes.kept", b"0", b"another").unwrap();
+    assert_eq!(mode(&file), 0o600);
+}

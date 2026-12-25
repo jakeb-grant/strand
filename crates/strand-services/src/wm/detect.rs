@@ -68,6 +68,21 @@ pub fn detect() -> Option<Backend> {
 /// variables, so when several remain the one `XDG_CURRENT_DESKTOP` names
 /// wins, then Hyprland, niri, sway in that order.
 pub fn detect_with(env: impl Fn(&str) -> Option<OsString>) -> Option<Backend> {
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    let me = unsafe { libc::geteuid() };
+    detect_in(env, Path::new("/tmp"), me)
+}
+
+/// (public-release review) `dir` is a directory `uid` owns: itself, not a
+/// link to one.
+fn owned_dir(dir: &Path, uid: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && m.uid() == uid)
+}
+
+/// [`detect_with`], with the directory Hyprland before 0.40 kept its
+/// sockets under (`/tmp`) and the user they must be `uid`'s.
+fn detect_in(env: impl Fn(&str) -> Option<OsString>, tmp: &Path, uid: u32) -> Option<Backend> {
     let mut found = Vec::new();
     if let Some(sig) = env("HYPRLAND_INSTANCE_SIGNATURE").filter(|s| !s.is_empty()) {
         let sig = sig.to_string_lossy().into_owned();
@@ -75,8 +90,15 @@ pub fn detect_with(env: impl Fn(&str) -> Option<OsString>) -> Option<Backend> {
         if let Some(rt) = env("XDG_RUNTIME_DIR").filter(|s| !s.is_empty()) {
             candidates.push(Backend::hyprland_in(Path::new(&rt), &sig));
         }
-        // Before 0.40 the sockets lived under /tmp/hypr.
-        candidates.push(Backend::hyprland_in(Path::new("/tmp"), &sig));
+        // Before 0.40 the sockets lived under /tmp/hypr. (public-release
+        // review) Anyone may write in /tmp, and an instance's signature
+        // is no secret: another user could make the directory first and
+        // answer as the compositor (window titles asked of it, every
+        // dispatch sent to it). So only a directory this user owns is
+        // taken, as the one Hyprland made for them is.
+        if owned_dir(&tmp.join("hypr").join(&sig), uid) {
+            candidates.push(Backend::hyprland_in(tmp, &sig));
+        }
         if let Some(b) = candidates.into_iter().find(Backend::socket_exists) {
             found.push(b);
         }
@@ -174,5 +196,56 @@ mod tests {
         .unwrap();
         assert_eq!(b.kind(), CompositorKind::Sway);
         assert_eq!(detect_with(env(&[])), None);
+    }
+
+    /// (public-release review) Hyprland's old place for its sockets,
+    /// `/tmp/hypr/<signature>`, is one anyone can make: it is used only
+    /// when this user owns that directory.
+    #[test]
+    fn hyprlands_tmp_sockets_are_used_only_from_this_users_directory() {
+        use std::os::unix::fs::MetadataExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let hypr = tmp.path().join("hypr/abc");
+        std::fs::create_dir_all(&hypr).unwrap();
+        let _h = UnixListener::bind(hypr.join(".socket2.sock")).unwrap();
+        let me = std::fs::metadata(&hypr).unwrap().uid();
+        let vars = [("HYPRLAND_INSTANCE_SIGNATURE", Path::new("abc"))];
+        assert_eq!(
+            detect_in(env(&vars), tmp.path(), me),
+            Some(Backend::Hyprland {
+                requests: hypr.join(".socket.sock"),
+                events: hypr.join(".socket2.sock")
+            })
+        );
+        // The same directory, were it another user's.
+        assert!(!owned_dir(&hypr, me.wrapping_add(1)));
+        assert_eq!(detect_in(env(&vars), tmp.path(), me.wrapping_add(1)), None);
+        // A link to a directory is not the directory: another user's
+        // `/tmp/hypr` could hold one to anything of this user's.
+        std::os::unix::fs::symlink(&hypr, tmp.path().join("hypr/linked")).unwrap();
+        assert!(tmp.path().join("hypr/linked/.socket2.sock").exists());
+        assert_eq!(
+            detect_in(
+                env(&[("HYPRLAND_INSTANCE_SIGNATURE", Path::new("linked"))]),
+                tmp.path(),
+                me
+            ),
+            None
+        );
+        // The runtime directory is this user's by what it is: taken as
+        // it was, whoever `/tmp` would have had to belong to.
+        let rt = tempfile::tempdir().unwrap();
+        let own = rt.path().join("hypr/abc");
+        std::fs::create_dir_all(&own).unwrap();
+        let _o = UnixListener::bind(own.join(".socket2.sock")).unwrap();
+        let b = detect_in(
+            env(&[
+                ("XDG_RUNTIME_DIR", rt.path()),
+                ("HYPRLAND_INSTANCE_SIGNATURE", Path::new("abc")),
+            ]),
+            tmp.path(),
+            me.wrapping_add(1),
+        );
+        assert_eq!(b, Some(Backend::hyprland_in(rt.path(), "abc")));
     }
 }

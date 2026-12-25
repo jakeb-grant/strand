@@ -396,9 +396,14 @@ answers again: the headline, then what `sensors` printed on stderr,
 sensor(s) not found!`` (spec.md 5.8).
 
 **`permit exec` lists the programs your config may run.** A service
-that runs a command (`from poll` of a command, or `from listen`) is an
-error without it, so a shared config can never run a program you did
-not allow. `permit exec` with no list allows any.
+that runs a command (`from poll` of a command, or `from listen`), an
+action and a `file`'s `run:` are errors without it, so the programs a
+config starts are all named in one place you can read. `permit exec`
+with no list allows any. The permit is written in the config itself:
+it shows you what a config someone shared would run, and stops
+nothing its author chose to allow. A config can also write files,
+call D-Bus methods and launch apps with no permit, so read one before
+running it as you would a shell script.
 
 **`from listen`** runs a command and reads each line it prints as an
 update, for programs that report changes as they happen:

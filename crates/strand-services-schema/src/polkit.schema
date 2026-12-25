@@ -1,6 +1,10 @@
 /// A program asking polkit for something that needs a password first
 /// (`pkexec`, a settings page changing the system): what the dialog
-/// shows. `polkit.request` is the one being answered.
+/// shows. `polkit.request` is the one being answered. The texts the
+/// asking program chose (`action_id`, `message`, `command`) are given on
+/// one line, in the order written: control characters are spaces, the
+/// characters that reorder or hide text are left out, and one over 512
+/// characters ends in `…`.
 record PolkitRequest {
   /// The polkit action asked for (`org.freedesktop.policykit.exec`).
   action_id: text
@@ -26,7 +30,7 @@ record PolkitRequest {
   /// reader waiting).
   prompt: text
   /// The answer to `prompt` may be shown as it is typed (PAM asks for
-  /// a name, not a secret).
+  /// a name, not a secret); false while `prompt` is "".
   echo: bool
   /// What PAM last told the user, as it said it ("Place your finger on
   /// the fingerprint reader"), or "".
@@ -39,8 +43,8 @@ record PolkitRequest {
 /// (unless another agent already is, which it leaves be), and each
 /// request polkit sends becomes `request` until it is answered,
 /// cancelled, or withdrawn by the program. The password goes to polkit's
-/// own helper (`polkit-agent-helper-1`), never checked by Strand, and is
-/// wiped once sent. A panel shows it:
+/// own helper (`polkit-agent-helper-1`), never checked by Strand, and
+/// the service's copy of it is wiped once sent. A panel shows it:
 /// `panel Polkit { open: polkit.request != null; keyboard: exclusive … }`.
 service polkit {
   /// The request being answered, or null when none waits. Null for a

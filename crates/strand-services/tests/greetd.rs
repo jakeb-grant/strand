@@ -11,7 +11,9 @@
 //! its first question only when that one is secret), `start` held until
 //! the login succeeds and then ending the greeter, a second login
 //! cancelling the first, `cancel`, the actions' refusals, a socket root
-//! does not serve sent nothing, and no `$GREETD_SOCK`.
+//! does not serve sent nothing, no `$GREETD_SOCK`, and (public-release
+//! review) a `login` or `cancel` sent while `start_session` is in flight
+//! never dropping the session greetd took.
 //!
 //! `greetd::configure` is process-wide: the tests take [`LOCK`].
 
@@ -20,7 +22,7 @@ mod support;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -37,6 +39,7 @@ fn script(user: &str) -> Vec<(&'static str, &'static str)> {
     match user {
         "alice" => vec![("info", "Welcome, alice"), ("secret", "Password: ")],
         "bob" => vec![("visible", "Token: "), ("secret", "Password: ")],
+        "erin" => vec![("visible", "Code: ")],
         _ => vec![("secret", "Password: ")],
     }
 }
@@ -44,7 +47,7 @@ fn script(user: &str) -> Vec<(&'static str, &'static str)> {
 /// The right answer to each question.
 fn right(text: &str) -> &'static str {
     match text {
-        "Token: " => "123",
+        "Token: " | "Code: " => "123",
         "Password: " => "right",
         _ => "",
     }
@@ -90,6 +93,9 @@ fn write_frame(s: &mut UnixStream, v: &Value) {
 struct FakeGreetd {
     path: PathBuf,
     seen: Arc<Mutex<Vec<Value>>>,
+    /// While set, `start_session` is read but not answered: a start in
+    /// flight for as long as a test wants one.
+    hold_start: Arc<AtomicBool>,
     _dir: tempfile::TempDir,
 }
 
@@ -100,16 +106,19 @@ impl FakeGreetd {
         let listener = UnixListener::bind(&path).unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
+        let hold_start = Arc::new(AtomicBool::new(false));
+        let hold = hold_start.clone();
         std::thread::spawn(move || {
             for s in listener.incoming() {
                 let Ok(s) = s else { return };
-                let log = log.clone();
-                std::thread::spawn(move || serve(s, &log));
+                let (log, hold) = (log.clone(), hold.clone());
+                std::thread::spawn(move || serve(s, &log, &hold));
             }
         });
         FakeGreetd {
             path,
             seen,
+            hold_start,
             _dir: dir,
         }
     }
@@ -127,9 +136,13 @@ impl FakeGreetd {
 }
 
 /// greetd's handling of one greeter connection (server.rs and
-/// context.rs of greetd 0.9, with PAM replaced by [`script`]).
-fn serve(mut s: UnixStream, log: &Mutex<Vec<Value>>) {
+/// context.rs of greetd 0.9, with PAM replaced by [`script`]). A started
+/// session is scheduled, as greetd's is: no request takes it back, and no
+/// other is created beside it. A session whose command is `refused` does
+/// not start.
+fn serve(mut s: UnixStream, log: &Mutex<Vec<Value>>, hold_start: &AtomicBool) {
     let mut configuring: Option<Configuring> = None;
+    let mut scheduled = false;
     while let Some(req) = read_frame(&mut s) {
         log.lock().unwrap().push(req.clone());
         let resp = match req["type"].as_str().unwrap() {
@@ -138,6 +151,8 @@ fn serve(mut s: UnixStream, log: &Mutex<Vec<Value>>) {
                 std::thread::sleep(Duration::from_millis(100));
                 if configuring.is_some() {
                     error("error", "a session is already being configured")
+                } else if scheduled {
+                    error("error", "a session is already scheduled")
                 } else {
                     let c = Configuring {
                         user: req["username"].as_str().unwrap().to_string(),
@@ -169,13 +184,24 @@ fn serve(mut s: UnixStream, log: &Mutex<Vec<Value>>) {
                     }
                 }
             },
-            "start_session" => match configuring.take() {
-                None => error("error", "no session active"),
-                Some(c) if c.step < script(&c.user).len() || c.dead => {
-                    error("error", "session is not ready")
+            "start_session" => {
+                while hold_start.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
                 }
-                Some(_) => json!({"type": "success"}),
-            },
+                match configuring.take() {
+                    None => error("error", "no session active"),
+                    Some(c) if c.step < script(&c.user).len() || c.dead => {
+                        error("error", "session is not ready")
+                    }
+                    Some(_) if req["cmd"][0] == "refused" => {
+                        error("error", "the session could not be started")
+                    }
+                    Some(_) => {
+                        scheduled = true;
+                        json!({"type": "success"})
+                    }
+                }
+            }
             "cancel_session" => {
                 configuring = None;
                 json!({"type": "success"})
@@ -474,6 +500,84 @@ fn an_answer_typed_early_answers_a_secret_first_question() {
     w.services.shutdown();
 }
 
+/// (public-release review) greetd schedules the session when it answers
+/// `start_session`, and no request takes that back. A `login` or a
+/// `cancel` sent while that answer is on its way must not drop it: the
+/// greeter would stay up with a login greetd refuses ("a session is
+/// already scheduled") until greetd killed it.
+#[test]
+fn a_login_or_cancel_while_the_session_starts_does_not_drop_the_start() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let g = FakeGreetd::start();
+    let w = World::start(Some(g.path.clone()));
+    w.until("connected", |w| w.state().available);
+    g.hold_start.store(true, Ordering::SeqCst);
+    // dave, his password typed early and his session asked for: the start
+    // goes out with the login's success.
+    w.act("login", &[text("dave")]);
+    w.act("start", &[command(&["sway"])]);
+    w.act("submit", &[text("right")]);
+    let last = |g: &FakeGreetd| g.types().last().cloned().unwrap_or_default();
+    w.until("greetd has the start", |_| last(&g) == "start_session");
+    // While greetd decides: another login, then a cancel.
+    w.act("login", &[text("carol")]);
+    w.act("cancel", &[]);
+    w.settle();
+    assert_eq!(last(&g), "start_session", "nothing is sent meanwhile");
+    let s = w.state();
+    assert!(
+        s.busy && s.user == "dave",
+        "the login starting stays: {s:?}"
+    );
+    assert_eq!(w.started.load(Ordering::SeqCst), 0);
+    // greetd takes the session: the greeter ends, and nothing more is
+    // asked of a greetd that would refuse it.
+    g.hold_start.store(false, Ordering::SeqCst);
+    w.until("started", |w| w.started.load(Ordering::SeqCst) == 1);
+    w.settle();
+    assert_eq!(last(&g), "start_session", "{:?}", g.types());
+    assert_eq!(w.started.load(Ordering::SeqCst), 1);
+    let s = w.state();
+    assert!(!s.failed && s.error.is_empty(), "{s:?}");
+    w.services.shutdown();
+}
+
+/// (public-release review) A start greetd refuses leaves no session
+/// scheduled, so the `login` that waited for its answer runs then, the
+/// refusal (the dropped login's) not shown on it.
+#[test]
+fn a_login_that_waited_for_a_refused_start_runs_then() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let g = FakeGreetd::start();
+    let w = World::start(Some(g.path.clone()));
+    w.until("connected", |w| w.state().available);
+    g.hold_start.store(true, Ordering::SeqCst);
+    w.act("login", &[text("dave")]);
+    w.act("start", &[command(&["refused"])]);
+    w.act("submit", &[text("right")]);
+    w.until("greetd has the start", |_| {
+        g.types().last().map(String::as_str) == Some("start_session")
+    });
+    w.act("login", &[text("carol")]);
+    w.settle();
+    assert_eq!(w.state().user, "dave", "carol waits for the answer");
+    g.hold_start.store(false, Ordering::SeqCst);
+    w.until("carol asked", |w| {
+        w.state().user == "carol" && w.state().prompt == "Password: "
+    });
+    let s = w.state();
+    assert!(!s.failed && !s.busy && s.error.is_empty(), "{s:?}");
+    assert_eq!(w.started.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        g.types()[3..],
+        ["cancel_session", "create_session"].map(String::from),
+        "{:?}",
+        g.types()
+    );
+    assert_eq!(g.seen().last().unwrap()["username"], "carol");
+    w.services.shutdown();
+}
+
 #[test]
 fn a_socket_another_user_serves_is_sent_nothing() {
     let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -498,6 +602,30 @@ fn a_socket_another_user_serves_is_sent_nothing() {
         .map(|d| d.message)
         .collect();
     assert!(warned.iter().any(|m| m.contains("not root")), "{warned:?}");
+    w.services.shutdown();
+}
+
+/// (public-release review) `echo` goes with the question it was for: once
+/// a visible question is answered and nothing is asked, it is false, so
+/// a field bound to it never shows in clear what is typed before the
+/// next question says whether it is a secret one.
+#[test]
+fn echo_goes_with_the_question_it_was_for() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let g = FakeGreetd::start();
+    let w = World::start(Some(g.path.clone()));
+    w.until("connected", |w| w.state().available);
+    // Answered, and the login succeeded: nothing is asked.
+    w.act("login", &[text("erin")]);
+    w.until("asked the code", |w| w.state().prompt == "Code: ");
+    assert!(w.state().echo);
+    w.act("submit", &[text("123")]);
+    w.until("logged in", |w| {
+        g.types().iter().any(|t| t == "post_auth_message_response") && !w.state().busy
+    });
+    w.settle();
+    let s = w.state();
+    assert_eq!((s.prompt.as_str(), s.echo, s.failed), ("", false, false));
     w.services.shutdown();
 }
 

@@ -647,7 +647,11 @@ A point (`self.pointer`), logical pixels.
 
 A program asking polkit for something that needs a password first
 (`pkexec`, a settings page changing the system): what the dialog
-shows. `polkit.request` is the one being answered.
+shows. `polkit.request` is the one being answered. The texts the
+asking program chose (`action_id`, `message`, `command`) are given on
+one line, in the order written: control characters are spaces, the
+characters that reorder or hide text are left out, and one over 512
+characters ends in `…`.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -658,7 +662,7 @@ shows. `polkit.request` is the one being answered.
 | `user` | `text` | The user whose password is asked for: you, or an administrator when the action needs one. Another of `users` is picked with `polkit.choose(user)`. |
 | `users` | `[text]` | Every user polkit would take a password from for it (the administrators, or only you), each once; `user` is one of them. |
 | `prompt` | `text` | What the password check asks ("Password: "), as PAM says it; "" while it asks nothing (an answer being checked, a fingerprint reader waiting). |
-| `echo` | `bool` | The answer to `prompt` may be shown as it is typed (PAM asks for a name, not a secret). |
+| `echo` | `bool` | The answer to `prompt` may be shown as it is typed (PAM asks for a name, not a secret); false while `prompt` is "". |
 | `info` | `text` | What PAM last told the user, as it said it ("Place your finger on the fingerprint reader"), or "". |
 
 ### `PowerDevice`

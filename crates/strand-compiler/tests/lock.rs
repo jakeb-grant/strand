@@ -176,16 +176,60 @@ fn a_refused_lock_is_not_shown() {
     let mut s = boot(&shell("lock"));
     s.report(SessionLock::Finished);
     assert!(!s.inst.lock_shown(), "the compositor refused it");
-    // A refused lock holds nothing: a config write closes it at once.
-    let lock = s.lock();
-    let u = s.click(lock);
-    assert!(u.notices.is_empty(), "{:?}", u.notices);
+    // (public-release review) The state that asked says so: left true,
+    // the next `locked = true` would be no change and ask for nothing.
+    assert_eq!(s.locked(), Value::Bool(false), "the runtime wrote false");
     assert_eq!(s.open(), Some(&PropValue::Bool(false)));
     assert!(!s.reload(&shell("edited")));
-    // Opened again, it is a new request.
+    // Asked again, it is a new request: the surface manager sees `open`
+    // go from false to true.
     let bar = s.scene.of_kind(NodeKind::Bar)[0];
     s.click(bar);
+    assert_eq!(s.locked(), Value::Bool(true));
+    assert_eq!(s.open(), Some(&PropValue::Bool(true)));
     assert!(s.inst.lock_shown());
+    // Refused once more, it can be asked for once more.
+    s.report(SessionLock::Finished);
+    assert_eq!(s.locked(), Value::Bool(false));
+    s.click(bar);
+    assert_eq!(s.open(), Some(&PropValue::Bool(true)));
+}
+
+/// The compositor ending a lock it held is not a refusal: the surface
+/// manager asks for a new lock at once with the same content, so `open`
+/// stays as it is and the report that follows is about that lock. Held
+/// again, it holds; refused, the state says the session is not locked by
+/// it.
+#[test]
+fn a_lock_the_compositor_ended_stays_open_for_the_one_asked_again() {
+    let mut s = boot(&shell("lock"));
+    s.report(SessionLock::Locked);
+    s.report(SessionLock::Finished);
+    assert_eq!(
+        s.locked(),
+        Value::Bool(true),
+        "a new lock is being asked for"
+    );
+    assert_eq!(s.open(), Some(&PropValue::Bool(true)));
+    s.report(SessionLock::Locked);
+    assert!(s.inst.lock_shown());
+    let lock = s.lock();
+    let u = s.click(lock);
+    assert_eq!(u.notices, [IGNORED_CLOSE], "held again");
+
+    let mut s = boot(&shell("lock"));
+    s.report(SessionLock::Locked);
+    s.report(SessionLock::Finished);
+    s.report(SessionLock::Finished);
+    assert_eq!(
+        s.locked(),
+        Value::Bool(false),
+        "the one asked again was refused"
+    );
+    assert!(!s.inst.lock_shown());
+    let bar = s.scene.of_kind(NodeKind::Bar)[0];
+    s.click(bar);
+    assert_eq!(s.open(), Some(&PropValue::Bool(true)), "a new request");
 }
 
 #[test]

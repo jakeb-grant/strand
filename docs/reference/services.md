@@ -137,7 +137,7 @@ labwc): the selection, a value copied from a handler, and the history.
 | `available` | `bool` | The compositor offers data control: false without it, when `history` stays as it was and `copy` fails with `clipboard.failed` (an `input` still copies and pastes). |
 | `text` | `text` | The selection's text, or "" when it holds none (empty, an image, or a password manager's secret, which is never read). |
 | `holds_image` | `bool` | The selection is an image; once recorded, its file is `history[0].image`. |
-| `history` | `[ClipboardEntry]` | What was copied, newest first, each once: texts and images, the newest 100 within 64 MiB, kept across restarts. Recorded while a program reads it anywhere (see spec.md 8.1); a secret never enters it. |
+| `history` | `[ClipboardEntry]` | What was copied, newest first, each once: texts and images, the newest 100 within 64 MiB, kept across restarts. Recorded while a program reads it anywhere (see spec.md 8.1); a copy its program marks as a secret, as password managers do, never enters it. |
 
 | Method | |
 | --- | --- |
@@ -211,8 +211,8 @@ disc drive) are not listed. `disk` has the mounted filesystems' usage.
 A login screen for greetd: when Strand runs as greetd's greeter, its
 socket (`$GREETD_SOCK`) logs a user in and starts their session.
 greetd's PAM conversation shows as it goes (`prompt`, `message`), and
-each answer is wiped once sent. Once a session starts, Strand exits
-so greetd can run it.
+the service's copy of each answer is wiped once sent. Once a session
+starts, Strand exits so greetd can run it.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -227,10 +227,10 @@ so greetd can run it.
 
 | Method | |
 | --- | --- |
-| `action login(user: text)` | Starts logging `user` in (a login already under way is dropped): greetd then asks its questions through `prompt`. |
+| `action login(user: text)` | Starts logging `user` in (a login already under way is dropped): greetd then asks its questions through `prompt`. While `start` waits for greetd's answer it waits too, and does nothing once greetd has taken the session. |
 | `action submit(answer: text)` | Answers `prompt` with `answer`: `input { type: password; text: <-> pw; on activate { greetd.submit(pw); pw = "" } }`. One typed after `login(user)` before greetd asks answers its first question when that one is secret (not `echo`), and is dropped when it is visible; one typed while an answer is checked, or after a text PAM showed, is dropped. Pass a password to nothing else: the config is trusted code, and a declared action's arguments can be read by every user in the process list. Only a greetd that root (or Strand's own user) serves is answered. |
 | `action start(command: [text])` | Starts `command` as the user's session (`["sway"]`) once the login succeeds: called with the last answer, it waits for greetd to accept it; a login that fails drops it. Strand then exits. Each word is one word, as given (`["sh", "-c", "sway > log"]` for a shell line); greetd runs it after the user's `~/.profile`. |
-| `action cancel()` | Drops the login under way. |
+| `action cancel()` | Drops the login under way. While `start` waits for greetd's answer it waits too, and does nothing once greetd has taken the session. |
 
 ## `idle`
 
@@ -425,8 +425,8 @@ program asks for something that needs one. While a config reads
 (unless another agent already is, which it leaves be), and each
 request polkit sends becomes `request` until it is answered,
 cancelled, or withdrawn by the program. The password goes to polkit's
-own helper (`polkit-agent-helper-1`), never checked by Strand, and is
-wiped once sent. A panel shows it:
+own helper (`polkit-agent-helper-1`), never checked by Strand, and
+the service's copy of it is wiped once sent. A panel shows it:
 `panel Polkit { open: polkit.request != null; keyboard: exclusive … }`.
 
 | Field | Type | |

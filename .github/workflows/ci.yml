@@ -831,8 +831,12 @@ jobs:
               - 'scripts/container/run.sh'
       - name: Decide
         id: run
+        env:
+          # The ref from the environment, never pasted into the script:
+          # a branch's name is its pusher's text.
+          LOCK_PATHS: ${{ steps.paths.outputs.lock }}
         run: |
-          case "${{ github.event_name }}:${{ github.ref_type }}:${{ github.ref }}:${{ steps.paths.outputs.lock }}" in
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE:$GITHUB_REF:$LOCK_PATHS" in
             schedule:* | workflow_dispatch:* | push:tag:* | push:branch:refs/heads/main:* | *:true) echo "go=true" >>"$GITHUB_OUTPUT" ;;
             *) echo "go=false" >>"$GITHUB_OUTPUT"; echo "no lock paths changed: the lock VM tier is skipped" ;;
           esac
@@ -1038,7 +1042,6 @@ jobs:
       group: railway-deploy
       cancel-in-progress: false
     env:
-      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
       RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
       RAILWAY_CLI_VERSION: 5.67.1
       RAILWAY_CLI_SHA256: f65fcb7d9b97e81e9cc2c8af08cbdf57d3801579a727ec2302e5774965b0575e
@@ -1050,8 +1053,11 @@ jobs:
         id: token
         env:
           GH_TOKEN: ${{ github.token }}
+          # Whether there is a token, not the token: only the Deploy
+          # step is handed it.
+          HAVE_TOKEN: ${{ secrets.RAILWAY_TOKEN != '' }}
         run: |
-          if [ -z "$RAILWAY_TOKEN" ]; then
+          if [ "$HAVE_TOKEN" != true ]; then
             echo "::notice::No RAILWAY_TOKEN secret: the site is not deployed (deploy/railway/README.md)"
             echo "go=false" >> "$GITHUB_OUTPUT"
           elif [ -z "$RAILWAY_SERVICE" ]; then
@@ -1087,6 +1093,8 @@ jobs:
           echo "$HOME/.railway-cli" >> "$GITHUB_PATH"
       - name: Deploy
         if: steps.token.outputs.go == 'true'
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: railway up "$RUNNER_TEMP/railway" --path-as-root --no-gitignore --service "$RAILWAY_SERVICE" --ci --message "${GITHUB_SHA::12}"
 
   # (install) The package job's archive on GitHub's releases
@@ -1104,15 +1112,31 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # For the build provenance below: the run's identity, and the
+      # attestation it signs.
+      id-token: write
+      attestations: write
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          # publish.sh talks to GitHub through `gh` and its own token;
+          # git needs none left in the checkout.
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: strand-dist
           path: ${{ runner.temp }}/dist
+      # (public-release) What ties a download to this run: a signed
+      # statement that these archives were built by this workflow from
+      # this commit, which `gh attestation verify <archive> --repo
+      # jakeb-grant/strand` checks (site/start/install.md). Before
+      # publish.sh, so no archive is published without one.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dist/strand-*.tar.gz
       - run: scripts/release/publish.sh "$RUNNER_TEMP/dist"
         env:
           GH_TOKEN: ${{ github.token }}

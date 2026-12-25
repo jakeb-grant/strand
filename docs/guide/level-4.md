@@ -506,8 +506,20 @@ lock (`ext-session-lock`), so while it is up nothing else on your
 desktop takes input, and if Strand itself stops, the session stays
 locked. A config has at most one `lock`, and it needs no name.
 
+Locked is how it stays until Strand runs again: with Strand gone
+there is no password field to type into. So a session that uses `lock`
+starts Strand from something that starts it again when it dies, such
+as a systemd user unit with `Restart=on-failure` (docs/architecture.md,
+"Supervisor", has one, and a test kills Strand under it while locked).
+The new Strand finds the session locked and shows a built-in password
+field. On Hyprland, also turn on its `misc:allow_session_lock_restore`
+option, which lets a new locker take over a session whose locker died.
+
 - It is shown while `open:` is true. `strand set lock.locked true`
-  locks, and a successful unlock writes `false` back through `<->`.
+  locks, and a successful unlock writes `false` back through `<->`. So
+  does a lock the compositor refuses, such as one asked for while
+  another locker holds the session: the log says so, and the next
+  `true` asks again.
 - **`auth.submit(secret)` checks the password** in a small separate
   helper, through PAM: the `strand` PAM service, or `login` with a
   one-time warning when `/etc/pam.d/strand` is missing. Only a success

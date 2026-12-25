@@ -535,7 +535,10 @@ monitor, the keyboard always).
   alone (its runtime fault, which freezes that instance only, or its
   first frame missing while another monitor's drew) shows the solid on
   that monitor while the others carry on, and the field once none is
-  left.
+  left. A lock the compositor refuses (another locker holds the
+  session, or it offers no `ext-session-lock`) is not shown, and a
+  two-way `open:` is written `false` as after an unlock, so the next
+  write of `true` asks again.
   Authentication runs in a separate helper through the PAM service
   `strand`, or `login` with a one-time warning when `/etc/pam.d/strand`
   is missing. While a lock is shown PAM's conversation runs: the `auth`
@@ -2910,7 +2913,11 @@ from a service, a compositor fragment from `outputs.all`.
   working directory of `strand run`. One path mounted from two places
   (a `file` in a `bar` on every monitor) is an error naming both.
 - **`run`** names a command run after the file is written; its program
-  needs `permit exec` (section 5.6), else it is a load error. `strand
+  needs `permit exec` (section 5.6), else it is a load error. Under a
+  `permit exec` that lists programs, the program is the list's first
+  item written out as a text literal (seen through `stdbuf` and `env`
+  as an action's is): one computed is a load error there, since no list
+  can name it, and only a bare `permit exec` allows it. `strand
   check` checks literal template paths, the one-of rule and `run`
   against `permit exec`.
 - **When it is written.** The content is re-rendered when what it reads

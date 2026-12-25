@@ -1,8 +1,8 @@
 /// A login screen for greetd: when Strand runs as greetd's greeter, its
 /// socket (`$GREETD_SOCK`) logs a user in and starts their session.
 /// greetd's PAM conversation shows as it goes (`prompt`, `message`), and
-/// each answer is wiped once sent. Once a session starts, Strand exits
-/// so greetd can run it.
+/// the service's copy of each answer is wiped once sent. Once a session
+/// starts, Strand exits so greetd can run it.
 service greetd {
   /// greetd answers: Strand runs as its greeter. False otherwise, when
   /// every action fails with `error`.
@@ -28,7 +28,9 @@ service greetd {
   /// Why the last request failed, as greetd says it, or "".
   error: text
   /// Starts logging `user` in (a login already under way is dropped):
-  /// greetd then asks its questions through `prompt`.
+  /// greetd then asks its questions through `prompt`. While `start` waits
+  /// for greetd's answer it waits too, and does nothing once greetd has
+  /// taken the session.
   action login(user: text)
   /// Answers `prompt` with `answer`: `input { type: password; text: <->
   /// pw; on activate { greetd.submit(pw); pw = "" } }`. One typed after
@@ -46,6 +48,7 @@ service greetd {
   /// word is one word, as given (`["sh", "-c", "sway > log"]` for a
   /// shell line); greetd runs it after the user's `~/.profile`.
   action start(command: [text])
-  /// Drops the login under way.
+  /// Drops the login under way. While `start` waits for greetd's answer
+  /// it waits too, and does nothing once greetd has taken the session.
   action cancel()
 }

@@ -16,6 +16,10 @@
 //! program; no registration without a helper, or with one that is not
 //! setuid; and an answer typed for a request that went never given to
 //! the next, `request` null on its own between two requests.
+//! (public-release review) A caller that is not the authority refused
+//! whatever it sends; a request's texts shown on one line and bounded;
+//! `echo` going with the question it was for; and a dismissal sent
+//! before the dialog closed never falling on the next request.
 //!
 //! `polkit::configure` is process-wide: the tests take [`LOCK`].
 
@@ -59,6 +63,22 @@ self.connection.call_async(args[0], '/org/freedesktop/PolicyKit1/AuthenticationA
     'org.freedesktop.PolicyKit1.AuthenticationAgent', 'BeginAuthentication', 'sssa{ss}sa(sa{sv})', \
     (args[2], 'Strand wants to test', 'dialog-password', \
      {'program': '/usr/bin/sh', 'command_line': '/usr/bin/sh -c true'}, args[1], ids), \
+    ok, err, timeout=600)
+";
+/// `BeginSaying(agent, cookie, action, uids, message, command_line)`:
+/// [`BEGIN`], with the message and the command line the program chose.
+const BEGIN_SAYING: &str = "
+self.outcomes = getattr(self, 'outcomes', {})
+self.outcomes[args[1]] = ''
+ids = []
+for u in args[3]:
+    ids.append(('unix-user', {'uid': dbus.UInt32(u)}))
+ok = lambda *a, s=self, c=args[1]: s.outcomes.__setitem__(c, 'ok')
+err = lambda e, s=self, c=args[1]: s.outcomes.__setitem__(c, e.get_dbus_name())
+self.connection.call_async(args[0], '/org/freedesktop/PolicyKit1/AuthenticationAgent', \
+    'org.freedesktop.PolicyKit1.AuthenticationAgent', 'BeginAuthentication', 'sssa{ss}sa(sa{sv})', \
+    (args[2], args[4], 'dialog-password', \
+     {'program': '/usr/bin/sh', 'command_line': args[5]}, args[1], ids), \
     ok, err, timeout=600)
 ";
 const OUTCOME: &str = "ret = getattr(self, 'outcomes', {}).get(args[0], 'never begun')";
@@ -184,6 +204,7 @@ impl World {
             "",
         );
         add(MOCK_IFACE, "Begin", "sssau", "", BEGIN);
+        add(MOCK_IFACE, "BeginSaying", "sssauss", "", BEGIN_SAYING);
         add(MOCK_IFACE, "Outcome", "s", "s", OUTCOME);
         add(MOCK_IFACE, "Withdraw", "ss", "", WITHDRAW);
         polkit::configure(Some(config));
@@ -255,6 +276,41 @@ impl World {
             "Begin",
             &(agent, cookie, "org.example.strand.test", uids.to_vec()),
         );
+    }
+
+    /// polkitd's `CancelAuthentication`: the program gave up.
+    fn withdraw(&self, agent: &str, cookie: &str) {
+        mock(
+            &self.tokio,
+            &self.conn,
+            AUTHORITY,
+            AUTHORITY_PATH,
+            "Withdraw",
+            &(agent, cookie),
+        );
+    }
+
+    /// A call of the agent's from this test's own connection, which is
+    /// not the authority's: how it was refused.
+    fn spoof<B>(&self, agent: &str, method: &str, body: &B) -> (String, String)
+    where
+        B: serde::Serialize + zbus::zvariant::DynamicType,
+    {
+        let r = self.tokio.block_on(async {
+            tokio::time::timeout(
+                Duration::from_secs(10),
+                self.conn
+                    .call_method(Some(agent), AGENT_PATH, Some(AGENT_IFACE), method, body),
+            )
+            .await
+        });
+        match r {
+            Ok(Err(zbus::Error::MethodError(name, text, _))) => {
+                (name.to_string(), text.unwrap_or_default())
+            }
+            Ok(other) => panic!("{method} from another connection was answered: {other:?}"),
+            Err(_) => panic!("{method} from another connection was taken, not refused"),
+        }
     }
 
     fn outcome(&self, cookie: &str) -> String {
@@ -866,6 +922,305 @@ fn the_helpers_socket_comes_first_and_without_a_helper_no_agent_registers() {
     w.until("says why", |w| w.state().5.contains("is not setuid"));
     assert!(!w.state().4);
     assert!(w.calls("RegisterAuthenticationAgent").is_empty());
+    w.b.polkit.release(&w.rt);
+    w.services.shutdown();
+}
+
+/// One `unix-user` identity, as polkit names who may authenticate.
+fn identity(uid: u32) -> (String, std::collections::HashMap<String, OwnedValue>) {
+    (
+        "unix-user".to_string(),
+        std::collections::HashMap::from([("uid".to_string(), OwnedValue::from(uid))]),
+    )
+}
+
+/// (public-release review) Any program on the system bus can call the
+/// agent's object. Only the authority's own connection is answered: a
+/// request another one sends, as well formed as polkit's, is never shown
+/// (it would be a password dialog of that program's making), and it can
+/// neither withdraw a request polkit made nor take its cookie.
+#[test]
+fn a_caller_that_is_not_the_authority_is_refused() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let helper = fake_helper(dir.path());
+    let Some(w) = World::start(PolkitConfig {
+        helper: Some(helper),
+        socket: Some(dir.path().join("no.socket")),
+        owner: Some(uid()),
+    }) else {
+        return;
+    };
+    w.b.polkit.acquire(&w.rt);
+    w.until("registered", |w| w.state().4);
+    let agent = w.agent();
+    const REFUSED: &str = "org.freedesktop.PolicyKit1.Error.Failed";
+    let begin = |cookie: &str| {
+        w.spoof(
+            &agent,
+            "BeginAuthentication",
+            &(
+                "org.freedesktop.policykit.exec",
+                "Authentication is needed to update the system",
+                "dialog-password",
+                std::collections::HashMap::from([(
+                    "command_line".to_string(),
+                    "/usr/bin/true".to_string(),
+                )]),
+                cookie,
+                vec![identity(uid())],
+            ),
+        )
+    };
+    // A request of its own: everything polkit's would have.
+    let (name, why) = begin("spoofed");
+    assert_eq!(name, REFUSED);
+    assert!(why.contains("only polkit's authority"), "{why}");
+    std::thread::sleep(Duration::from_millis(300));
+    w.services.pump(&w.rt);
+    w.rt.flush();
+    let (request, waiting, ..) = w.state();
+    assert_eq!((request, waiting), (None, 0), "nothing is shown");
+    assert!(
+        lines(&dir.path().join("helper.log")).is_empty(),
+        "no helper was started for it"
+    );
+
+    // With a request of polkit's shown: its cookie is not the caller's to
+    // withdraw, nor to begin again.
+    w.begin(&agent, "real", &[uid()]);
+    w.until("shown", |w| {
+        w.request().is_some_and(|r| !r.prompt.is_empty())
+    });
+    let (name, why) = w.spoof(&agent, "CancelAuthentication", &("real",));
+    assert_eq!(name, REFUSED);
+    assert!(why.contains("only polkit's authority"), "{why}");
+    let (name, why) = begin("real");
+    assert_eq!(name, REFUSED);
+    assert!(why.contains("only polkit's authority"), "{why}");
+    std::thread::sleep(Duration::from_millis(300));
+    w.services.pump(&w.rt);
+    w.rt.flush();
+    assert_eq!(w.outcome("real"), "", "polkit's request still waits");
+    let (request, waiting, ..) = w.state();
+    assert!(request.is_some_and(|r| r.prompt == "Password: "));
+    assert_eq!(waiting, 0);
+    // The authority's own withdrawal is taken.
+    w.withdraw(&agent, "real");
+    w.until_outcome("real", "org.freedesktop.PolicyKit1.Error.Cancelled");
+    w.b.polkit.release(&w.rt);
+    w.services.shutdown();
+}
+
+/// (public-release review) A request's message and command are what the
+/// program asking put there (pkexec's arguments, as given): a dialog gets
+/// them on one line, in the order written, and no longer than
+/// `MAX_SHOWN`.
+#[test]
+fn what_a_program_put_in_its_request_is_shown_on_one_line_and_bounded() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let helper = fake_helper(dir.path());
+    let Some(w) = World::start(PolkitConfig {
+        helper: Some(helper),
+        socket: Some(dir.path().join("no.socket")),
+        owner: Some(uid()),
+    }) else {
+        return;
+    };
+    w.b.polkit.acquire(&w.rt);
+    w.until("registered", |w| w.state().4);
+    let agent = w.agent();
+    let command = format!(
+        "/usr/bin/sh -c true\n\n\u{1b}[2JAuthentication is needed to update\u{202e} the system {}",
+        "x".repeat(4 * polkit::MAX_SHOWN)
+    );
+    mock(
+        &w.tokio,
+        &w.conn,
+        AUTHORITY,
+        AUTHORITY_PATH,
+        "BeginSaying",
+        &(
+            agent.as_str(),
+            "said",
+            "org.example.strand.test",
+            vec![uid()],
+            "Authentication is needed to run\n`/usr/bin/sh'\u{200b}\tas the super user",
+            command.as_str(),
+        ),
+    );
+    w.until("shown", |w| {
+        w.request().is_some_and(|r| !r.prompt.is_empty())
+    });
+    let r = w.request().unwrap();
+    assert_eq!(
+        r.message,
+        "Authentication is needed to run `/usr/bin/sh' as the super user"
+    );
+    let shown = r.command.unwrap();
+    assert!(
+        shown.starts_with(
+            "/usr/bin/sh -c true   [2JAuthentication is needed to update the system xxx"
+        ),
+        "{shown:?}"
+    );
+    assert_eq!(shown.chars().count(), polkit::MAX_SHOWN);
+    assert!(shown.ends_with('…'));
+    assert!(!shown.chars().any(char::is_control));
+    w.act("cancel", &[]);
+    w.until_outcome("said", "org.freedesktop.PolicyKit1.Error.Cancelled");
+    w.b.polkit.release(&w.rt);
+    w.services.shutdown();
+}
+
+/// (public-release review) `echo` says the question showing may be
+/// answered in the clear. It goes with that question: once it is
+/// answered, or another user is chosen, nothing is asked, and a dialog
+/// that shows what is typed while `echo` holds must not show the
+/// password typed ahead of the next question, which is a secret one.
+#[test]
+fn echo_goes_with_the_question_it_was_for() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    // A helper (polkit 127's socket) that asks a visible question, then a
+    // secret one, each only when told to (`go`): what shows between two
+    // questions stays to be read.
+    let socket = dir.path().join("agent-helper.socket");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let (go, told) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        // `None`: the conversation was abandoned, or the test ended.
+        let serve = |s: std::os::unix::net::UnixStream| -> Option<()> {
+            let mut r = BufReader::new(s.try_clone().ok()?);
+            let mut w = s;
+            let mut line = String::new();
+            // The user's name, then the cookie.
+            for _ in 0..2 {
+                (r.read_line(&mut line).ok()? > 0).then_some(())?;
+            }
+            for question in [
+                "PAM_PROMPT_ECHO_ON Your\\040name: \n",
+                "PAM_PROMPT_ECHO_OFF Password: \n",
+            ] {
+                told.recv().ok()?;
+                w.write_all(question.as_bytes()).ok()?;
+                (r.read_line(&mut line).ok()? > 0).then_some(())?;
+            }
+            w.write_all(b"SUCCESS\n").ok()
+        };
+        for s in listener.incoming() {
+            let Ok(s) = s else { return };
+            let _ = serve(s);
+        }
+    });
+    let Some(w) = World::start(PolkitConfig {
+        helper: Some(dir.path().join("no-such-helper")),
+        socket: Some(socket),
+        owner: Some(uid()),
+    }) else {
+        return;
+    };
+    w.b.polkit.acquire(&w.rt);
+    w.until("registered", |w| w.state().4);
+    let agent = w.agent();
+    let asks = |w: &World, prompt: &str, echo: bool| {
+        w.request()
+            .is_some_and(|r| r.prompt == prompt && r.echo == echo)
+    };
+    w.begin(&agent, "e", &[0, uid()]);
+    go.send(()).unwrap();
+    w.until("a visible question", |w| asks(w, "Your name: ", true));
+    // Another user chosen (when polkit named one): a new conversation,
+    // which has asked nothing yet.
+    if uid() != 0 {
+        w.act("choose", &[text("root")]);
+        w.until("root, nothing asked yet", |w| {
+            w.request()
+                .is_some_and(|r| r.user == "root" && r.prompt.is_empty())
+        });
+        assert!(!w.request().unwrap().echo, "echo went with the question");
+        go.send(()).unwrap();
+        w.until("a visible question again", |w| asks(w, "Your name: ", true));
+    }
+    // Answered: the helper has not asked the next yet.
+    w.act("respond", &[text("me")]);
+    w.until("answered, nothing asked yet", |w| {
+        w.state().2 && w.request().is_some_and(|r| r.prompt.is_empty())
+    });
+    assert!(!w.request().unwrap().echo, "echo went with the question");
+    go.send(()).unwrap();
+    w.until("the secret question", |w| asks(w, "Password: ", false));
+    w.act("respond", &[text("right")]);
+    w.until_outcome("e", "ok");
+    w.b.polkit.release(&w.rt);
+    w.services.shutdown();
+}
+
+/// (public-release review) The user dismisses a request the moment it
+/// goes by itself (the program withdrew it): the dismissal is sent while
+/// the dialog still shows it, before the logic thread has applied its
+/// null. It was meant for that request, so it is dropped, and never
+/// falls on the next one, which nobody has seen. The store takes what
+/// the config sent before it takes the null as applied; were the two
+/// taken in any order, one round in a few would dismiss the next
+/// request, so the race is run many times.
+#[test]
+fn a_dismissal_sent_before_the_dialog_closed_never_falls_on_the_next_request() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let helper = fake_helper(dir.path());
+    let Some(w) = World::start(PolkitConfig {
+        helper: Some(helper),
+        socket: Some(dir.path().join("no.socket")),
+        owner: Some(uid()),
+    }) else {
+        return;
+    };
+    w.b.polkit.acquire(&w.rt);
+    w.until("registered", |w| w.state().4);
+    let agent = w.agent();
+    let helpers = || lines(&dir.path().join("helper.log")).len();
+    let asking = |w: &World| w.request().is_some_and(|r| !r.prompt.is_empty());
+    let mut begun = 0;
+    for round in 0..40 {
+        let (a, b) = (format!("a{round}"), format!("b{round}"));
+        w.begin(&agent, &a, &[uid()]);
+        w.begin(&agent, &b, &[uid()]);
+        begun += 1;
+        w.until("a asks", |w| {
+            helpers() == begun && w.state().1 == 1 && asking(w)
+        });
+        // The program withdraws a. Its null is published once the
+        // authority has its answer, and nothing here applies it yet.
+        w.withdraw(&agent, &a);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while w.outcome(&a).is_empty() {
+            assert!(Instant::now() < deadline, "{a} never ended");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // The dialog still shows a: dismissed. Only then is the null
+        // applied.
+        w.b.polkit
+            .dynamic()
+            .action(&w.rt, "cancel", None, &[], Default::default())
+            .unwrap();
+        w.services.pump(&w.rt);
+        w.rt.flush();
+        begun += 1;
+        until(&w.rt, &w.services, "b asks, or went", || {
+            (helpers() == begun && asking(&w)) || !w.outcome(&b).is_empty()
+        });
+        assert_eq!(
+            w.outcome(&b),
+            "",
+            "round {round}: the dismissal meant for {a} fell on {b}"
+        );
+        // b's own dismissal, sent with b showing, is b's.
+        w.act("cancel", &[]);
+        w.until_outcome(&b, "org.freedesktop.PolicyKit1.Error.Cancelled");
+        w.until("none shown", |w| w.request().is_none() && w.state().1 == 0);
+    }
     w.b.polkit.release(&w.rt);
     w.services.shutdown();
 }

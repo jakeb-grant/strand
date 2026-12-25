@@ -700,13 +700,33 @@ fn a_bundle_holds_every_part() {
             .unwrap_or_else(|| panic!("{root} in {n}"));
         assert!(o.starts_with("report.strand:"), "{o}");
     }
+    // (public-release review) All but the panel with the password field:
+    // its field draws a bullet for each character typed, so it is not
+    // pictured, and its entry says why.
+    let mut withheld = 0;
     for s in surfaces {
+        if s["namespace"] == "strand-Secret" {
+            assert!(s["frame"].is_null(), "{s}");
+            assert_eq!(s["withheld"], "a password field is on this surface");
+            assert!(
+                !dir.join("frames").read_dir().unwrap().any(|e| e
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains("Secret")),
+                "no picture of it is written"
+            );
+            withheld += 1;
+            continue;
+        }
+        assert!(s["withheld"].is_null(), "{s}");
         let file = s["frame"]
             .as_str()
             .unwrap_or_else(|| panic!("a frame: {s}"));
         let (w, h, _) = decode_png(&dir.join(file));
         assert_eq!(serde_json::json!([w, h]), s["buffer"], "{s}");
     }
+    assert_eq!(withheld, 1, "{b}");
     // The input as it came, in order: the hover, the press and its hit,
     // the release; the surfaces mapped first.
     let input = flight::read(&std::fs::read(dir.join("input.flight")).unwrap()).unwrap();

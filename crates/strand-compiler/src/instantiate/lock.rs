@@ -16,7 +16,10 @@
 //!   runtime writes `open` false through the lock's two-way binding
 //!   (`open: <-> locked`), so the state that locked the session says it
 //!   is unlocked, the lock closes and its content leaves (its exit poses
-//!   play), and a later write of `true` locks again. A write of `true`
+//!   play), and a later write of `true` locks again. A refusal
+//!   ([`SessionLock::Finished`] of a lock the compositor never held, or
+//!   of the one asked for again after it ended one) writes `open` false
+//!   the same way, so the next `true` is a new request. A write of `true`
 //!   while it leaves opens the lock again: the surface manager keeps the
 //!   session locked and reports `Locked`. (lock-int review) `Unlocked`
 //!   writes `open` false again whatever came before it, so a `true`
@@ -129,8 +132,9 @@ impl LockTrack {
     }
 
     /// The compositor's report. True when the runtime should now write
-    /// the lock's `open` false: an unlock beginning (`Unlocking`), and
-    /// every unlock (`Unlocked`), whether an exit came before it or not.
+    /// the lock's `open` false: an unlock beginning (`Unlocking`), every
+    /// unlock (`Unlocked`), whether an exit came before it or not, and a
+    /// refusal (`Finished` of a lock the compositor did not hold).
     /// (lock-int review) After `Unlocking` it was written already, but a
     /// `true` written since that strand-surface never saw leave (written
     /// in the tick that wrote the `false`, or while logic was busy) did
@@ -154,7 +158,20 @@ impl LockTrack {
         match state {
             SessionLock::Unlocking => before != Phase::Leaving,
             SessionLock::Unlocked => true,
-            SessionLock::Locked | SessionLock::Finished => false,
+            SessionLock::Locked => false,
+            // (public-release review) A refusal: the compositor never
+            // took this lock (another locker holds the session, its
+            // policy, no ext-session-lock), or it ended the one asked for
+            // again. The surface manager asks no more until `open` has
+            // been false, so left true every later `true` would be no
+            // change and no lock would ever be asked for again, with one
+            // warning in the log to say so. Written false, the state that
+            // asked says the session is not locked by it, and the next
+            // `true` is a new request. Not after `Locked`: there the
+            // compositor ended a lock it held, the surface manager asks
+            // for a new one at once with the same content, and the next
+            // report (`Locked`, or this refusal) is about that one.
+            SessionLock::Finished => before != Phase::Locked,
         }
     }
 }

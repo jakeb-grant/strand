@@ -1557,12 +1557,31 @@ impl ImageStore {
             ImageBackend::Inline(t) => t.clone(),
             ImageBackend::Worker(_) => IconTheme::system(),
         };
-        let keys: HashSet<&ImageKey> = self.frames.values().flatten().collect();
+        // (public-release review) Only what decoded: a report copies
+        // these files, and a source may be a path another program
+        // chose (a notification's `image-path`), so a file that is no
+        // picture is never among them.
+        let keys: HashSet<&ImageKey> = self
+            .frames
+            .values()
+            .flatten()
+            .filter(|k| self.decoded(k))
+            .collect();
         DrawnSources {
             keys: keys.into_iter().cloned().collect(),
             theme,
             files: Vec::new(),
         }
+    }
+
+    /// A decode of `key`'s source is held, at this size or another.
+    fn decoded(&self, key: &ImageKey) -> bool {
+        let ok = |k: &ImageKey| self.entries.get(k).is_some_and(|e| e.result.is_ok());
+        ok(key)
+            || self
+                .held
+                .get(&source_key(key))
+                .is_some_and(|held| held.iter().any(ok))
     }
 
     pub fn set_backend(&mut self, backend: ImageBackend) {

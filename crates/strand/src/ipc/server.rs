@@ -84,6 +84,20 @@ pub trait HasReady {
     fn ready(&mut self) -> &mut Ready;
 }
 
+/// The uid of the process at the other end (`SO_PEERCRED`).
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    rustix::net::sockopt::socket_peercred(stream)
+        .ok()
+        .map(|c| c.uid.as_raw())
+}
+
+/// (public-release review) A connection is the user's own: its peer is
+/// this process's user, or root (which needs no socket to act as the
+/// user). One whose peer cannot be told is not.
+fn own(peer: Option<u32>, me: u32) -> bool {
+    peer.is_some_and(|p| p == me || p == 0)
+}
+
 impl Server {
     /// Bind `path` (a stale socket left by a crash is replaced; one a
     /// live shell answers on is not, nor anything that is not a socket:
@@ -116,6 +130,14 @@ impl Server {
             std::fs::create_dir_all(dir)?;
         }
         let listener = UnixListener::bind(path)?;
+        // (public-release review) The socket runs the config's actions and
+        // reads its state: for its owner alone, wherever `STRAND_SOCKET`
+        // put it (the default is in `XDG_RUNTIME_DIR`, private already).
+        // A connection is checked again as it is accepted ([`own`]).
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        }
         listener.set_nonblocking(true)?;
         let watch = listener.try_clone()?;
         handle
@@ -142,6 +164,10 @@ impl Server {
         loop {
             match self.listener.accept() {
                 Ok((stream, _)) => {
+                    if !own(peer_uid(&stream), rustix::process::getuid().as_raw()) {
+                        log::warn!("ipc: a connection from another user is refused");
+                        continue;
+                    }
                     let id = self.next;
                     self.next += 1;
                     if stream.set_nonblocking(true).is_err() {
@@ -754,6 +780,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// (public-release review) A connection is served for the user's own
+    /// processes and root's: another user's, or one whose peer cannot be
+    /// told, is dropped as it is accepted. A real peer's uid is read.
+    #[test]
+    fn only_the_users_own_connections_are_served() {
+        let me = rustix::process::getuid().as_raw();
+        assert!(own(Some(me), me));
+        assert!(own(Some(0), me));
+        assert!(!own(Some(me + 1), me));
+        assert!(!own(None, me));
+        let (a, _b) = UnixStream::pair().unwrap();
+        assert_eq!(peer_uid(&a), Some(me));
+    }
+
     /// (m4-audit) A path that is not a socket (a mistyped
     /// `STRAND_SOCKET` naming a config file) is refused and left as it
     /// is; a stale socket is replaced; on drop only the bound socket is
@@ -796,6 +836,12 @@ mod tests {
         }
         let server = Server::bind(&path, &handle).expect("a stale socket is replaced");
         assert!(UnixStream::connect(&path).is_ok());
+        // (public-release review) For its owner alone.
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
         // A live one is not.
         assert_eq!(
             Server::bind(&path, &handle).err().map(|e| e.kind()),

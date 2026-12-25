@@ -46,10 +46,14 @@
 //! null ([`Cx::applied`]), so a dialog bound to `request != null` closes
 //! and its text goes; what arrives meanwhile (an answer, a dismissal, a
 //! choice) was meant for the one that ended and is dropped.
+//! (public-release review) The texts of a request that whoever asked for
+//! it chose (`action_id`, `message`, `command`) are shown only as
+//! [`shown`] leaves them: on one line, in the order written, and no
+//! longer than [`MAX_SHOWN`].
 //!
 //! **Answers.** An answer is a [`Password`] from the moment it arrives,
 //! wiped once written to the helper or dropped; one the helper could not
-//! read whole (a line break, a NUL, more than 511 bytes) is refused, not
+//! read whole (a line break, a NUL, more than 510 bytes) is refused, not
 //! cut. `polkit` is one of [`strand_services_schema::SECRET`]: the binary
 //! never records or snapshots it, nor runs its actions from `strand
 //! call`, and the dialog's `type: password` input is redacted from logs
@@ -238,8 +242,8 @@ impl Agent {
             ));
         };
         let request = PolkitRequest {
-            action_id,
-            message,
+            action_id: shown(&action_id),
+            message: shown(&message),
             icon: icon_name,
             user,
             users,
@@ -274,10 +278,63 @@ impl Agent {
 /// The command a request is for, as `BeginAuthentication`'s details name
 /// it: pkexec's `command_line` (the program and its arguments), else its
 /// `program`; `None` for a request that names none (a settings page's).
+/// (public-release review) The program asking chose every byte of it, so
+/// it is given as [`shown`] leaves it.
 pub fn command_of(details: &HashMap<String, String>) -> Option<String> {
     ["command_line", "program"]
         .iter()
-        .find_map(|k| details.get(*k).filter(|v| !v.is_empty()).cloned())
+        .find_map(|k| details.get(*k).filter(|v| !v.is_empty()))
+        .map(|v| shown(v))
+}
+
+/// (public-release review) The longest text of a request a dialog is
+/// given, in characters: a command line or a message longer than this
+/// ends in `…`.
+pub const MAX_SHOWN: usize = 512;
+
+/// (public-release review) `text` as a dialog may show it. A request's
+/// `command` is pkexec's arguments, which any program of the user's
+/// writes, and its `message` and `action_id` name what that program
+/// asked for: text that could draw a second line under the real one,
+/// reorder what is read or hide part of it would make the dialog say
+/// something other than what the password is for. So a control character
+/// (a line break, a tab, an escape) and a line or paragraph separator
+/// become a space, the format characters that reorder or hide text (the
+/// bidirectional controls, the zero-width space, the byte order mark,
+/// the soft hyphen, invisible operators, annotation and tag characters)
+/// are left out, and what is longer than [`MAX_SHOWN`] characters is cut
+/// there, ending in `…`.
+pub fn shown(text: &str) -> String {
+    let hidden = |c: char| {
+        matches!(
+            c,
+            '\u{ad}'
+                | '\u{61c}'
+                | '\u{180e}'
+                | '\u{200b}'
+                | '\u{200e}'
+                | '\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{feff}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{e0000}'..='\u{e007f}'
+        )
+    };
+    let mut kept = text.chars().filter(|c| !hidden(*c)).map(|c| {
+        if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+            ' '
+        } else {
+            c
+        }
+    });
+    let mut out: String = kept.by_ref().take(MAX_SHOWN).collect();
+    if kept.next().is_some() {
+        // The last character gives way to the mark that more followed.
+        out.pop();
+        out.push('…');
+    }
+    out
 }
 
 // ---- users -----------------------------------------------------------------
@@ -676,7 +733,25 @@ impl Polkit {
             } else if gap.is_none() {
                 gap = Some(Box::pin(cx.applied()));
             }
+            // (public-release review) In this order, the config's actions
+            // first and the gap's end last: an action sent before the
+            // logic thread applied a request's null (a dismissal of the
+            // dialog still on screen) is in `cx` before the gap ends, so
+            // it is taken while the request it was meant for is still
+            // `hidden`, and dropped. Polled in any order, the gap could
+            // end first and the dismissal fall on the next request, which
+            // nobody has seen.
             tokio::select! {
+                biased;
+                m = cx.recv() => match m {
+                    None => break Ok(()),
+                    Some(Msg::Action(a)) => {
+                        if !act(&mut cx, &mut reqs, a) {
+                            break Ok(());
+                        }
+                    }
+                    Some(_) => {}
+                },
                 ev = daemon.next() => match ev {
                     None => break Err(ServiceError("the system bus connection ended".into())),
                     Some(DaemonEvent::Owner) => {
@@ -718,15 +793,6 @@ impl Polkit {
                         break Ok(());
                     }
                 }
-                m = cx.recv() => match m {
-                    None => break Ok(()),
-                    Some(Msg::Action(a)) => {
-                        if !act(&mut cx, &mut reqs, a) {
-                            break Ok(());
-                        }
-                    }
-                    Some(_) => {}
-                },
                 () = async {
                     match gap.as_mut() {
                         Some(g) => g.await,
@@ -885,6 +951,18 @@ fn front(reqs: &mut Requests) -> Option<&mut PolkitRequest> {
     reqs.queue.front_mut().map(|p| &mut p.request)
 }
 
+/// (public-release review) The shown request asks nothing now (its
+/// question was answered, its conversation ended, another user was
+/// chosen): the prompt goes, and `echo` with it. A visible question's
+/// `echo` left standing would have a dialog show, as it is typed, the
+/// password typed before the next question says it is a secret one.
+fn asks_nothing(reqs: &mut Requests) {
+    if let Some(r) = front(reqs) {
+        r.prompt.clear();
+        r.echo = false;
+    }
+}
+
 /// Starts the shown request's conversation (and says why it could not).
 fn begin_shown(cx: &mut Cx<Polkit>, reqs: &mut Requests, answer: Option<Password>) -> bool {
     let given = answer.is_some();
@@ -1001,9 +1079,7 @@ fn said(cx: &mut Cx<Polkit>, reqs: &mut Requests, s: Said) -> bool {
         Said::Done(Ok(false)) => {
             let answered = reqs.conv.as_ref().is_some_and(|c| c.answered);
             reqs.conv = None;
-            if let Some(r) = front(reqs) {
-                r.prompt.clear();
-            }
+            asks_nothing(reqs);
             if answered {
                 // Refused: the dialog asks again.
                 return begin_shown(cx, reqs, None)
@@ -1023,9 +1099,7 @@ fn said(cx: &mut Cx<Polkit>, reqs: &mut Requests, s: Said) -> bool {
         Said::Done(Err(why)) => {
             let answered = reqs.conv.as_ref().is_some_and(|c| c.answered);
             reqs.conv = None;
-            if let Some(r) = front(reqs) {
-                r.prompt.clear();
-            }
+            asks_nothing(reqs);
             if answered {
                 cx.warn(why.clone());
             } else {
@@ -1092,9 +1166,7 @@ fn act(cx: &mut Cx<Polkit>, reqs: &mut Requests, a: PolkitAction) -> bool {
             } else {
                 c.held = Some(answer);
             }
-            if let Some(r) = front(reqs) {
-                r.prompt.clear();
-            }
+            asks_nothing(reqs);
             publish(cx, reqs, |s| {
                 s.busy = true;
                 s.failed = false;
@@ -1112,8 +1184,8 @@ fn act(cx: &mut Cx<Polkit>, reqs: &mut Requests, a: PolkitAction) -> bool {
                 return true;
             }
             r.user = user;
-            r.prompt.clear();
             r.info.clear();
+            asks_nothing(reqs);
             reqs.seen = false;
             begin_shown(cx, reqs, None)
                 && publish(cx, reqs, |s| {
@@ -1192,6 +1264,77 @@ mod tests {
             Some("/usr/bin/sh")
         );
         assert_eq!(command_of(&d(&[("polkit.caller-pid", "12")])), None);
+        // (public-release review) Whatever the program put in its
+        // arguments, the dialog gets one line in the order written.
+        assert_eq!(
+            command_of(&d(&[(
+                "command_line",
+                "/usr/bin/true\n\nAuthentication is needed to update\u{202e}hs.live/ nur"
+            )]))
+            .as_deref(),
+            Some("/usr/bin/true  Authentication is needed to updatehs.live/ nur")
+        );
+    }
+
+    /// (public-release review) What a dialog shows of a request is one
+    /// line, in the order written, with nothing hidden in it, and bounded.
+    #[test]
+    fn a_requests_text_is_shown_on_one_line_in_order_and_bounded() {
+        // Plain text, accents and other scripts are left as they are.
+        for plain in [
+            "/usr/bin/sh -c 'id -un'",
+            "Authentication is needed to run `/usr/bin/sh' as the super user",
+            "Se necesita autenticación · 認証が必要です",
+            "org.freedesktop.policykit.exec",
+            "",
+        ] {
+            assert_eq!(shown(plain), plain);
+        }
+        // Control characters become spaces: no second line, no escape
+        // sequence, no column made with tabs.
+        assert_eq!(
+            shown("a\nb\r\nc\td\u{1b}[31me\0f\u{7f}g\u{85}h"),
+            "a b  c d [31me f g h"
+        );
+        assert_eq!(shown("a\u{2028}b\u{2029}c"), "a b c");
+        // The bidirectional controls, which reorder what is read, and the
+        // characters that draw nothing are left out.
+        for hidden in [
+            '\u{202a}',
+            '\u{202b}',
+            '\u{202c}',
+            '\u{202d}',
+            '\u{202e}',
+            '\u{2066}',
+            '\u{2067}',
+            '\u{2068}',
+            '\u{2069}',
+            '\u{200b}',
+            '\u{200e}',
+            '\u{200f}',
+            '\u{61c}',
+            '\u{feff}',
+            '\u{ad}',
+            '\u{2060}',
+            '\u{180e}',
+            '\u{fff9}',
+            '\u{e0041}',
+        ] {
+            assert_eq!(shown(&format!("rm{hidden} -rf")), "rm -rf", "{hidden:?}");
+        }
+        // The joiners stay: Persian and the Indic scripts spell with
+        // them, and a translated message is such text.
+        assert_eq!(shown("می\u{200c}خواهم"), "می\u{200c}خواهم");
+        assert_eq!(shown("क\u{94d}\u{200d}ष"), "क\u{94d}\u{200d}ष");
+        // No longer than `MAX_SHOWN` characters, the cut marked.
+        let exact = "é".repeat(MAX_SHOWN);
+        assert_eq!(shown(&exact), exact);
+        let long = shown(&"é".repeat(MAX_SHOWN * 40));
+        assert_eq!(long.chars().count(), MAX_SHOWN);
+        assert!(long.ends_with('…') && long.starts_with('é'));
+        // Characters left out do not count toward the cut.
+        let padded = format!("{}{}", "\u{200b}".repeat(MAX_SHOWN), "x".repeat(MAX_SHOWN));
+        assert_eq!(shown(&padded), "x".repeat(MAX_SHOWN));
     }
 
     #[test]

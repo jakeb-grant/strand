@@ -19,13 +19,18 @@
 //! able to hear `rec.stop()`, a terminal's Ctrl-C and its death signal
 //! (bead #17; decisions.md child-signals).
 //!
+//! (public-release review) From the first password field it shows, strand
+//! leaves no core dump ([`core_off`]: the soft `RLIMIT_CORE` at 0), since
+//! a dump would hold what was typed. A limit is inherited too, so
+//! [`restore_in_child`] gives a program the one strand itself inherited.
+//!
 //! Variables strand sets for its own process before `main`
 //! ([`set_own_var`]: the Vulkan loader's driver filter, decisions.md
 //! gpu-first) are given back as strand inherited them the same way.
 
 use std::ffi::{OsStr, OsString};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 /// Variables strand set for its own process ([`set_own_var`]), each with
 /// the value it inherited.
@@ -59,6 +64,40 @@ fn give_back(cmd: &mut std::process::Command, own: &[(&'static str, Option<OsStr
             None => cmd.env_remove(var),
         };
     }
+}
+
+/// The soft `RLIMIT_CORE` strand inherited, once [`core_off`] has run;
+/// [`CORE_AS_INHERITED`] before (no limit a kernel gives: `RLIM_INFINITY`
+/// is one more).
+static CORE_SOFT: AtomicU64 = AtomicU64::new(CORE_AS_INHERITED);
+const CORE_AS_INHERITED: u64 = u64::MAX - 1;
+
+/// (public-release review) Turns core dumps off for strand's own process
+/// (the soft `RLIMIT_CORE` at 0, the hard one left, so a program it
+/// starts can have the old one back). The run calls it when a password
+/// field is first shown or a lock first asked for: a password typed
+/// into a config's `input` is text in this process's memory as any other
+/// while it is on screen, and the last few stay to redact logs and
+/// reports, so a dump written to disk after a crash would hold them. A
+/// crash before that still dumps. Where `core_pattern` pipes dumps to a
+/// program, that program decides: systemd-coredump keeps none for a
+/// limit of 0. Once per process; a failure is ignored (the limit stays).
+pub fn core_off() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: `getrlimit` writes one `rlimit`.
+        if unsafe { libc::getrlimit(libc::RLIMIT_CORE, &mut lim) } != 0 {
+            return;
+        }
+        CORE_SOFT.store(lim.rlim_cur, Ordering::Relaxed);
+        lim.rlim_cur = 0;
+        // SAFETY: `setrlimit` reads one `rlimit`.
+        unsafe { libc::setrlimit(libc::RLIMIT_CORE, &lim) };
+    });
 }
 
 /// `PR_SET_THP_DISABLE`'s flag (Linux 6.18) that keeps THP for regions
@@ -143,10 +182,27 @@ fn clean_signals() {
 /// the signal mask and every signal's disposition ([`clean_signals`]),
 /// and give it back the transparent huge page setting strand itself
 /// inherited (a no-op when [`thp_off`] never ran). Only async-signal-safe
-/// calls (`signal`, `pthread_sigmask`, an atomic load, `prctl`). A failure
-/// is ignored: the program still runs.
+/// calls (`signal`, `pthread_sigmask`, an atomic load, `prctl`, and the
+/// `getrlimit` and `setrlimit` system calls). A failure is ignored: the
+/// program still runs. (public-release review) It also gets back the
+/// core dump limit strand inherited, once [`core_off`] has lowered
+/// strand's own.
 pub fn restore_in_child() {
     clean_signals();
+    let soft = CORE_SOFT.load(Ordering::Relaxed);
+    if soft != CORE_AS_INHERITED {
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: each call reads or writes one `rlimit`.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_CORE, &mut lim) == 0 {
+                lim.rlim_cur = soft.min(lim.rlim_max);
+                libc::setrlimit(libc::RLIMIT_CORE, &lim);
+            }
+        }
+    }
     let inherited = INHERITED.load(Ordering::Relaxed);
     if inherited != UNKNOWN {
         let off = libc::c_ulong::from(inherited & 1);
@@ -340,6 +396,52 @@ mod tests {
             held(true),
             [("SigBlk".to_string(), 0), ("SigIgn".to_string(), 0)]
         );
+    }
+
+    /// (public-release review) Once a password field has been shown,
+    /// strand's own soft core limit is 0 and a program it starts has the
+    /// limit strand inherited. The test process's own limit is lowered
+    /// to a size of its own first, so the two can be told apart, and is
+    /// left at 0 (no test here wants a dump).
+    #[test]
+    fn a_program_gets_the_core_limit_strand_inherited() {
+        use std::os::unix::process::CommandExt as _;
+        let soft = |limits: &str| {
+            limits
+                .lines()
+                .find_map(|l| l.strip_prefix("Max core file size"))
+                .and_then(|l| l.split_whitespace().next().map(str::to_string))
+                .expect("a core limit line")
+        };
+        let own = || soft(&std::fs::read_to_string("/proc/self/limits").expect("limits"));
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: each call reads or writes one `rlimit`.
+        let inherited = unsafe {
+            assert_eq!(libc::getrlimit(libc::RLIMIT_CORE, &mut lim), 0);
+            if lim.rlim_max >= 8192 {
+                lim.rlim_cur = 8192;
+                assert_eq!(libc::setrlimit(libc::RLIMIT_CORE, &lim), 0);
+            }
+            own()
+        };
+        core_off();
+        core_off();
+        assert_eq!(own(), "0");
+        let mut cmd = std::process::Command::new("cat");
+        cmd.arg("/proc/self/limits");
+        // SAFETY: only async-signal-safe calls, as `pre_exec` requires.
+        unsafe {
+            cmd.pre_exec(|| {
+                restore_in_child();
+                Ok(())
+            });
+        }
+        let out = cmd.output().expect("cat runs");
+        assert_eq!(soft(&String::from_utf8_lossy(&out.stdout)), inherited);
+        assert_eq!(own(), "0", "strand's own stays off");
     }
 
     /// The lines of `source`'s `Command::new`s with no [`restore_in_child`]

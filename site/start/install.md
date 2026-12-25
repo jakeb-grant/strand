@@ -142,6 +142,23 @@ tests in their VM. So did every edge build: they run on each commit
 `main` publishes, on its branch or on `main`, and on `main` every night as
 well.
 
+### Checking a download
+
+The script checks the archive against the `.sha256` file published
+beside it. Both come from the same release, so a match shows the
+download arrived whole, and nothing about who built it.
+
+Who built it is shown by the archive's build attestation, a statement
+signed by GitHub that this repository's CI built that file from a
+named commit. Edge builds and the releases after 0.1.0 carry one. To
+check it, download the archive and its `.sha256` from the release
+page, verify the archive with GitHub's `gh` and install from the file:
+
+```sh
+gh attestation verify strand-0.2.0-x86_64-linux.tar.gz --repo jakeb-grant/strand
+sh install.sh --from strand-0.2.0-x86_64-linux.tar.gz
+```
+
 ## Uninstall
 
 ```sh
