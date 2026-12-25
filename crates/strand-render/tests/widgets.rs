@@ -473,6 +473,52 @@ fn input_caret_selection_placeholder_and_password() {
     assert_matches_ref("widgets_inputs", &buf, TOLERANCE);
 }
 
+/// (gallery) What is wider than its `input` is cut at the box, from the end
+/// that matters: a placeholder is read from its start, with the caret there
+/// or not, and typed text with the caret at its start does not run out of
+/// the box's other side.
+#[test]
+fn a_long_placeholder_shows_its_start_and_nothing_leaves_the_box() {
+    // A letter only at the start, so its ink says which end is shown.
+    let long = "W . . . . . . . . . . . . . . . . . . . . . . . . . . . .";
+    let mut r = renderer();
+    let mut b = Builder::default();
+    let col = panel(&mut b, 220.0, 150.0);
+    let mk = |b: &mut Builder, p: Prop| {
+        let props = vec![(Prop::Width, num(80.0)), (p, text(long))];
+        b.node(NodeKind::Input, Some(col), props)
+    };
+    let idle = mk(&mut b, Prop::Placeholder);
+    let focused = mk(&mut b, Prop::Placeholder);
+    let typed = mk(&mut b, Prop::Text);
+    let (_, mut buf) = show(&mut r, b.diff);
+    for n in [focused, typed] {
+        r.set_widget_flag(n, Flag::Focused, true);
+    }
+    r.set_caret(typed, Some(Caret::at(0)));
+    repaint(&mut r, &mut buf);
+    let boxes = r.boxes(SurfaceId(1)).unwrap().rects.clone();
+    let bg = buf.px(219, 149);
+    for (n, what) in [(idle, "idle"), (focused, "focused"), (typed, "typed")] {
+        let b = boxes[&n];
+        let ink = |x0: u32, x1: u32, y0: u32, y1: u32| {
+            (y0..y1)
+                .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+                .filter(|&(x, y)| buf.px(x, y) != bg)
+                .count()
+        };
+        let (x, y) = (b.x as u32, b.y as u32);
+        let (right, bottom) = ((b.x + b.w).ceil() as u32, (b.y + b.h).ceil() as u32);
+        // Above the dots, past the caret: only the letter reaches there.
+        let mid = y + (bottom - y) / 2;
+        assert!(
+            ink(x + 3, x + 14, y, mid) > 0,
+            "{what}: its start is not shown"
+        );
+        assert_eq!(ink(right, 220, y, bottom), 0, "{what}: drawn past its box");
+    }
+}
+
 fn press(s: SurfaceId, x: f32, y: f32, state: ButtonState) -> InputEvent {
     InputEvent::PointerButton {
         surface: s,

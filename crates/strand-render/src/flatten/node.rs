@@ -537,7 +537,8 @@ impl<'a> Flattener<'a> {
             let (fit, placed) = if input {
                 // One line, never wrapped: wider than the box, it is
                 // clipped and shifted so the caret stays in view (its end,
-                // where typing happens, without focus).
+                // where typing happens, without focus). A placeholder is
+                // read from its start.
                 let placed = pick(shaped, self.scale, None)
                     .or_else(|| {
                         shaped
@@ -555,9 +556,11 @@ impl<'a> Flattener<'a> {
                                     .max(end - crate::widgets::CARET_WIDTH)
                                     .min(0.0)
                             }
+                            None if placeholder => 0.0,
                             None => end,
                         };
-                        clip_text = dx < 0.0;
+                        // Past either side of the box (half a px is rounding).
+                        clip_text = dx < 0.0 || dx + l.size.w > content.w + 0.5;
                         caret_at = Some((l.clone(), dx));
                         (l, dx, 0.0)
                     });
