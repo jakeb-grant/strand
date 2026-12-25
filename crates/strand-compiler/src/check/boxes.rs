@@ -289,7 +289,7 @@ impl Checker<'_> {
                     "choose with something layout does not change (a state, a service value), and move or fade what follows the box with paint props (`x`, `opacity`)"
                 }
                 _ => {
-                    "`.box` is where layout put an element, a frame late: a value on it may set what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's effects, the size of a `place: absolute` element it is not inside, or what is on another surface and reads nothing back)"
+                    "`.box` is where layout put an element, a frame late: use a value read from it only for what moves no box it depends on (paint props such as `x`, `y`, `opacity` and colours, a surface's effects, the size of a `place: absolute` element it is not inside, or what is on another surface and reads nothing back)"
                 }
             };
             self.module = u.module;

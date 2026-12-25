@@ -91,8 +91,8 @@ let powers: [Command] = [
   Command(id: "reboot", name: "Restart", glyph: "restart_alt"),
   Command(id: "off", name: "Shut down", glyph: "power_settings_new"),
 ]
-// A new page is a row here, an `on key "alt+…"` claim and an `on change …_key`
-// (key patterns are literals), and its rows in the list
+// To add a page: its name in `enum View`, a row here, its `on key "alt+…"` (which can't read
+// `letter`), a `…_key` state with its `on change`, and its rows in the list
 let pages: [Page] = [
   Page(view: app_list, name: "Apps", glyph: "apps", letter: "A"),
   Page(view: spaces, name: "Workspaces", glyph: "space_dashboard", letter: "W"),
@@ -109,7 +109,7 @@ let pages: [Page] = [
   Page(view: power, name: "Power", glyph: "power_settings_new", letter: "P"),
 ]
 // Drives, the Tray and Media are offered only while there is something on them
-// (open directly, Tray and Media say they are empty)
+// (opened by its own key, an empty one says so)
 fn available(p: Page) -> bool {
   (p.view != drives_list || drives.all.len > 0) && (p.view != tray_list || tray.items.len > 0)
     && (p.view != media_list || media.players.len > 0)
@@ -638,7 +638,8 @@ fn enter_does(ap: AccessPoint?, at: int) -> text {
         : at >= power_top + found_powers.len ? (island.awake ? "turn off" : "turn on")
         : armed == (found_powers.skip((at - power_top).round()).first?.item?.id ?? "") ? "confirm" : "run")
     : view == sound ? sound_does(at)
-    : view == drives_list ? (drives.all.len == 0 ? "" : "use")
+    : view == drives_list ? (volumes.found_drives.len == 0 ? "" : volumes.picked_volume == null ? "eject"
+        : (volumes.picked_volume?.mounted ?? false) ? "unmount" : "mount")
     : view == theme_list || view == wall_list ? "use"
     : view == clips ? "copy" : view == spaces ? "go"
     : view == media_list ? (picked_player == null ? "" : (picked_player?.playing ?? false) ? "pause" : "play")
@@ -768,12 +769,13 @@ component SumRow {
 // an app; one with a window open says on which workspace (Shift+Enter goes there)
 component AppRow(h: Hit) {
   let win = windows.all.find(w => w.app?.id == h.app.id)
+  let on = workspaces.all.find(ws => ws.id == win?.workspace)
   Row {
     on activate { h.app.launch(); open = false }
     image h.app.icon { size: 20; shrink: 0 }
     text h.app.name { color: $fg; marks: h.ranges; mark_color: $accent; shrink: 0 }
     text h.app.comment ?? "" { color: $fg.alpha(0.45); grow: 1; ellipsis: end; font: sans 12px 400 }
-    if win != null { Aside "on " + num(win?.workspace ?? 0, 0) }
+    if on != null { Aside "on " + (on?.name ?? "") }
   }
 }
 

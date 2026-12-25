@@ -233,7 +233,8 @@ so a plugin built for size slows the render path with it.
 ## Schemas for `strand check` and your editor
 
 `strand check` and the language server (`strand-dev lsp`) never load
-plugin code. Your binary writes its schema to a file they read:
+plugin code. Your binary (`my-shell` here: it has your crate's name)
+writes its schema to a file they read:
 
 ```sh
 cargo build --release
@@ -262,6 +263,15 @@ line):
 ```sh
 my-shell run
 ```
+
+Before you run it with a config that has a `lock`, put `strand-auth` in
+the directory that holds your binary. Strand checks passwords with that
+helper, and looks for it beside the binary that is running, not beside
+the stock `strand` ([the lock screen's
+helper](../../site/start/install.md#the-lock-screens-helper) lists the
+other places). Without it a locked session can only be unlocked from a
+TTY, and `my-shell check` reports an error. Build it from a checkout of
+the revision you pinned: `cargo build --release -p strand-auth`.
 
 The other commands work from either binary, since they talk to the
 running shell over its socket: `strand call hello.greet world`, `strand

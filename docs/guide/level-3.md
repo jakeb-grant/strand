@@ -90,7 +90,8 @@ a click away). The right-hand side must be something writable: a
 `state`, a settings field, or a service field that can be written.
 
 **`Calendar` keeps its own `state month`.** The arrows move it with
-`month.add(months: -1)`: a call can name its arguments. The grid shows
+`month.add(months: -1)`: a call can name its arguments. `grow: 1` gives
+the month's name all the space the two buttons leave. The grid shows
 one cell per day from `calendar.days(month)`, padded with the days of
 the months around it (`d.in_month` tells them apart), and today is
 filled with the accent colour. `$on_accent` is the colour for text on
@@ -156,6 +157,10 @@ Point at the speaker icon and a slider slides out; drag it and the
 volume follows. Scroll anywhere on the row to change the volume, and
 click the icon to mute.
 
+**`icon` draws an icon by its name** in your desktop's icon theme.
+`audio.sink.icon` is the name of the one for the current volume; you can
+also write a name yourself, such as `icon "audio-volume-high"`.
+
 **`on scroll(dy) { … }` takes a parameter.** `dy` is how far the wheel
 moved. Some events carry values like this; you name them in the
 parentheses.
@@ -207,9 +212,11 @@ unless you write an `exit { … }` block of its own.
 The contents of a `popup` are made anew each time it opens, so their
 `enter` animations play at every open. If a popup opens looking like
 something already on screen, that animation shows as a flicker. Leave
-`enter` out then, or turn it off by a condition: with a `state` of yours
-named `still`, `enter: still ? none : fade` fades in only while `still`
-is false.
+`enter` out then, or turn it off by a condition. `enter:` also takes a
+ready-made animation by name: `fade` is `enter { opacity: 0 }`, and
+`none` is no animation. With a `state` of yours named `still`,
+`enter: still ? none : fade` picks `none` while `still` is true and
+`fade` while it is false.
 
 **`value: <-> audio.sink.volume`** is the same two-way binding as the
 popup's: the slider shows the volume and writes it when dragged. A

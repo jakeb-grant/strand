@@ -88,9 +88,9 @@ it a little less pad on top than below to balance it (`pad: 10, 16,
   `stretch` or `baseline`. On a `text` it aligns the text's lines.
 - **`justify`** shares the main axis among them: `start`, `center`,
   `end`, `space_between`, `space_around` or `space_evenly`.
-- **In a `stack`**, `align` places every child on both axes. A child
-  fills the stack on an axis where it has no size of its own, and sits
-  at the start of an axis where it has a size.
+- **In a `stack`**, `align` places every child on both axes. Without
+  `align`, a child fills the stack on an axis where it has no size of
+  its own, and sits at the start of an axis where it has a size.
 
 There is no alignment for one child alone. Put it in a `row` or `col`
 that places it (`row { justify: end; … }`), or take it out of the flow

@@ -12,4 +12,5 @@ check::cycle
    ·                    ╰── `$surface.hi` depends on itself
  6 │ }
    ╰────
-  help: derived tokens must bottom out in the palette or a value
+  help: a token may be made from other tokens, but not from itself: give one of these a value of
+        its own, or one from the palette

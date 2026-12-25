@@ -782,7 +782,7 @@ component TodoPane(t: Task?) {
             for n in notes_at(tk.notes) key n.i {
               if typing == noting && note_at == n.i {
                 input { text: <-> entry; focus: true; color: $fg; font: sans 13px 450; pad: 6, 8; radius: 6
-                  bg: $fg.alpha(0.06); border: 1, $accent.alpha(0.35); placeholder: "Emptied, the note goes" }
+                  bg: $fg.alpha(0.06); border: 1, $accent.alpha(0.35); placeholder: "Enter now removes the note" }
               } else {
                 text n.line { id: nl; color: $fg.alpha(nl.hover && !in_archive ? 1.0 : 0.8); font: sans 13px 450; cursor: in_archive ? default : pointer
                   pad: 6, 8; radius: 6; bg: (nl.hover && !in_archive ? $fg.alpha(0.06) : $fg.alpha(0.03)) ~ 120ms
@@ -813,7 +813,7 @@ component TodoPane(t: Task?) {
   }
 }
 
-// the keys that work on what is selected, each clickable, and under them the window's messages
+// the keys that work on what is selected (click one to use it, except the arrows), and under them the window's messages
 component TodoFoot {
   col { shrink: 0; pad: 4, 8, 8; gap: 4
     row { gap: 4; wrap: true; align: center

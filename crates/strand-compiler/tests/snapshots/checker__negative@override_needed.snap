@@ -15,7 +15,7 @@ check::override_needed
    ·                                       ╰── redefined without `override`
  5 │ tokens other { accent: #7aa2f7 }
    ╰────
-  help: redefining a token is loud: `override space.1: …`
+  help: to redefine it on purpose, write `override space.1: …`
 
 check::override_needed
 
@@ -41,4 +41,4 @@ check::override_needed
    ·                ──────┬─────
    ·                      ╰── redefined without `override`
    ╰────
-  help: redefining a token is loud: `override Toast.radius: …`
+  help: to redefine it on purpose, write `override Toast.radius: …`

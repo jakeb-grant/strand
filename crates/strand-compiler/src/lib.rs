@@ -4,7 +4,7 @@
 //! reconciles a new tree against the live one by identity (source span, then
 //! `key`/`id`, then position). A broken save keeps the last good tree.
 //!
-//! See `docs/design.md`, "The proposed API" and "Live reload and real-time
+//! See `docs/design.md`, "The API" and "Live reload and real-time
 //! config changes". The syntax is specified in `docs/grammar.md`.
 //!
 //! - [`source`]: file identity ([`FileId`], [`SourceMap`]) and which files

@@ -190,6 +190,7 @@ whichever has it, and `node.focus()` moves it from any handler.
 | `input` | Return | its `on activate`, or with `nav:` the selected row's |
 | `list` | Return | the selected row's `on activate` |
 | | Page keys, space, Shift+space | a view of rows |
+| | Home, End | the first row, the last row |
 | `slider` bound two-way | Left, Down / Right, Up | a step down / up |
 | | Page keys | ten steps |
 | | Home, End | the ends |

@@ -16,8 +16,10 @@ a component declared in one file is usable in every other.
 
 What a file declares at the top level is either shared by every file
 (components, surfaces, enums, types, functions, token sets, keyframes,
-actions and services) or the file's own (its `state` and `let`). `export` shares a
-value too: `export state open = false` in `launcher.strand` is read
+actions and services) or the file's own: its `state`, values your
+handlers change, and its `let`, values worked out from others
+([State and reactivity](state.md)). `export` shares one of those too:
+`export state open = false` in `launcher.strand` is read
 elsewhere, and from the command line, as `launcher.open`.
 
 ## Surfaces and nodes
@@ -48,6 +50,9 @@ bar Top {
 
 `bar Top` is on every monitor. `row` lays its children out side by
 side, and `spacer` takes the room between them. `text` draws text.
+A name with a `$`, such as `$surface`, is a [token](theming.md): a value
+your theme sets. `clock` and `battery` are [services](services.md),
+which give you live values from the system.
 The <a href="../reference/elements/index.html">element reference</a> lists every element with
 its props and events.
 
@@ -124,6 +129,7 @@ state last_win: [int: text] = [] persist
 let waits: [Urgency: duration] = [low: 3s, normal: 6s, critical: 0s]
 ```
 
+`persist` keeps a `state` across restarts.
 A key is an `int`, a `text`, a `path`, a `bool` or an enum, written
 bare (`low`). `last_win[3]` reads the value for `3`, or `null` when
 there is none, so it is unwrapped like any optional value:

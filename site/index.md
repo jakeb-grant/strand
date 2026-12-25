@@ -20,9 +20,9 @@
 
 ## Changes move on springs
 
-When a value changes, whatever it controls animates to the new one. Spring
-curves are theme tokens you can retune, and a single property can use its
-own, written after `~`.
+When a value changes, the sizes, positions and colours it controls animate
+to the new one. Spring curves are theme tokens you can retune, and a
+single property can use its own, written after `~`.
 
 <p><a href="concepts/motion.html">Motion</a></p>
 

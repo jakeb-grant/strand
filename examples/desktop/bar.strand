@@ -46,15 +46,15 @@ component Chip(tip: text = "", lit: bool = false) {
 component Spaces {
   let here = workspaces.slots(screen)
   let at = here.index_of(w => w.active) ?? 0
-  state turned = 0.0
+  state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
   // Hyprland and sway make a workspace when you go to it, so they get a button for one more
   let grows = wm.name == "Hyprland" || wm.name == "sway"
   if here.len > 0 {
     row { id: strip; height: 38; align: center; margin: 0, $space.1
       on scroll(dy) {
         turned += dy
-        if turned >= 15 { here[at + 1]?.focus(); turned = 0 }
-        else if turned <= -15 { if at > 0 { here[at - 1]?.focus() }; turned = 0 }
+        if turned >= 1 { here[at + 1]?.focus(); turned = 0 }
+        else if turned <= -1 { if at > 0 { here[at - 1]?.focus() }; turned = 0 }
       }
       for ws in here { Space ws }
       if grows {
@@ -127,7 +127,7 @@ component Status {
   let said = join(" · ", link, "Volume " + pct(audio.sink.volume), charge)
   Chip { tip: said; lit: control.open && screen.name == panels.monitor
     on click { panels.asked = screen.name; control.open = !control.open }
-    on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - dy / 15 * 0.05, 0, 1) }
+    on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - dy * 0.05, 0, 1) }
     if control.awake { Sym "coffee" { sized: 18 } }
     if network.available {
       Sym network.connecting != null ? "sync" : !network.connected ? "signal_wifi_off" : network.kind == ConnectionKind.wifi || network.ssid != null ? wifi_glyph(network.strength) : "lan" { sized: 18 }

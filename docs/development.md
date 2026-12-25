@@ -34,9 +34,29 @@ scripts/container/run.sh cargo clippy --workspace --all-targets -- -D warnings
 scripts/container/run.sh affected     # the tests of the crates you changed
 ```
 
+"Development" below shows how to run one test. To see a change on
+screen, build `strand` and run it in your own Wayland session:
+
+```sh
+scripts/container/run.sh cargo build -p strand
+target/container/debug/strand new target/scratch/bar     # writes a starter bar
+STRAND_SOCKET=$XDG_RUNTIME_DIR/strand-scratch.sock \
+  STRAND_STATE_DIR=$PWD/target/scratch/state \
+  target/container/debug/strand run target/scratch/bar   # Ctrl-C stops it
+```
+
+The two variables keep it apart from a Strand shell you already run.
+The binary is built on Ubuntu 24.04, so your system needs glibc 2.39 or
+newer and the libraries site/start/install.md lists. Do not run a config
+with a `lock` this way, since a fault there can leave you locked out:
+lock screen changes run only in the lock VM
+(`scripts/container/lockvm.sh`).
+
 ## Layout
 
-Each crate is one box in the runtime architecture:
+The picture shows the parts of a running shell and what passes between
+them. The table after it lists every crate: a part can be several crates,
+and some crates are tools or test helpers that belong to no part.
 
 ![Runtime architecture](images/architecture.png)
 
@@ -155,7 +175,7 @@ to fat LTO, and m5-speed-profile, which re-chose the levels for
 speed). Copy the
 tables from `Cargo.toml` itself, not from this paragraph. The memory figures in the docs
 (the bar's 42 MB target, the full shell's 76 MB) are measured with
-exactly these settings and hold for our builds only. Both commands above,
+exactly these settings and hold for our builds only. The commands above,
 and `cargo install --git` of this repository, read them. A build that
 does not read the root manifest's profile tables does not get them: a
 crate packaged for a registry (packaging drops workspace profiles),
@@ -242,7 +262,8 @@ on its four vCPUs (`-j 6`, measured in decisions.md robustness), a local run one
 per core.
 
 CI runs these on every push, with headless sway, grim and DejaVu fonts
-installed so the Wayland integration tests and the M0 demo run (set
+installed so the Wayland integration tests and those of the built-in demo
+bar (`strand run --demo`) run (set
 `STRAND_REQUIRE_SWAY=1` to make a missing sway fail instead of skip), in
 check jobs side by side: `lint` (fmt and clippy), `test` (the debug
 workspace tests, the 100 reloads and the short fuzzer run), `budgets`
@@ -276,7 +297,7 @@ an image that matches CI (`CI_JOB=NAME` for one of them); `compositors` and
   reloads; the acceptance tests run here in debug too, but for the OSD's,
   whose 1.2 s window is release-only), then `cargo test --doc --workspace`;
 - `cargo test --release -p strand --test demo` for the 42 MB PSS budget
-  (the M0 demo and design.md's bar);
+  (the demo bar and design.md's bar);
 - `cargo test --release -p strand --test acceptance -- --test-threads=1`:
   the four design shells, unchanged, on sway with two outputs against
   the mock services, screenshots compared with
@@ -360,7 +381,7 @@ mutants run nightly (`.github/workflows/eval-matrix.yml`); a report's
 `index.html` scrubs every frame.
 
 `scripts/m0-exit.sh` and `scripts/m2-exit.sh` measure the memory, idle
-and damage gates over whole minutes on a release build (the M0 demo and
+and damage gates over whole minutes on a release build (the demo bar and
 design.md's bar, and the full shell with the launcher open).
 `scripts/m3-shots.sh` takes screenshots of the full shell on the real
 services.

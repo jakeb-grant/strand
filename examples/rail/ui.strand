@@ -5,7 +5,7 @@ component Symbol(name: text, size: length = 20, color: color = $fg) {
   text name { font: theme.symbols size 400; color: color; shrink: 0 }
 }
 
-// a page: its name, what the page puts beside it, its body, and what the keys do
+// a page: its name, a line under it, its body, and what the keys do
 component Sheet(title: text, sub: text = "", hint: text = "") {
   col { width: 100%; height: 100%; pad: 20, 14, 12, 14; gap: 14
     row { width: 100%; pad: 0, 6; gap: 10; align: center; shrink: 0
@@ -39,7 +39,7 @@ component Item(title: text, sub: text = "", glyph: text = "", icon: text? = null
   }
 }
 
-// a row with a level: a symbol to press, a name, the number, and the slider given
+// a row with a level: a symbol or an icon, a name, the number, and the slider given
 component Level(title: text, glyph: text, value: float, off: bool = false, icon: text? = null) {
   col { id: lv; width: 100%; pad: 8, 12, 10, 10; gap: 7; radius: 12; corners: squircle
     bg: (drawer.open && lv.selected ? theme.lift : theme.fill) ~ 90ms

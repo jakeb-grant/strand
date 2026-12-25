@@ -1,6 +1,6 @@
 // launcher.strand: every app in a grid, and search. Type to search; arrows and
-// Return choose, or click. A right click keeps an app in the dock. Bind a key
-// to `strand toggle launcher.open`.
+// Return choose, or click. A right click opens an app's menu, which can keep it
+// in the dock. Bind a key to `strand toggle launcher.open`.
 
 export state open = false
 state query = ""

@@ -9,8 +9,8 @@
 # last wins, jobs under that hash may run on either image, and the two differ
 # only if the apt archive moved between their builds. This script is the only
 # guard, as GHCR has no immutable tags and whoever can push a branch runs that
-# branch's copy of it (they could edit the workflow as well). The laptop never
-# runs this.
+# branch's copy of it (they could edit the workflow as well). Only CI runs
+# this.
 #
 # Usage: publish-image.sh missing  prints true unless the tag is there, for
 #                                  the image job, which has no registry login
@@ -57,7 +57,7 @@ case "${1:-}" in
     docker push "$REF"
     ;;
   *)
-    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

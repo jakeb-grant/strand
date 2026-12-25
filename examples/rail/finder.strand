@@ -3,7 +3,7 @@
 // Enter goes there or does it, Ctrl+W closes the window picked, Esc leaves. With
 // nothing typed the open windows come first.
 //
-// To add an action: a line in `actions`, and what it does under its id in `run`.
+// To add an action: a line in `actions`, and what it does under its id in `match f.id` below.
 
 let width = 520
 let row_h = 46

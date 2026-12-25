@@ -120,3 +120,15 @@ defaults to the report itself. `--node` names an element by its `#id`,
 its key or a `file:line` in your config. `--note` adds a note, and
 `--save clip.zip` writes the `.zip`. The viewer shows this command for
 what you selected.
+
+## Send it to Strand
+
+If you think the fault is in Strand and not in your config, open a
+[bug report](https://github.com/jakeb-grant/strand/issues/new?template=bug.yml)
+and attach the report's folder as a `.zip`, or the clip. Issues are
+public, so read what you attach first. A report contains window titles,
+notification text, network and device names, the host name, the picture
+files your config draws and any text a surface showed.
+
+A fault in the lock screen, a password dialog or the login screen is
+reported privately: [SECURITY.md](../../SECURITY.md) says how.

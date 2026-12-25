@@ -171,8 +171,9 @@ pub(crate) fn message(compositor: &str, version: Option<&str>, what: &str) -> St
         None => format!("{compositor} (version unknown)"),
     };
     format!(
-        "the {compositor} IPC adapter does not understand {who}: {what}; windows and \
-         workspaces come from the standard Wayland protocols until it does (retrying)"
+        "Strand does not understand {who}: {what}; windows and workspaces come from \
+         the standard Wayland protocols until it does (retrying); a newer Strand or \
+         {compositor} may fix it"
     )
 }
 

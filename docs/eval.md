@@ -31,7 +31,11 @@ owner-2026-10-21).
 
 The sandbox is evaluation tooling, not product. It is a Cargo workspace of
 its own (`eval/Cargo.toml`), outside the root workspace, so `--workspace`
-builds, `affected` and the shipped binary never see it. It reads
+builds and the shipped binary never see it. `run.sh affected` runs its
+gate (`scripts/eval/ci.sh`) when a change touches `eval/`,
+`scripts/eval/`, or the root `Cargo.toml` or `Cargo.lock`. For a change
+in strand-render it leaves the gate out: it checks that the `eval-hooks`
+build compiles and prints the command that runs the scenarios. The sandbox reads
 strand-render through its `eval-hooks` feature, and its surface leg runs
 strand-surface against the fake compositor strand-fake-wayland, which is
 only ever a dev-dependency of the root's crates. docs/internal/decisions.md
@@ -64,8 +68,8 @@ scripts/eval/live.sh /path/to/shell.strand                      # the live sandb
 ```
 
 `run.sh eval <command>` is `scripts/eval/eval.sh`. For anything except
-`selftest`, `mutants`, `ab-revs` and `matrix-all`, it is `strand-eval
-<command>` built from `eval/`.
+`selftest`, `mutants`, `ab-revs`, `matrix-all` and `repeat`, it is
+`strand-eval <command>` built from `eval/`.
 
 The commands:
 
@@ -1464,7 +1468,7 @@ A node's first line leaves out what is at its default: the first surface,
 in paint order; `gl` is a JSON list.
 
 Paint costs little because a field is written only on the ticks it
-changes. eval/tests/refs.rs holds everything together to 6.5 MiB, a
+changes. eval/tests/refs.rs holds all of `eval/refs/` to 6.5 MiB, a
 scenario's file to 64 KiB and a matrix file to 8 KiB a cell. Each is a
 tripwire for a recording that stopped being compact, not a cap on
 scenarios.

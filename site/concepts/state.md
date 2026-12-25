@@ -80,7 +80,7 @@ Where you declare a `state` decides how many copies there are:
 | --- | --- |
 | At the top level of a file | The whole program |
 | Directly in a component's body | Each place the component is used |
-| Directly in a surface's block | Each instance of the surface (a bar has one per monitor) |
+| Directly in a surface's block | Each instance of the surface (a bar has one per monitor); a `lock` has one cell for all its monitors |
 | In a `for` body | Each item, in each instance |
 
 Anywhere else is a load error that says where to move it. State never

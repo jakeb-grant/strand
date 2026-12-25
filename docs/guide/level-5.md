@@ -104,7 +104,10 @@ each one nudged toward your accent so they sit well together.
 (`space { 1: 4px; … }`) gives `$space.1` to `$space.4`. A token can be
 an expression over the palette: `fg.muted: $fg.alpha(0.65)` stays a
 softer `$fg` whatever `$fg` becomes, frame by frame while a palette
-glides.
+glides. `oklch(from $surface, l: l + 0.12)` is `$surface` with its
+lightness raised by 0.12. The `motion` group holds the springs your shell
+moves with, each a stiffness and a damping ratio
+([Motion](../../site/concepts/motion.md) says what they do).
 
 **`tokens compact extends base { … }`** starts from `base` and changes
 some of it. Changing a token you inherited needs the word `override`,
@@ -130,10 +133,14 @@ accent = "#e06c75"
 compact = true
 ```
 
-Save it and the shell follows, field by field. A field with a bad value
-keeps its last good value and says why; the others still apply. A
-broken file keeps every last good value. A deleted line goes back to
-its default.
+Save it and the shell follows, field by field: `compact` tightens the
+spacing. `accent` shows only if your desktop sets no accent colour of its
+own, since the theme asks for `system.accent ?? prefs.accent`. To always
+use yours, write `seed: prefs.accent` on that line of `theme.strand`.
+
+A field with a bad value keeps its last good value and says why; the
+others still apply. A broken file keeps every last good value. A deleted
+line goes back to its default.
 
 It works the other way too. `strand set prefs.compact true` writes the
 file, and so would a `<->` binding or a handler assigning
@@ -301,7 +308,7 @@ the compositor's command line:
 For the rest, you declare one. Make `services.strand`:
 
 ```strand level=5 file=services.strand
-// services.strand: services of your own
+// services.strand: services Strand does not ship
 service ppd from dbus system "net.hadess.PowerProfiles" { profile: text rw = ActiveProfile }
 service host from file "/proc/sys/kernel/hostname" { name: text }
 service temps from poll ["sensors", "-j", "coretemp-*"] every 5s { cpu: float = temp1_input }
@@ -330,9 +337,11 @@ object's introspection says so: Strand warns about a field bound to one
 start. The laptop's lid does signal, through UPower. To lock the screen
 when the lid closes, also on a dock where the system ignores the lid,
 declare `service upower from dbus system
-"org.freedesktop.UPower" { lid_closed: bool = LidIsClosed }` and add the
-handler `on change upower.lid_closed { if upower.lid_closed {
-session.lock() } }`.
+"org.freedesktop.UPower" { lid_closed: bool = LidIsClosed }` in level 4's
+`lock.strand` and add the handler `on change upower.lid_closed { if
+upower.lid_closed { locked = true } }` there. If another program locks
+your screen, write `session.lock()` in place of `locked = true`: it asks
+logind to lock the session.
 
 **`from file`** reads a file and watches it. The kernel keeps the name
 your computer runs under in `/proc/sys/kernel/hostname`: one word, on
@@ -374,15 +383,18 @@ A file you add or delete shows at once, without polling; hidden files
 and folders inside are left out.
 
 **`from poll … every T`** reads again every `T`, but only while
-something on screen reads it. A `graph` with a `history` keeps it
+something on screen reads it. A
+[`graph`](../reference/elements.md#graph) with a `history` keeps it
 reading while hidden too, but less often: every twentieth of that
-`history`, and never more often than every `T` or every 2 s. Given a
-file path (`"/sys/class/…"`), it reads the file. Given a command, it
-runs it: `sensors -j` prints JSON, and `= temp1_input` finds the first
-`temp1_input` in it, however deep.
+`history` (60 s when you write none), and never more often than every
+`T` or every 2 s. Given a file path (`"/sys/class/…"`), it reads the
+file. Given a command, it runs it: `sensors -j` prints JSON, and
+`= temp1_input` finds the first `temp1_input` in it, however deep.
 Values are converted to the declared type.
 
-`sensors` alone lists every chip it knows (the ACPI thermal zone, the
+If you have no `sensors` command, install it (`lm_sensors` on Arch and
+Fedora, `lm-sensors` on Debian and Ubuntu); until then `temps.cpu` stays
+`0`. `sensors` alone lists every chip it knows (the ACPI thermal zone, the
 graphics card, the disks), each with its own `temp1_input`, and the
 first one found is not always the CPU's. `"coretemp-*"` asks for
 Intel's CPU sensor only, whose `temp1_input` is the whole package. On
@@ -416,12 +428,12 @@ a stream of events), handle `line` instead: with `state log = ""`,
 line, with that line's fields in `doc`.
 
 **`action` runs a command from a handler.** For what no service does
-(opening an app of your own, a compositor's dispatch, a tool with only a
-command line), declare the command once at the top level, its
+(a tool with only a command line, a script of your own), declare the command once at the top level, its
 parameters in it, and call it like a function:
-`action dispatch(ws: int) ["hyprctl", "dispatch", "workspace", ws]`,
-with `permit exec "hyprctl"`, then `on click { dispatch(3) }`. Each
-parameter is exactly one argument of the program, as it is: a title
+`action shot(file: path) ["grim", file]`,
+with `permit exec "grim"`, then `on click { shot("~/Pictures/shot.png")
+}` saves a screenshot. Each
+parameter is exactly one argument of the program, as it is: a name
 with spaces or quotes is never split, and no shell stands between
 strand and the program. A `path` parameter's `~/…` is your home folder,
 as everywhere strand takes a path; a `text` one is passed as written. (The program reads the argument its own way:
@@ -554,7 +566,8 @@ in at the top right: your system's name and CPU temperature, then tiles
 for the look, volume, brightness (on a laptop), the power profile in
 use (click one to switch) and Bluetooth. Pick "mocha" and the panel itself changes colour as
 you watch. "Devices ›" slides to a second page that lists your Bluetooth
-devices; "‹" slides back.
+devices; "‹" slides back. `keyboard: on_demand` gives the panel the
+keyboard when you click it.
 
 ```example guide-5-control
 ```
@@ -653,6 +666,11 @@ grows with a bounce; click it and it hops while the app starts. Drag an
 icon along the dock and the others glide out of its way. Right-click
 one to unpin it. Your order is kept across restarts.
 
+To pin other apps, change the list in the file. Once you have dragged or
+unpinned an icon, Strand keeps your list over the file's: to start again
+from the file's, put `@reset` in front of `state pins`, save, and take
+it out again (level 4).
+
 ```example guide-5-dock
 ```
 
@@ -691,8 +709,9 @@ where it was dropped, and `pins.move` puts it there. Things dragged
 from other programs (files, apps, text) arrive as a `Drop` value:
 `on drop(d: Drop, at: int)`.
 
-**`~` picks a node's animation for one prop.** Every prop springs with
-the theme's motion; `scale: 1.15 ~ $motion.bouncy` uses the bouncy
+**`~` picks a node's animation for one prop.** Sizes, positions, colours
+and the like spring with the theme's motion, while fonts and spacing
+change at once. `scale: 1.15 ~ $motion.bouncy` uses the bouncy
 spring instead, while this `when` applies. `~ 200ms` animates over a
 fixed time, `~ ease(out_back, 300ms)` with an easing curve, and
 `~ instant` not at all.
@@ -817,9 +836,10 @@ and the icons need files of your own beside the config.
   -90deg, to: -90deg + share * 360deg); c.close(); c.fill($accent)` is a
   pie slice. `c.fill(paint, evenodd: true)` lets a shape inside another
   cut a hole: two circles make a ring. `draw` runs again when what it
-  reads changes, not every frame, so it cannot read `t` or `wave(…)`;
-  to animate a canvas, animate its own props (`rotate: t * 90deg`), or
-  use a shader.
+  reads changes, not every frame, so it cannot read `t` (the time in
+  seconds, new every frame) or `wave(…)` (a number that swings with
+  time); to animate a canvas, animate its own props (`rotate: t *
+  90deg`), or use a shader.
 - **Thumbnails.** `thumbnail w` shows a window `w` live, while it is
   on screen, and `thumbnail screen` a still of a monitor, taken each
   time it is shown: `for s in screens.all key s.id { thumbnail s }` is
@@ -834,7 +854,8 @@ and the icons need files of your own beside the config.
   `thumbnail screen { id: still }`, then `when still.blank { … }`.
   With `thumbnail screen` in your lock, anyone at the machine
   sees your desktop as you left it, open windows and all, at the size
-  you draw it. A still is kept at 1280×720 at most, scaled up past that.
+  you draw it. A lock's still has the monitor's full size; any other is
+  kept at 1280×720 at most, scaled up past that.
 - **SVG layers.** `svg "gauge.svg" { #needle { rotate: level * 270deg } }`
   draws an SVG and binds props to the element with `id="needle"` inside
   it: `rotate`, `scale`, `x`, `y`, `opacity` and `fill`. Draw a gauge

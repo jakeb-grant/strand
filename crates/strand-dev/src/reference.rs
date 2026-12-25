@@ -469,8 +469,8 @@ fn record_body(o: &mut String, s: &Schema, owner: &str, r: &RecordDef) {
     if r.handle {
         let _ = writeln!(
             o,
-            "A live handle, not data: it compares, but `persist` and settings files \
-             cannot store it.\n"
+            "A live handle, not data: you can compare two with `==`, but `persist` and \
+             settings files cannot store one.\n"
         );
     }
     if !r.fields.is_empty() {
@@ -780,7 +780,8 @@ fn tokens(s: &Schema) -> String {
         "# Tokens\n\n\
          A token is read as `$path` ([spec.md, section \
          9](../spec.md#9-styling-tokens-and-theming)). The palette's colour \
-         roles come from the theme's palette, and every theme fills all of them; \
+         roles come from the theme's palette, and every theme fills all of them \
+         (the name in brackets after a role is its Material 3 name); \
          the base tokens are valued by the theme's token sets. A theme may add \
          tokens of its own.\n\n## Palette roles\n\n",
     );

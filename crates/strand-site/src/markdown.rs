@@ -305,8 +305,7 @@ fn code_block(
             }
             format!(
                 "<div class=\"playground\" id=\"try\"><p class=\"pg-note\">The playground runs \
-                 Strand in your browser, which needs the page served over http and this site's \
-                 WebAssembly build.</p><script type=\"application/json\" class=\"pg-data\">{}</script></div>",
+                 Strand in your browser, which needs JavaScript and WebAssembly.</p><script type=\"application/json\" class=\"pg-data\">{}</script></div>",
                 example::script_json(&serde_json::Value::Array(all))
             )
         }
@@ -335,12 +334,24 @@ fn code_block(
                 let m = example::media(ctx.root, &s)?;
                 // The page already shows these very files: say so, not
                 // them again.
-                let shown = s.files.iter().all(|(f, b)| {
-                    r.config
-                        .iter()
-                        .chain(&r.steps)
-                        .any(|(pf, pb)| pf == f && pb.trim_end() == b.trim_end())
-                });
+                let same = |(pf, pb): &(String, String), f: &str, b: &str| {
+                    pf == f && pb.trim_end() == b.trim_end()
+                };
+                // A level of the guide draws the files it builds. When one
+                // of the two is edited alone, the figure would print its
+                // whole config under the page's.
+                if let Some((f, _)) = s.files.iter().find(|(f, b)| {
+                    r.steps.iter().any(|(pf, _)| pf == f) && !r.steps.iter().any(|p| same(p, f, b))
+                }) {
+                    return Err(format!(
+                        "{}: its {f} is not the {f} this page builds: make the two the same",
+                        s.path
+                    ));
+                }
+                let shown = s
+                    .files
+                    .iter()
+                    .all(|(f, b)| r.config.iter().chain(&r.steps).any(|p| same(p, f, b)));
                 Ok(example::figure(
                     &s,
                     &m,
@@ -727,5 +738,30 @@ mod tests {
         let (_, errors) = run("```strand-check\nbar Top {\n  text pct(battery.percent)\n}\n```");
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("checks clean"));
+    }
+
+    #[test]
+    fn a_guide_figure_draws_the_files_its_level_builds() {
+        let root = repo();
+        let page = std::fs::read_to_string(root.join("docs/guide/level-5.md")).unwrap();
+        let (r, errors) = run(&page);
+        let of = |e: &[String]| -> Vec<String> {
+            e.iter()
+                .filter(|e| e.contains("this page builds"))
+                .cloned()
+                .collect()
+        };
+        assert!(of(&errors).is_empty(), "{errors:?}");
+        assert!(!r.html.contains("Drawn by Strand from this config"));
+        // One comment changed in the page alone.
+        let line = "// services.strand: ";
+        assert!(page.contains(line));
+        let (_, errors) = run(&page.replacen(line, "// services.strand, ", 1));
+        let e = of(&errors);
+        assert_eq!(e.len(), 1, "{errors:?}");
+        assert!(
+            e[0].contains("guide-5-control.scn: its services.strand"),
+            "{e:?}"
+        );
     }
 }

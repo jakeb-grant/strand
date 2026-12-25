@@ -2,8 +2,7 @@
 
 <!-- The sidebar, in order: `## Section`, then `- [Label](path from site/)`;
      `@reference/…` are the generated reference's pages and `@tools/cli`
-     the page made from `strand --help`. Each
-     section's pages are owned by one writer; see each page's source.
+     the page made from `strand --help`.
      The pages teach using Strand. What is there for the repository's
      readers (how the project tests or holds what a page says: CI jobs,
      test names, budgets) goes between two HTML comments, `repo-only`

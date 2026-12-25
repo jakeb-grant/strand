@@ -10,7 +10,7 @@
 //   strand set brightness.level +5%       and -5%, for the brightness keys
 // It needs the fonts Adwaita Sans and Material Symbols Rounded.
 
-// pocket.toml, beside this file, holds the settings. A line left out has its default.
+// Change a default here, or make pocket.toml beside this file with a line such as side = "top".
 enum Side { top, bottom }
 state prefs from "pocket.toml" {
   accent: color = #e4572e       // every other colour is worked out from this one
@@ -164,7 +164,7 @@ panel Menu { screens: focused; layer: overlay; keyboard: exclusive; open: <-> me
       } else if page == wifi {
         input { text: <-> query; focus: true; nav: results; grow: 1; placeholder: "Find a network" }
       } else {
-        input { text: <-> secret; type: password; focus: true; grow: 1; placeholder: "Its password"
+        input { text: <-> secret; type: password; focus: true; grow: 1; placeholder: "Password for " + joining
           on activate { network.access_points.get(joining)?.connect_with(secret); secret = ""; page = wifi }
         }
       }

@@ -6,8 +6,8 @@
 # and every run's scenarios and matrix cells must leave the same trace
 # digests as the first run's (the determinism check's digest, across runs
 # rather than within one). GitHub's eval-matrix workflow runs it with its `repeat`
-# input on a runner, so a recording that holds on the laptop's container
-# but wavers on another machine shows up.
+# input on a runner, so a recording that holds in the container on one
+# machine but wavers on another shows up.
 #
 # Usage: scripts/eval/repeat.sh N [matrix flags...]
 #   HZ=60,144 (default) and EFFECTS=a,b as scripts/eval/matrix.sh takes

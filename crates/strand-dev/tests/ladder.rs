@@ -140,7 +140,7 @@ const PROSE: &[(&str, &str)] = &[
     ("service from listen", "`service player from listen"),
     // Level 5: an action's command is the reader's own (a compositor's
     // dispatch, an app of theirs), not one the guide's build can run.
-    ("action", "`action dispatch("),
+    ("action", "`action shot("),
     // Level 5 names dictionaries beside `type` and `key` (design.md's
     // ladder, decisions.md dictionary): one remembered value per key.
     ("a dictionary", "`[int: text]`"),

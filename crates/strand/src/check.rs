@@ -111,8 +111,14 @@ fn check_config(
     style: Style,
     helper: HelperLookup,
 ) -> Result<Report, String> {
-    let found =
-        find_files(dir).map_err(|e| format!("strand check: cannot read {}: {e}", dir.display()))?;
+    let found = find_files(dir).map_err(|e| {
+        // A directory that is not there yet: the command that makes one.
+        let why = (!dir.exists())
+            .then(|| crate::run::not_a_config_dir(dir))
+            .flatten()
+            .unwrap_or_else(|| format!("cannot read {}: {e}", dir.display()));
+        format!("strand check: {why}")
+    })?;
     let mut report = Report {
         files: found.files.len(),
         ..Report::default()
@@ -884,10 +890,13 @@ mod tests {
                 .unwrap_err()
                 .contains("no .strand files")
         );
+        // Not there yet: the command that makes one, as `strand run` says.
+        let nope = t.0.join("nope");
+        let e = check_dir(&nope, Style::Plain).unwrap_err();
+        assert!(e.contains("does not exist"), "{e}");
         assert!(
-            check_dir(&t.0.join("nope"), Style::Plain)
-                .unwrap_err()
-                .contains("cannot read")
+            e.contains(&format!("`strand new {}`", nope.display())),
+            "{e}"
         );
         let (text, ok) = run(&["--frob".into()], Style::Plain);
         assert!(!ok && text.contains("usage"));

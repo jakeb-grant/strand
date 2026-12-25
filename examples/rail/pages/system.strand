@@ -10,7 +10,7 @@ let keyboard_lit = brightness.keyboard_present
 
 component SystemPage {
   Sheet "System" { sub: leave.problem != "" ? leave.problem : system.hostname
-    hint: drawer.open ? "Left and Right change a row, Enter does it" : ""
+    hint: drawer.open ? "Left and Right change a row, Enter runs a command" : ""
     on key "left", "right" (k) {
       let by = k.name == "Left" ? -1 : 1
       let i = rows.selected_index ?? 0

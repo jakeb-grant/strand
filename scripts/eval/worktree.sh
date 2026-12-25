@@ -4,7 +4,7 @@
 # forget_tree TREE: TREE removed with its worktree entry, and no other.
 # Never `git worktree prune`: in the container only this checkout (and
 # the common git dir) is mounted, so prune forgets every other worktree
-# on the laptop, whose directories it cannot see (docs/internal/decisions.md
+# on this machine, whose directories it cannot see (docs/internal/decisions.md
 # eval-refs). The entry is matched by the path git recorded for it, its
 # real path (symlinks resolved), so a tree reached through a symlink, or
 # one whose directory is already gone (a deleted target/), is forgotten

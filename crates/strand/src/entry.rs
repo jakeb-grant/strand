@@ -69,7 +69,7 @@ const COMMANDS: &[(&str, &str)] = &[
 const OPTIONS: &[(&str, &str)] = &[
     (
         "--write-schemas",
-        "write this plugin binary's service schemas for strand check and the LSP",
+        "for a binary built with plugin services: write their schemas, which strand check and the language server read",
     ),
     ("-V, --version", "print the version"),
 ];
@@ -390,7 +390,7 @@ mod tests {
         // The flags a plugin author and a script need, though no row.
         assert!(
             out.contains(
-                "\noptions:\n  --write-schemas   write this plugin binary's service schemas"
+                "\noptions:\n  --write-schemas   for a binary built with plugin services: write"
             ),
             "{out}"
         );

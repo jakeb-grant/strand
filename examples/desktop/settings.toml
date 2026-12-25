@@ -8,7 +8,7 @@ look = "auto"
 # Leave accent out to follow the system's accent colour
 accent = "#4b8b6f"
 
-# The colours the Style page offers
+# The colours the Style page offers (it shows the first eight)
 accents = ["#4b8b6f", "#3f7fb5", "#6b70c4", "#a45f9f", "#c4574f", "#c9763a", "#a98a2a", "#6f7a80"]
 
 # A picture for the wallpaper; "" draws the hills in the accent's colours

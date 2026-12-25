@@ -11,8 +11,8 @@
 #   ~/.local/share/fonts, ~/.fonts, those that exist), at
 #   /opt/host-fonts/<n>, with a fontconfig file
 #   (target/eval/local/fonts.conf) that adds them to the image's, so a
-#   `fonts = "local"` scenario shapes with the fonts the owner's shell
-#   finds.
+#   `fonts = "local"` scenario shapes with the fonts a shell on the
+#   host finds.
 #
 # Nothing is copied: the configs and fonts are read where they are.
 # Expects ROOT, mounts and envs (run.sh's) and the command's arguments.

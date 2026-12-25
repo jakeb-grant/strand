@@ -698,9 +698,9 @@ enum End {
 }
 
 /// Why `dir` cannot be run as a config directory, in the user's words
-/// (`strand run: …`), with the command that makes one; `None` when it is
-/// a directory.
-fn not_a_config_dir(dir: &Path) -> Option<String> {
+/// (`strand run: …`, `strand check: …`), with the command that makes one;
+/// `None` when it is a directory.
+pub(crate) fn not_a_config_dir(dir: &Path) -> Option<String> {
     if dir.is_dir() {
         return None;
     }

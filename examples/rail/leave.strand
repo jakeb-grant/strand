@@ -1,7 +1,8 @@
 // leave.strand: locking, sleeping and ending the session, for the drawer's System page
 // and the palette. What would close your programs asks for a second Enter within 4 s.
-// Locking needs a `lock` surface of your own beside these files, or a program that
-// locks when logind asks: the guide's lock.strand (level 4) is one to start from.
+// Locking needs a program that locks when logind asks, or a `lock` surface of your own
+// beside these files. The guide's lock.strand (level 4) is one to start from: add
+// `on session.lock_requested { locked = true }` to it, or Lock here does nothing.
 
 export state armed = ""                    // the command waiting for its second Enter
 on change armed after 4s { armed = "" }

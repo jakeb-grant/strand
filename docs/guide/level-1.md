@@ -78,7 +78,8 @@ updates. There is no polling and no timer to write.
 - `clock.format("%H:%M")` is the time as text. Because the format shows
   minutes, the clock wakes once a minute, and only that text redraws.
 - `battery.percent` is a number from 0 to 1. `pct(…)` shows it as a
-  percentage.
+  percentage. On a computer with no battery it is 0, so the bar shows
+  `0%`; level 3 hides it there.
 - `windows.focused` is the focused window, or `null` when nothing has
   focus. `?.` reads a field only if the value is not `null`, so
   `windows.focused?.title` is the title or `null`. `??` gives a fallback
@@ -123,9 +124,9 @@ The bar grows to its new height and nothing restarts. Three new things:
   `start` (the bar's left side, up to the clock), and cuts it with `…`
   at the end.
 
-Every visual change you make animates: change `height: 36` back to
+Most changes you make animate: change `height: 36` back to
 `height: 32`, save, and the bar springs to its new size. Animation is on
-by default.
+by default. Fonts and spacing (`pad`, `margin`, `gap`) change at once.
 
 ## When you make a mistake
 

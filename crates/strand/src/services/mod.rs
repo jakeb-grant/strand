@@ -280,7 +280,9 @@ pub fn set_text_with(
 ) -> Result<(), String> {
     let service = path.split('.').next().unwrap_or_default();
     let Some(&record) = s.services.get(service) else {
-        return Err(format!("nothing is exported as `{path}`"));
+        return Err(format!(
+            "nothing is exported as `{path}`: check the name, and that its file marks it `export`"
+        ));
     };
     set_field_text(&s.types, record, host, rt, types, path, text)
 }

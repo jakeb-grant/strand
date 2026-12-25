@@ -37,9 +37,9 @@ That file is a bar on every monitor, themed and animated. It wakes only
 when something it shows changes: the minute, the focused window's title,
 the battery.
 
-- **Changes move on springs.** When a value changes, whatever it controls
-  animates to the new one. The spring curves are part of the theme, so you
-  can retune them.
+- **Changes move on springs.** When a value changes, the sizes,
+  positions and colours it controls animate to the new one. The spring
+  curves are part of the theme, so you can retune them.
 - **Save, and the shell follows.** What you changed animates to its new
   value, and the rest keeps its state: an open popup, or the text typed
   into a launcher.
@@ -69,7 +69,7 @@ install script installs it for your user, or updates it:
 curl -fsSL https://strand.jacobgrant.dev/install.sh | sh
 ```
 
-Then write a first config, the bar above, and run it:
+Then write a first config, a bar like the one above, and run it:
 
 ```sh
 strand new    # writes ~/.config/strand/bar.strand
@@ -79,10 +79,14 @@ strand run
 [Start it and bind keys](https://strand.jacobgrant.dev/start/running.html)
 has the lines that start it with your compositor.
 
-The script installs the newest release from GitHub (`--edge` the newest
-build of `main`) on x86\_64 Linux with glibc 2.39 or newer. Strand
-needs a Wayland compositor with layer shell, which sway, Hyprland, niri
-and labwc have and GNOME does not, and four libraries a Wayland desktop
+The script installs the newest release from GitHub. The documentation
+describes the newest build of `main`, so an example from it can use
+something the release does not have yet. To install that build, end the
+command with `| sh -s -- --edge`.
+
+Both builds need x86\_64 Linux with glibc 2.39 or newer. Strand needs a
+Wayland compositor with layer shell, which sway, Hyprland, niri and
+labwc have and GNOME does not, and four libraries a Wayland desktop
 already has: PipeWire's, xkbcommon, Wayland's client library and
 fontconfig
 ([what you need](https://strand.jacobgrant.dev/start/install.html#what-you-need)).

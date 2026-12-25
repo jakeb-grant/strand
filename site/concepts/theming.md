@@ -142,9 +142,10 @@ use palette palette(
   it out as it does for an import, and with no colours at all the result
   is null: follow it with `??`.
 - A role you give brings the roles worked out from it, so a new `accent`
-  gets a readable `on_accent`. As with any palette, text keeps a contrast
-  of at least 3:1 against its background
-  ([How a swap animates](#how-a-swap-animates)).
+  gets a readable `on_accent`. As with any palette, a text colour keeps a
+  contrast of at least 3:1 against the backgrounds it goes with
+  (`$on_accent` on `$accent`, `$fg` on the surfaces;
+  [How a swap animates](#how-a-swap-animates)).
 - `dark` says light or dark. Left out, it is `from`'s, or else read from
   the surface you gave.
 - When the colours change it is a swap like any other. If the file above

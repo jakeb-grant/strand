@@ -245,7 +245,7 @@ costs natively.
 |---|---|---|---|---|
 | 1 | strand-scene `backlog.rs` | rustix `clock_gettime` for the boot, monotonic and raw clocks | one clock, the page's `performance.now()` (web-time) plus an hour; rustix becomes a non-wasm dependency | none: same calls; `ClockId` is rustix's |
 | 2 | strand-scene `time.rs` (new), strand-core `time.rs` (new) | | `Instant` is web-time's; `system_now()` reads `Date.now()` | `Instant` is `std::time::Instant` |
-| 3 | 35 files: strand-render (26), strand-compiler (3), strand-core (2), strand-theme (2), strand-text (1), strand-scene (1, a test) | `use std::time::Instant` | `use strand_scene::time::Instant` (strand-core: `crate::time`) | none: the same type |
+| 3 | 36 files: strand-render (26), strand-compiler (4), strand-core (2), strand-theme (2), strand-text (1), strand-scene (1, a test) | `use std::time::Instant` | `use strand_scene::time::Instant` (strand-core: `crate::time`) | none: the same type |
 | 4 | strand-core `persist.rs` `touch`, `flight.rs` epoch; strand-compiler `SchemaHost::real` | `SystemTime::now()` | `strand_scene::time::system_now()` | none: calls `SystemTime::now()` |
 | 5 | strand-compiler `Cargo.toml` | `similar` | `similar` with `wasm32_web_time`, so its diff deadline takes web-time's `Instant` | none |
 | 6 | strand-theme `Cargo.toml`, `scripts/wasm/run.sh` | | getrandom 0.3 with `wasm_js` (material-colors' ahash seeds from it) and `--cfg getrandom_backend="wasm_js"` | none: wasm-only dependency |

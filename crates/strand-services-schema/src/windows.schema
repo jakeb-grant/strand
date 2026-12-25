@@ -1,4 +1,4 @@
-/// A toplevel window, from `ext-foreign-toplevel-list`, with what the
+/// An app's open window, from `ext-foreign-toplevel-list`, with what the
 /// compositor's IPC adds.
 record Window key id {
   /// Its identity: the compositor's id when its IPC is used, else the
@@ -11,7 +11,9 @@ record Window key id {
   /// An icon name for its app: its desktop entry's icon, else its app
   /// id (lowercased when only that is in the icon theme).
   icon: text
-  /// The workspace it is on, when known.
+  /// The `id` of the workspace it is on, when known: compare it with
+  /// `Workspace.id`. It is not always the number the compositor shows;
+  /// for that, show the workspace's `name`.
   workspace: int?
   /// It has focus.
   focused: bool
@@ -50,7 +52,8 @@ record Window key id {
   action move_to(ws: Workspace)
 }
 
-/// Toplevel windows, from `ext-foreign-toplevel-list`.
+/// The open windows of every app, and which one has focus, from
+/// `ext-foreign-toplevel-list` and the compositor's IPC.
 service windows {
   /// The focused window, if any: `windows.focused?.title`.
   focused: Window?

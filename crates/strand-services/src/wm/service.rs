@@ -313,7 +313,8 @@ impl crate::FromData for WorkspaceTarget {
     }
 }
 
-/// Toplevel windows, from `ext-foreign-toplevel-list`.
+/// The open windows of every app, and which one has focus, from
+/// `ext-foreign-toplevel-list` and the compositor's IPC.
 #[service(name = "windows", schema = WINDOWS_SCHEMA, action = WindowAction)]
 #[derive(Store, Clone, Debug, Default, PartialEq)]
 pub struct Windows {
@@ -347,7 +348,8 @@ pub struct Workspaces {
     pub configured: Vec<WorkspaceItem>,
 }
 
-/// The compositor.
+/// The compositor: its name, its binding mode (a Hyprland submap, a sway
+/// mode), and when it reloads its config.
 #[service(name = "wm", schema = WM_SCHEMA)]
 #[derive(Store, Clone, Debug, Default, PartialEq)]
 pub struct Wm {

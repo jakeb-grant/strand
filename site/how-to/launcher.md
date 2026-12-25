@@ -8,6 +8,9 @@ line of it.
 
 ## The file
 
+Save this as `launcher.strand` in your config directory, `~/.config/strand`.
+If you have no shell yet, start with [Running a shell](../start/running.md).
+
 ```strand file=launcher.strand
 // launcher.strand. Bind a key to: strand toggle launcher.open
 export state open = false
@@ -41,8 +44,8 @@ panel Launcher {
 }
 ```
 
-The launcher fades and scales in over seven apps, then "ter" is typed a
-letter at a time and the list narrows to the apps that match.
+The launcher fades and scales in with seven apps in its list. Then "ter"
+is typed a letter at a time, and the list narrows to the apps that match.
 
 ```example launcher
 ```
@@ -57,8 +60,9 @@ strand toggle launcher.open
 
 Bind it to a key such as Super+D in your compositor (how: [Start it
 and bind keys](../start/running.md#start-it-and-bind-keys)). On
-Hyprland, paste what `strand compositor-rules` prints too, or Hyprland
-fades the launcher in over its own `enter`
+Hyprland, also paste what `strand compositor-rules` prints into your
+Hyprland config. Without it, Hyprland plays a fade of its own on top of
+the launcher's `enter`
 ([Strand and your compositor](../concepts/compositors.md)).
 
 `strand toggle` flips an exported `bool` state. `launcher.open` is the
@@ -128,8 +132,9 @@ keep. It adds no history either; to rank by use, keep your own counts and
 ## Variations
 
 - **More than starting an app.** `h.app.actions` lists the extra
-  actions an app's desktop entry offers (a new window, a private one),
-  each with a `name` and `a.launch()`.
+  actions an app's desktop entry offers (a new window, a private one).
+  Inside a row, this shows them as buttons:
+  `for a in h.app.actions { button a.name { on click { a.launch() } } }`.
 - **A calculator in the same box.** An action that gives back what its
   command prints turns a command-line calculator into a value that
   follows `query`; see

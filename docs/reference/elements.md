@@ -12,8 +12,9 @@ Every element is written `kind [positional] { props; children }` ([spec.md, sect
 group node
 ```
 
-What every element accepts. Every visual prop springs; `x`, `y`,
-`scale`, `rotate` and `opacity` are paint-only and never relayout.
+What every element accepts. When a visual prop's value changes, it
+springs to the new one. `x`, `y`, `scale`, `rotate` and `opacity` change
+the element alone: what is around it stays where it is.
 
 | Prop | Type | |
 | --- | --- | --- |
@@ -34,11 +35,11 @@ What every element accepts. Every visual prop springs; `x`, `y`,
 | `align` | `Align` | Alignment of its children on the cross axis, or of a text's lines. |
 | `place` | `Place` | `absolute` takes it out of the flow, placed by `x` and `y`. |
 | `stagger` | `duration` | Delays each child's `enter` this much after the one before. |
-| `x` | `length` | Horizontal offset; paint-only. |
-| `y` | `length` | Vertical offset; paint-only. |
-| `scale` | `float` | Scale about its centre; paint-only. |
-| `rotate` | `angle` | Rotation about its centre; paint-only: `rotate: t * 20deg`. |
-| `opacity` | `float` | Opacity, 0 to 1; paint-only. |
+| `x` | `length` | Horizontal offset, positive to the right. What is around it stays where it is. |
+| `y` | `length` | Vertical offset, positive downwards. What is around it stays where it is. |
+| `scale` | `float` | Scale about its centre: 1 is its own size. What is around it stays where it is. |
+| `rotate` | `angle` | Rotation about its centre, clockwise: `rotate: t * 20deg`. What is around it stays where it is. |
+| `opacity` | `float` | Opacity, 0 to 1. At 0 it still takes up its room. |
 | `bg` | `paint` | Background paint: a colour or a gradient. |
 | `color` | `color` | Inherited. Text and icon colour, inherited by every descendant. |
 | `font` | `font` | Inherited. Font, inherited by every descendant: `"Inter" 13px 500`, `$font.ui`. |
@@ -49,7 +50,7 @@ What every element accepts. Every visual prop springs; `x`, `y`,
 | `shadow` | `shadow` | Drop shadows: `0 2px 8px $shadow.alpha(0.25)`, comma-separated. |
 | `inner_shadow` | `shadow` | A shadow inside its edge. |
 | `blur` | `length` | Blur behind it, done by the compositor: `blur: 24`. |
-| `blur_fallback` | `BlurFallback` | What to draw when the compositor cannot blur. |
+| `blur_fallback` | `BlurFallback` | What `blur` does where the compositor cannot blur: `tint` (the default) makes the background less see-through, so text over it stays readable; `none` leaves it as written. |
 | `backdrop` | `Filter` | A filter over your own content behind it: `backdrop: blur(16)`. |
 | `clip` | `bool` | Clips its children to its rounded shape. |
 | `hit` | `HitArea \| none` | Its hit area: `hit: grow(6)` enlarges it for small targets; `hit: none` takes no input in its own box (the pointer passes through to what is below), while its children take theirs. To let the pointer through to what is behind a surface wherever none of its nodes takes input, write `hit: none` among the surface's own props and on each box inside that should let it through. A box without it, a plain `col` included, takes the pointer across its whole box whether it draws or not: `panel P { width: 300; height: 200; hit: none; col { hit: none; button "Send" { on click { … } } } }` takes the pointer only on the button. On a `trigger: hover` popup that draws nothing, a top-level element with `hit: none` gives the popup's input region its children's boxes instead of its own. |
@@ -83,9 +84,9 @@ What every element accepts. Every visual prop springs; `x`, `y`,
 | `on click` | A primary click. |
 | `on secondary` | A secondary (right) click. |
 | `on middle` | A middle click. |
-| `on scroll(dy: float, dx: float)` | A scroll: `on scroll(dy) { … }`. |
+| `on scroll(dy: float, dx: float)` | A scroll: `on scroll(dy) { … }`. `dy` counts wheel notches, positive down: one click of the wheel is 1, and a touchpad sends fractions. `dx` is the same sideways, positive to the right. |
 | `on drop(value: any, at: int)` | Something was dropped on it: a `drag:` source's value or a `Drop` from another program, and the index it landed at. |
-| `on key(key: Key)` | A key press (and each repeat) while it or something in it has focus. `on key(k) { … }` only observes: the key still does its default. With patterns it claims the keys: `on key "ctrl+n", "down" { … }` runs for those, the innermost claim first, and stops their default and every other handler; `(k)` after the patterns gives the key, and `propagate()` passes it to the next claim out, with the default still stopped. Modifiers are `ctrl`, `shift`, `alt` and `super`, and match exactly: `"n"` is not Ctrl+N. A letter is `"a"` or `"shift+a"`. Any other single character (`"?"`, `"1"`) is what the key types, written with no `shift`. Other keys go by name, in any case: `esc`, `enter`, `tab`, `space`, `up`, `down`, `left`, `right`, `pgup`, `pgdn`, `backspace`, `del`, or an xkb name such as `Escape`, `Page_Down` or `F5`. An unknown name is a load error that suggests the closest, but any name starting `XF86` or `dead_` is taken unchecked. With Ctrl, Alt or Super a key also matches by its Latin name, so `ctrl+n` works on a Russian layout. |
+| `on key(key: Key)` | A key press (and each repeat) while it or something in it has focus. `on key(k) { … }` only observes: the key still does its default. With patterns it claims the keys: `on key "ctrl+n", "down" { … }` runs for those, the innermost claim first, and stops their default and every other handler; `(k)` after the patterns gives the key, and `propagate()` passes it to the next claim out, with the default still stopped. Modifiers are `ctrl`, `shift`, `alt` and `super`, and match exactly: `"n"` is not Ctrl+N. A letter is `"a"` or `"shift+a"`. Any other single character (`"?"`, `"1"`) is what the key types, written with no `shift`. Other keys go by name, in any case: `esc`, `enter`, `tab`, `space`, `up`, `down`, `left`, `right`, `pgup`, `pgdn`, `backspace`, `del`, or one of the xkb names Strand knows, such as `Escape`, `Page_Down` or `F5` (section 6.7 of docs/spec.md lists them). Any other name is a load error that suggests the closest, except one starting `XF86` or `dead_`, which is taken unchecked. With Ctrl, Alt or Super a key also matches by its Latin name, so `ctrl+n` works on a Russian layout. |
 | `on key_release(key: Key)` | A key let go while it or something in it has focus. It only observes. |
 | `on activate` | It was chosen: a click or Return on a `list`'s row (the row's handler, or the list's if it has none), Return in an `input` with no `nav:` list, or Return or space on any other focused node, though space only types in an `input` and pages a `scroll` or `list`. A pointer's click runs it only on a `list`'s row: elsewhere it runs `on click`, so a `button` the mouse should press needs `on click`. One press of a key runs it once, however long the key is held. |
 
@@ -101,12 +102,12 @@ Also every prop and event of [`node`](#node).
 
 | Prop | Type | |
 | --- | --- | --- |
-| `screens` | `Screens \| [text] \| text` | The monitors it is on: `all`, `focused`, or output names. |
-| `layer` | `Layer` | Its layer-shell layer. |
+| `screens` | `Screens \| [text] \| text` | The monitors it is on: `all` (a `bar`'s and a `lock`'s default), `focused` (a `panel`'s and an `osd`'s), or output names (`"DP-1"`). |
+| `layer` | `Layer` | Where the compositor stacks it, from the back: `background` and `bottom` are below windows, `top` (the default for a `bar` and a `panel`) and `overlay` (for an `osd`) above them. |
 | `open` | `<-> bool` | Whether it is shown. Bound two-way (`open: <-> open`), Escape, click-away and focus loss write false; on a `window` only the compositor's close and `w.close()` do. |
-| `keyboard` | `Keyboard` | Keyboard focus: `none`, `on_demand` or `exclusive`. |
+| `keyboard` | `Keyboard` | How it takes keyboard focus: `none` (the default), `on_demand` (when you click it) or `exclusive` (while it is shown, as a launcher needs). |
 | `anchor` | `Anchor` | Where it sits on the screen: `anchor: top_right`. |
-| `attach` | `Edge` | Grows out of an edge with concave fillets: `attach: top`. |
+| `attach` | `Edge` | Draws a `panel` or `popup` growing out of an edge, with concave corners: `attach: top`. A panel's is the edge of the screen it sits on; a popup's is its own side that touches the element it opens from, so `top` opens it below. |
 | `scrim` | `color` | A colour dimming what is behind it, on a `popup` or `panel`: `scrim: $shadow.alpha(0.3)`. It takes a plain colour, not a gradient, and costs nothing to draw. |
 | `inhibit_idle` | `bool` | While it is shown, the compositor does not go idle (no screensaver, dimming or lock by timeout): `bar Top { inhibit_idle: caffeine }`. |
 
@@ -139,7 +140,7 @@ Also every prop and event of [`node`](#node).
 | --- | --- | --- |
 | `value` | `float` | How full it is, in `range` (0 to 1 when unset); a value outside it is drawn at its nearer end. |
 | `range` | `(float \| auto, float \| auto) \| auto` | The values its ends stand for, as a `meter`'s: `range: 0, 100`, `range: auto` (0 to 1 when unset). |
-| `sweep` | `angle` | The angle of the whole arc. |
+| `sweep` | `angle` | The angle of the whole arc (270deg when unset), its gap at the bottom: `360deg` is a full ring. |
 | `track` | `paint` | The paint of the unfilled part (unset, the line's colour, else `color`, at 15%). |
 
 ### `bar`
@@ -312,7 +313,7 @@ Also every prop and event of [`node`](#node).
 | Prop | Type | |
 | --- | --- | --- |
 | `history` | `duration` | How much history it keeps and shows (60 s when unset). |
-| `range` | `(float \| auto, float \| auto) \| auto` | The values its bottom and top stand for: `range: 0, 100` (0 to 1 when unset). `auto`, or `auto` for one end (`range: 0, auto`), fits what it shows, in round steps (1, 2, 5, 10, 20, 50 and so on). It grows at once, and narrows only once the values shown fit four fifths of a smaller step. A value outside a fixed range is drawn at its nearer end. |
+| `range` | `(float \| auto, float \| auto) \| auto` | The values its bottom and top stand for: `range: 0, 100` (0 to 1 when unset). `auto`, or `auto` for one end (`range: 0, auto`), fits what it shows, in round steps (…, 0.2, 0.5, 1, 2, 5, 10, …). It grows at once, and narrows only once the values shown fit four fifths of a smaller step. A value outside a fixed range is drawn at its nearer end. |
 | `style` | `GraphStyle` | `line` (a line through its values), `steps` (each value held flat across its column, snapped to whole pixels, with square risers) or `bars` (a bar per value, `line_width` wide and `gap` apart). |
 | `color` | `color \| [color]` | The line's colour (inherited when unset, as every node's), or a list, one per series (taken in turn when there are more series than colours; one colour serves them all). |
 | `fill` | `paint \| [paint]` | The paint under the line, laid over the graph's box (a gradient fades as written: `linear(180deg, $accent.alpha(0.4), $accent.alpha(0))`), or a list, one per series; under `style: bars`, the bars' own paint. |
@@ -364,7 +365,7 @@ Also every prop and event of [`node`](#node).
 
 | Prop | Type | |
 | --- | --- | --- |
-| `fit` | `Fit` | How the image fills its box: `cover`, `contain`, `fill` or `none`. |
+| `fit` | `Fit` | How the image fills its box: `contain` (the default) shows all of it, as large as fits; `cover` fills the box and crops the rest; `fill` stretches it; `none` keeps its own size. |
 
 ### `input`
 
@@ -483,7 +484,8 @@ Also every prop and event of [`node`](#node).
 element merge(length -> value): node
 ```
 
-Goo merge: children melt together within the given distance.
+Melts its children into one shape, as drops of liquid do, where they
+are within the given distance of each other: `merge 10 { … }`.
 
 Also every prop and event of [`node`](#node).
 
@@ -508,7 +510,7 @@ Also every prop and event of [`node`](#node).
 | Prop | Type | |
 | --- | --- | --- |
 | `value` | `float` | How full it is, in `range` (0 to 1 when unset); a value outside it is drawn at its nearer end. |
-| `range` | `(float \| auto, float \| auto) \| auto` | The values its ends stand for: `range: 0, 100` (0 to 1 when unset). `auto`, or `auto` for one end (`range: 0, auto`), fits the values it showed in the last minute, in round steps (1, 2, 5, 10, 20, 50 and so on). It is worked out when the meter draws, so after a burst it narrows at the first change once the burst is a minute old. |
+| `range` | `(float \| auto, float \| auto) \| auto` | The values its ends stand for: `range: 0, 100` (0 to 1 when unset). `auto`, or `auto` for one end (`range: 0, auto`), fits the values it showed in the last minute, in round steps (…, 0.2, 0.5, 1, 2, 5, 10, …). It is worked out when the meter draws, so after a burst it narrows at the first change once the burst is a minute old. |
 | `track` | `paint` | The paint of the unfilled part. |
 | `wave` | `float` | A wavy fill's amplitude; 0 is flat: `wave: media.playing ? 3 : 0`. |
 
@@ -593,11 +595,11 @@ Also every prop and event of [`node`](#node).
 
 | Prop | Type | |
 | --- | --- | --- |
-| `rate` | `float` | Particles per second. |
-| `life` | `duration` | How long each particle lives. |
-| `sprite` | `Sprite` | What each particle looks like: `dot(3)`. |
-| `glow` | `length` | The particles' glow radius. |
-| `speed` | `float` | How fast the particles move. |
+| `rate` | `float` | Particles per second (10 when unset). |
+| `life` | `duration` | How long each particle lives (1 s when unset). |
+| `sprite` | `Sprite` | What each particle looks like: `dot(3)`, a disc 3 px across (the default). |
+| `glow` | `length` | The particles' glow radius (none when unset). |
+| `speed` | `float` | How fast the particles drift: 1 (the default) is 20 px a second. |
 
 ### `popup`
 
@@ -614,7 +616,7 @@ Also every prop and event of [`surface`](#surface).
 
 | Prop | Type | |
 | --- | --- | --- |
-| `trigger` | `PopupTrigger` | What opens it: `open` (the default), its `open:` prop; `hover`, the pointer. A `trigger: hover` popup opens while the pointer is on the element it is anchored to (after `delay`), stays open while the pointer is on that element or on the popup (popups opened from it too), and 200 ms more to cross the gap, or while a drag that started in it goes on. It never takes the keyboard, and opening one closes the other `trigger: hover` popup open from the same surface. Its `open:` (never two-way) opens it from code and holds it open while true; then the pointer holds it as usual. |
+| `trigger` | `PopupTrigger` | What opens it: `open` (the default), its `open:` prop; `hover`, the pointer. A `trigger: hover` popup opens while the pointer is on the element it is anchored to (after `delay`), stays open while the pointer is on that element or on the popup (popups opened from it too), and for its `grace` more (200 ms by default) to cross the gap, or while a drag that started in it goes on. It never takes the keyboard, and opening one closes the other `trigger: hover` popup open from the same surface. Its `open:` (never two-way) opens it from code and holds it open while true; then the pointer holds it as usual. |
 | `delay` | `duration` | How long the pointer rests on the element before a `trigger: hover` popup opens. At once by default. |
 | `grace` | `duration` | How long a `trigger: hover` popup stays open after the pointer leaves both it and its element, to cross the gap. 200 ms by default. |
 | `anchor` | `Anchor \| PopupAnchor` | Where it opens. Unset, that is below the element it is anchored to (on a bar, away from the bar's edge). A popup inside a popup, such as a submenu, opens beside its row, on the side `left`, `right`, `top` or `bottom` names. `pointer` opens it where the press on its element went down, for a context menu at the click: down and to the right of it, kept inside the screen. Opened with no press (a key, a timer, a hover) it opens at its element; a later press on its element that leaves it open moves it there. |
@@ -756,9 +758,9 @@ Also every prop and event of [`node`](#node).
 
 | Prop | Type | |
 | --- | --- | --- |
-| `bars` | `int` | How many bars. |
-| `smooth` | `float` | Smoothing, 0 to 1. |
-| `style` | `SpectrumStyle` | `bars`, `mirror`, `wave` or `line`. |
+| `bars` | `int` | How many bars (32 when unset, at most 256). |
+| `smooth` | `float` | Smoothing, 0 to 1 (0.5 when unset): 0 follows the sound at once, and towards 1 the bars move more slowly. |
+| `style` | `SpectrumStyle` | `bars` (from the bottom, the default), `mirror` (bars about the middle), `wave` (a filled curve) or `line` (the curve alone). |
 
 ### `split`
 
@@ -766,7 +768,9 @@ Also every prop and event of [`node`](#node).
 element split: node
 ```
 
-Start, centre and end, with a truly centred middle.
+A row in three parts, `start`, `center` and `end`, with `center` in the
+middle of the row whatever the other two hold. On a bar at the left or
+right edge it is a column.
 
 Also every prop and event of [`node`](#node).
 
@@ -808,7 +812,7 @@ Also every prop and event of [`node`](#node).
 
 | Prop | Type | |
 | --- | --- | --- |
-| `fit` | `Fit` | How the drawing fills its box. |
+| `fit` | `Fit` | How the drawing fills its box, as an `image`'s `fit`: `contain` (the default), `cover`, `fill` or `none`. |
 | `fill` | `paint` | One colour every shape takes (in a `#id { … }` block: that layer's). |
 
 ### `text`
@@ -857,7 +861,7 @@ Also every prop and event of [`node`](#node).
 
 | Prop | Type | |
 | --- | --- | --- |
-| `fit` | `Fit` | How the thumbnail fills its box. |
+| `fit` | `Fit` | How the thumbnail fills its box, as an `image`'s `fit`: `contain` (the default), `cover`, `fill` or `none`. |
 
 ### `tooltip`
 
@@ -865,7 +869,9 @@ Also every prop and event of [`node`](#node).
 element tooltip: node
 ```
 
-A tooltip with content of its own.
+A tooltip with content of its own, which is not drawn yet: `strand
+check` warns about one (`check::not_drawn_yet`). For a text tooltip,
+use the `tooltip:` prop.
 
 It mounts its children only while shown.
 

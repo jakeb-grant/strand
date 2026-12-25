@@ -12,7 +12,7 @@
 # stop their frames, so a sleeping output cannot be shown this way.
 #
 # Usage: scripts/container/hyprland-nested.sh <command> [args...], e.g.
-#   scripts/container/hyprland-nested.sh target/container/debug/strand run examples/bar
+#   scripts/container/hyprland-nested.sh target/container/debug/strand run examples/pocket
 # Env:   HYPR_OUTPUTS (default 2). MATRIX_REBUILD=1 rebuilds what this adds.
 #        Logs: target/hyprland-nested/{labwc,hyprland}.log.
 
@@ -21,7 +21,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 RENDER=/dev/dri/renderD128
-[ "$#" -gt 0 ] || { sed -n '15,17p' "$0" >&2; exit 2; }
+[ "$#" -gt 0 ] || { sed -n '14,17p' "$0" >&2; exit 2; }
 
 image=strand-hyprland-nested:$(sha256sum "$HERE/Dockerfile.matrix" "$0" | sha256sum | cut -c1-12)
 if [ "${MATRIX_REBUILD:-}" = 1 ] || ! docker image inspect "$image" >/dev/null 2>&1; then

@@ -14,10 +14,13 @@ public-release).
   says how it is **written**: every production, the lexical rules, line
   termination and error recovery. Together the two are the
   language (decisions.md m5-owner, Q5).
-- spec.md is self-contained. Its text is copied from design.md and
-  adapted, never linked to it, so a later edit to design.md's rationale
-  cannot change frozen behaviour. Where design.md is silent, the rules
-  come from architecture.md and decisions.md and are restated here.
+- spec.md is self-contained: the rules are stated here in full, so an
+  edit to design.md's rationale changes none of them. The one exception
+  is the values of the built-in theme's base tokens, which are those of
+  `tokens base` in design.md's theme example (section 9.5).
+- A note such as (decisions.md flex), or a name alone such as
+  (proc-ok), names the entry in `docs/internal/decisions.md` that gives
+  the reason for a rule. It is not part of the rule.
 - spec.md adds no syntax. Every construct it names is a production of
   grammar.md (index in section 3).
 - Builtin elements, props, service fields, actions and functions are
@@ -46,7 +49,7 @@ public-release).
   span, a label, and a fix where one exists (a did-you-mean, the missing
   word). One mistake gives one diagnostic. Diagnostic codes
   (`syntax::…`, `check::…`) and message wording are named for reference
-  and are **not** part of the frozen surface.
+  and are **not** covered by the compatibility policy (section 14).
 - A program is **accepted** when `strand check` reports no load error.
 
 ## 3. Construct index
@@ -189,8 +192,7 @@ guide's ladder test use this table as the list of constructs.
   the next start only when that is unambiguous (while the name is
   shared, `Row.open` is not taken when another file's `Row` has an
   `open` too), stamped with the current default, so a "kept over the new
-  default" notice is not shown on that start. Every program that loaded
-  before resolves exactly as before (section 14).
+  default" notice is not shown on that start.
 - **File names.** A top-level `state` or `let` belongs to its file.
   Another file reads it as `file.name`, and only if it is declared
   `export`; a name that is another file's private declaration is a load
@@ -498,10 +500,10 @@ monitor, the keyboard always).
   `state`s are one for every instance: there is one password, typed
   into whichever monitor's lock the compositor gives the keys, and the
   keys or the pointer moving to another monitor carry on the same
-  text. A lock `state` (in its body or its elements) therefore cannot
-  start from `screen` or from any `let` of the lock (a load error); its
-  `let`s, its elements' own state and the `state`s of its `if`/`match`
-  branches, components and `for` bodies are each instance's. Its timers
+  text. A lock's own `state` therefore cannot start from `screen` or
+  from any `let` of the lock (a load error); its `let`s, its elements'
+  own state (such as `hover`) and the `state`s of its components and
+  `for` bodies are each instance's. Its timers
   and its `on change` and service handlers, in its body and its
   elements, run once for the lock as its `state`s are one (a counter
   steps once, not once per monitor), from the first instance shown,
@@ -517,8 +519,8 @@ monitor, the keyboard always).
   what was typed stays; decisions.md flex, 2026-10-24, and lockmon,
   2026-10-25). A `thumbnail screen` in a lock shows a still of that
   monitor taken just before the lock covered it (the lock request waits
-  up to 500 ms for it, at most 1280×720, let go when the lock ends; only
-  monitors the lock's thumbnails show are taken); a monitor plugged in
+  up to 500 ms for it, at the monitor's own size, let go when the lock
+  ends; only monitors the lock's thumbnails show are taken); a monitor plugged in
   while locked (a replug of one, or another monitor on its port,
   included: a still goes with the monitor it was taken of) has none, and
   its thumbnail draws nothing, so the lock's own `bg` shows where it
@@ -965,8 +967,9 @@ monitor, the keyboard always).
   start, so a `file` reading only it never waits and `on change
   screens.ready` never runs.
 - **Plugin services.** A service may also come from a plugin: a binary
-  built from `strand`'s library with services of its own (git-only and
-  marked unstable). Its schema is a
+  built from `strand`'s library with services of its own (the library is
+  taken from Strand's git repository, and may change in any commit). Its
+  schema is a
   `.schema` file in `$XDG_DATA_HOME/strand/schemas/` (written by the
   plugin binary's `--write-schemas`), which `strand check`, `strand run`
   and the language server all read, so a program that reads a plugin
@@ -1249,7 +1252,7 @@ monitor, the keyboard always).
   (``"org.freedesktop.bolt.Error.Exists: device already stored"``), or
   ``"`org.freedesktop.bolt` is not running"`` or ``"`…` has no method
   `EnrollDevice`"`` when the call could not be made, or why the service
-  could not take it at all (``"`bolt` is not running: its body failed
+  could not take it at all (``"`bolt` is not running: it failed
   and restarts after a backoff"``, ``"no system bus"``), which is the
   action failing, never the handler's error (section 12). A call still
   waiting when the service's run ends (it stops 5 s after its last
@@ -1607,10 +1610,10 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   from, unless that item is sized from the popup; two absolute boxes
   may not each be sized from the other.
   `name.width` and `name.height` of another node arrive a frame late
-  like `name.box` and are followed too, but they loaded before `.box`
-  (section 14): a loop through them with no `.box` on it is a warning,
-  `check::size_loop`, naming the path, and still loads (a node's own
-  size, in its own props, stays a container query). A box read through
+  like `name.box` and are followed too. A loop through them with no
+  `.box` on it is a warning, `check::size_loop`, naming the path, and
+  still loads, since configs written before `.box` existed may hold one
+  (a node's own size, in its own props, stays a container query). A box read through
   a node passed as a value counts as any box: it may drive only what
   lays out nothing.
 - **Conditional ids.** `id: name` in a `when` block names the node
@@ -1765,7 +1768,13 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   `x` is 50 (decisions.md popup-enter).
 - **`keyframes name { 0%, 100% { … }; 50% { … }; duration: T }`**
   declares a timed animation; `play name` in a handler plays it once on
-  the enclosing node.
+  the enclosing node. `play name` as an item of a node's block plays it
+  once when the node mounts. Beside its stops a block may set
+  `duration` (300 ms when unset), `delay`, `repeat` (how many times one
+  play runs it, 1 when unset; 0 or less loops), `alternate: true` (every
+  other run backwards) and `easing` (the curve between two stops). Under
+  `system.reduced_motion` a block that ends is not played, and a loop
+  holds still at its start (decisions.md m4-effects-paint-w2).
 
 ### 6.7 Layout and input
 
@@ -2514,7 +2523,9 @@ is expected is a load error whose help suggests rounding it (`.round()`,
   one tick), and the screen receives one change set per tick.
 - **State versus events.** A state value is latest-wins: several writes
   in one tick are one change. An event (`on notifications.received(n)`)
-  is a lossless queue: every event is delivered, in order.
+  is a lossless queue: every event is delivered, in order. A closed
+  surface's handlers get the latest 256 each when it opens (section
+  5.1).
 
 ### 8.3 Handlers
 
@@ -3393,7 +3404,8 @@ people can edit by hand.
     clipboard contents or anything while locked), every service's
     state, each surface's last frame and a copy of the config. It
     prints the directory and a line to give a coding agent, and is
-    refused while the screen is locked. `strand replay [report-dir]
+    refused while the screen is locked, or an admin password dialog or
+    a login screen is shown. `strand replay [report-dir]
     [--no-open]` replays the newest report (or the one named) in the
     evaluation sandbox and opens its viewer; the sandbox is a separate
     program, `strand-eval`, run from beside `strand` or from `PATH`,
@@ -3424,7 +3436,9 @@ people can edit by hand.
 - **Over D-Bus**, the interface's methods are the scripting commands:
   `Get(s path)`, `Set(s path, s value)`, `Toggle(s path)`, `Clear(s
   path)`, `Reset(s path)`, `Call(s target, as args)` and `Reload(b
-  hard)`. Each returns the socket's answer as JSON text (`{"ok": true,
+  hard)`. `Reset`, which has no command of its own, puts a state cell
+  back to its default, and a persisted one forgets its stored value.
+  Each returns the socket's answer as JSON text (`{"ok": true,
   …}`); a refusal is the error `org.freedesktop.DBus.Error.Failed` whose
   message is the socket's `error`. `Reload` returns once its load is
   committed, with its event. Watching is the signal `Changed(s event, s

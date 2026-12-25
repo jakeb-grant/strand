@@ -55,9 +55,9 @@ impl Checker<'_> {
             "a time signal",
         )
         .help = Some(
-            "time signals are evaluated by render for a node's props, through arithmetic and the \
-             maths builtins (`x: 20 * sin(t * 90deg)`, `opacity: wave(2s)`); text and other \
-             values made from them cannot follow time"
+            "a time signal can drive a node's props, through arithmetic and the maths builtins \
+             (`x: 20 * sin(t * 90deg)`, `opacity: wave(2s)`); text and other values made from \
+             it cannot follow time"
                 .into(),
         );
     }

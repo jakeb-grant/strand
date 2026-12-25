@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The advisory real-hardware GPU leg (decisions.md m4-owner): runs a
-# command in the CI image (run.sh) with the laptop's GPU instead of
-# lavapipe. CI and run.sh run the GPU tier on lavapipe; this leg is the
-# owner's opt-in check on real hardware, advisory like the laptop
-# timing gates.
+# command in the CI image (run.sh) with this machine's GPU instead of
+# lavapipe. CI and run.sh run the GPU tier on lavapipe; this leg is a
+# check on real hardware that you run by hand, advisory like the timing
+# gates in `run.sh ci`.
 #
 # Usage: scripts/container/gpu.sh [CMD [ARGS...]]
 #        e.g. scripts/container/gpu.sh cargo test -p strand-gpu

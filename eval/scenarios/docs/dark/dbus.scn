@@ -15,14 +15,14 @@ screen = { width = 640, height = 100, scale = 2.0 }
 
 === services.strand
 // services.strand: what no built-in service does
-permit exec "hyprctl", "qalc", "wf-recorder"
+permit exec "grim", "qalc", "wf-recorder"
 
 service ppd from dbus system "net.hadess.PowerProfiles" {
   profile: text rw = ActiveProfile
   action hold(profile: text, reason: text, app: text) = HoldProfile
 }
 
-action dispatch(ws: int) ["hyprctl", "dispatch", "workspace", ws]
+action shot(file: path) ["grim", file]
 action calc(q: text) -> text ["qalc", "-t", q]
 action rec(file: path) ["wf-recorder", "-f", file]
 
@@ -34,8 +34,7 @@ bar Top {
   bg: $surface; font: $font.ui; color: $fg
   split { pad: 0, $space.3
     start { gap: $space.2
-      button "1" { on click { dispatch(1) } }
-      button "2" { on click { dispatch(2) } }
+      button "Screenshot" { on click { shot("~/Pictures/shot.png") } }
     }
     center { gap: $space.2
       input { width: 160; text: <-> query; placeholder: "2 + 2" }

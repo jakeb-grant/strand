@@ -3,12 +3,21 @@
 //! warning, and every file in it is formatted.
 //!
 //! The checks are the language server's, offline, as the guide's are
-//! (guide.rs says which two of `strand check`'s that leaves out).
+//! (guide.rs says which two of `strand check`'s that leaves out). The
+//! wheel's handlers run too, on the mock services: a step they get wrong
+//! is no error to a check.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use strand_compiler::diagnostic::{Style, render};
+use strand_compiler::instantiate::{Instance, Storage};
 use strand_compiler::source::find_files;
+use strand_compiler::vm::Value;
+use strand_compiler::vm::schema_host::SchemaHost;
+use strand_compiler::{SourceMap, lower};
+use strand_core::Runtime;
 use strand_dev::workspace::{Analysis, ConfigKey, Input};
 
 fn examples() -> PathBuf {
@@ -80,4 +89,125 @@ fn a_shell_with_a_fault_is_told() {
     let told = faults(&dir).join("\n");
     let _ = std::fs::remove_dir_all(&dir);
     assert!(told.contains("clocc"), "{told}");
+}
+
+/// The shell in `examples/<name>`, on one monitor showing the second of
+/// three workspaces, with the volume at half and a song on.
+fn boot(name: &str) -> (Runtime, Rc<SchemaHost>, Instance) {
+    let dir = examples().join(name);
+    let mut map = SourceMap::new();
+    for p in find_files(&dir).unwrap().files {
+        let text = std::fs::read_to_string(&p).unwrap();
+        map.add(p.strip_prefix(&dir).unwrap().display().to_string(), text);
+    }
+    let schema = strand_dev::server::schema();
+    let compiled = strand_compiler::compile_with(&map, &schema);
+    assert_eq!(compiled.errors(), 0, "{name}: {:#?}", compiled.diagnostics);
+    let program = Arc::new(lower::lower(&compiled.program, &schema));
+    let rt = Runtime::new();
+    let host = Rc::new(SchemaHost::mock(&rt, &program.types));
+    let screen = host.record(
+        "Screen",
+        &[
+            ("name", Value::text("DP-1")),
+            ("width", Value::float(1280.0)),
+            ("height", Value::float(800.0)),
+        ],
+    );
+    let workspace = |id: i64| {
+        host.record(
+            "Workspace",
+            &[
+                ("id", Value::int(id)),
+                ("name", Value::text(id.to_string())),
+                ("active", Value::Bool(id == 2)),
+                ("focused", Value::Bool(id == 2)),
+                ("screen", Value::text("DP-1")),
+            ],
+        )
+    };
+    for (path, value) in [
+        ("screens.all", Value::list(vec![screen.clone()])),
+        ("screens.focused", screen),
+        (
+            "workspaces.all",
+            Value::list(vec![workspace(1), workspace(2), workspace(3)]),
+        ),
+        ("audio.sink.volume", Value::float(0.5)),
+        ("media.title", Value::text("Song")),
+    ] {
+        host.set(&rt, path, value)
+            .unwrap_or_else(|e| panic!("{name}: {path}: {e}"));
+    }
+    let inst = Instance::new(&rt, program, host.clone(), Storage::none());
+    inst.flush();
+    host.take_actions();
+    (rt, host, inst)
+}
+
+/// What the shell did when each node with a wheel handler was scrolled by
+/// `turns` in turn: how far the volume went, and the actions called.
+fn scrolled(name: &str, turns: &[f64]) -> (Vec<f64>, Vec<String>) {
+    let (rt, host, inst) = boot(name);
+    let volume = || {
+        let v = host.get(&rt, "audio.sink.volume").unwrap();
+        v.as_f64().unwrap()
+    };
+    let mut moved = Vec::new();
+    let mut actions = Vec::new();
+    for node in inst.nodes_handling("scroll") {
+        host.set(&rt, "audio.sink.volume", Value::float(0.5))
+            .unwrap();
+        inst.flush();
+        for dy in turns {
+            inst.event(node, "scroll", vec![Value::float(*dy), Value::float(0.0)]);
+            let u = inst.flush();
+            assert!(u.errors.is_empty(), "{name}: {:?}", u.errors);
+        }
+        if (volume() - 0.5).abs() > 1e-6 {
+            moved.push(volume() - 0.5);
+        }
+        actions.extend(host.take_actions().into_iter().map(|a| a.name));
+    }
+    (moved, actions)
+}
+
+/// The wheel's `dy` counts notches (1 a click), and a touchpad sends
+/// fractions of one. So one notch is one step in every shell, and the
+/// same distance in small parts is the same step, once: a handler that
+/// took 15 for a notch (the Desktop shell) hardly moved, and one that
+/// took a step for every event (Rail, the island's workspaces) ran away
+/// under a touchpad.
+#[test]
+fn a_notch_of_the_wheel_is_one_step_and_a_fraction_is_not() {
+    for (name, step, steps) in [
+        ("desktop", 0.05, vec!["focus"]),
+        ("rail", 0.05, vec!["next", "focus"]),
+        ("island", 0.05, vec!["focus"]),
+        ("pocket", 0.05, vec![]),
+    ] {
+        let (notch, actions) = scrolled(name, &[1.0]);
+        assert!(!notch.is_empty(), "{name}: the wheel sets no volume");
+        for by in &notch {
+            assert!((by + step).abs() < 1e-6, "{name}: a notch moved it {by}");
+        }
+        let count = |all: &[String], what: &str| all.iter().filter(|a| a.as_str() == what).count();
+        for what in &steps {
+            assert!(count(&actions, what) > 0, "{name}: {what}: {actions:?}");
+        }
+        // Eight parts of a notch (0.125 is exact in binary).
+        let (parts, same) = scrolled(name, &[0.125; 8]);
+        assert_eq!(parts.len(), notch.len(), "{name}");
+        for (a, b) in parts.iter().zip(&notch) {
+            assert!((a - b).abs() < 1e-6, "{name}: {a} in parts, {b} at once");
+        }
+        for what in &steps {
+            assert_eq!(count(&same, what), count(&actions, what), "{name}: {what}");
+        }
+        // Half a notch is no step.
+        let (_, none) = scrolled(name, &[0.125; 4]);
+        for what in &steps {
+            assert_eq!(count(&none, what), 0, "{name}: {what}: {none:?}");
+        }
+    }
 }

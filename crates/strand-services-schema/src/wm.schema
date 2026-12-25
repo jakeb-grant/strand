@@ -1,4 +1,5 @@
-/// The compositor.
+/// The compositor: its name, its binding mode (a Hyprland submap, a sway
+/// mode), and when it reloads its config.
 service wm {
   /// Its name, such as `Hyprland`, `niri` or `sway` (the desktop's name
   /// when only the standard protocols serve it).

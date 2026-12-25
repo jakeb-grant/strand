@@ -46,7 +46,8 @@ pub fn request(
 /// `strand reload`'s usage.
 pub(crate) const RELOAD_USAGE: &str = "usage: strand reload [--hard]";
 /// `strand set`'s usage.
-pub(crate) const SET_USAGE: &str = "usage: strand set <file.name> <value>";
+pub(crate) const SET_USAGE: &str =
+    "usage: strand set <file.name | service.field | '$token'> <value>";
 /// `strand watch`'s usage.
 pub(crate) const WATCH_USAGE: &str = "usage: strand watch [--json]";
 

@@ -176,8 +176,11 @@ Tools:
 
 - Hyprland: a surface on the GPU could freeze for good, and an animated
   panel on an idle monitor ran at one frame a second.
-- Hyprland: panels and OSDs no longer resize or move once shown, so the
-  compositor has nothing to animate over Strand's own motion.
+- Hyprland: most panels and OSDs no longer resize or move once shown, so
+  the compositor does not animate them over Strand's own motion.
+  [Strand and your
+  compositor](https://strand.jacobgrant.dev/concepts/compositors.html#what-strand-does-about-it)
+  says which still resize.
 - sway: a new window's `rect` could be 25 px out, and a surface on a
   powered-off output stalled every surface.
 - labwc, wayfire and river: the lock showed on one monitor with

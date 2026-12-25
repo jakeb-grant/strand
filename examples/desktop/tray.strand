@@ -5,7 +5,7 @@
 component TrayIcons {
   if tray.items.len > 0 {
     row { align: center; gap: 2
-      for item in tray.items.filter(i => i.status != "passive") { TrayIcon item }
+      for item in tray.items.filter(i => i.status != "Passive") { TrayIcon item }
     }
   }
 }

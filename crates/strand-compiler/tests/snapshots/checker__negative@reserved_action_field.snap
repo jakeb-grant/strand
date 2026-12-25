@@ -4,7 +4,7 @@ expression: rendered
 ---
 check::reserved_field
 
-  × `backup.error` is its run's already
+  × `backup.error` is taken: every run of an action has `error`
    ╭─[reserved_action_field.strand:4:74]
  3 │ permit exec "restic"
  4 │ action backup(dirs: [path]) ["restic", "backup", "--json", "--", dirs] { error: text? }

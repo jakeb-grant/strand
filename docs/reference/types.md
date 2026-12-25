@@ -87,7 +87,7 @@ Keyed by `id`.
 
 ### `AudioDevice`
 
-An audio sink or source, from PipeWire.
+An audio output (a sink) or input (a source), from PipeWire.
 
 Keyed by `id`.
 
@@ -204,7 +204,7 @@ answered with `respond`, `accept` or `reject`.
 
 What `canvas { draw: (c) => … }` draws on.
 
-A live handle, not data: it compares, but `persist` and settings files cannot store it.
+A live handle, not data: you can compare two with `==`, but `persist` and settings files cannot store one.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -213,14 +213,14 @@ A live handle, not data: it compares, but `persist` and settings files cannot st
 
 | Method | |
 | --- | --- |
-| `fn fill(paint: paint, evenodd: bool = false)` | Fills the shapes drawn since the last paint with `paint`, or the whole canvas when there are none. `evenodd: true` fills by the even-odd rule, so a shape drawn inside another cuts a hole in it (a ring is two circles); unset, overlapping shapes all fill. |
-| `fn stroke(paint: paint, width: length = 1)` | Strokes the shapes drawn since the last paint with `paint`, `width` wide. |
-| `fn line(x1: float, y1: float, x2: float, y2: float)` | A line from (`x1`, `y1`) to (`x2`, `y2`). |
-| `fn rect(x: float, y: float, w: float, h: float)` | A rectangle at (`x`, `y`), `w` wide and `h` high. |
-| `fn circle(x: float, y: float, r: float)` | A circle centred at (`x`, `y`) with radius `r`. |
-| `fn text(t: text, x: float, y: float)` | Text `t` at (`x`, `y`). |
+| `fn fill(paint: paint, evenodd: bool = false)` | Fills the shapes added since the last `fill` or `stroke` with `paint`, or the whole canvas when there are none. `evenodd: true` fills by the even-odd rule, so a shape inside another cuts a hole in it (a ring is two circles); unset, overlapping shapes all fill. |
+| `fn stroke(paint: paint, width: length = 1)` | Strokes the shapes added since the last `fill` or `stroke` with `paint`, `width` wide. |
+| `fn line(x1: float, y1: float, x2: float, y2: float)` | Adds a line from (`x1`, `y1`) to (`x2`, `y2`), which the next `stroke` draws. |
+| `fn rect(x: float, y: float, w: float, h: float)` | Adds a rectangle at (`x`, `y`), `w` wide and `h` high, which the next `fill` or `stroke` draws. |
+| `fn circle(x: float, y: float, r: float)` | Adds a circle centred at (`x`, `y`) with radius `r`, which the next `fill` or `stroke` draws. |
+| `fn text(t: text, x: float, y: float)` | Draws text `t` in the canvas's `font` and `color`, its baseline starting at (`x`, `y`): at `y` 0 it is above the canvas and cut off. |
 | `fn move(x: float, y: float)` | Starts a path of your own at (`x`, `y`): `c.move(0, 40); c.to(20, 10); c.to(40, 30); c.stroke($accent, 2)` draws a polyline. |
-| `fn to(x: float, y: float)` | A line from the path's current point to (`x`, `y`). With no path open (at the start, after `close`, a paint, a `rect` or a `circle`), it starts one at (`x`, `y`). |
+| `fn to(x: float, y: float)` | A line from the path's current point to (`x`, `y`). With no path open (at the start, or after `close`, `fill`, `stroke`, `rect` or `circle`), it starts one at (`x`, `y`). |
 | `fn arc(x: float, y: float, r: float, from: angle, to: angle)` | An arc of the circle centred at (`x`, `y`) with radius `r`, from angle `from` to angle `to`: `0deg` points right and angles grow clockwise, as `rotate` turns, so `to` past `from` turns clockwise (at most one whole turn). It joins the open path with a line to its start, or starts one there: `c.move(20, 20); c.arc(20, 20, 16, from: -90deg, to: 30deg); c.close(); c.fill($accent)` is a pie slice. An `atan2` angle runs from -180deg to 180deg: an arc from `135deg` to one turns back past 180deg, so add `360deg` to an angle below the start (`to: a < 135deg ? a + 360deg : a`). |
 | `fn close()` | Closes the open path with a line back to where it started. |
 
@@ -275,7 +275,7 @@ a `Date` field is 1970-01-01 with no time of day.
 | `year` | `int` | The year. |
 | `month` | `int` | The month, 1 to 12. |
 | `day` | `int` | The day of the month, 1 to 31. |
-| `weekday` | `int` | The day of the week. |
+| `weekday` | `int` | The day of the week, from 1 (Monday) to 7 (Sunday). |
 | `hour` | `int?` | The hour, 0 to 23; null for a date without a time of day (`clock.today`, a calendar's days). `clock.now` and a notification's `time` have one: `n.time.format("%H:%M")`. |
 | `minute` | `int?` | The minute, 0 to 59; null when `hour` is. |
 
@@ -319,9 +319,9 @@ card, a disc), keyed by `device`.
 ### `Drop`
 
 What another program drops on an element: files, an app or text, as
-`on drop(d: Drop, at: int)`. `kind` says
-which; the other fields are empty. A drag inside the shell delivers the
-`drag:` source's own value instead (`on drop(p: Pin, at: int)`).
+`on drop(d: Drop, at: int)`. `kind` says which, and only the field for
+that kind is filled. A drag inside the shell delivers the `drag:`
+source's own value instead (`on drop(p: Pin, at: int)`).
 
 | Field | Type | |
 | --- | --- | --- |
@@ -438,7 +438,7 @@ Keyed by the item's key when it has one.
 
 A node of the tree: `self`, or an element given an `id:`.
 
-A live handle, not data: it compares, but `persist` and settings files cannot store it.
+A live handle, not data: you can compare two with `==`, but `persist` and settings files cannot store one.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -808,7 +808,7 @@ A filesystem on a removable drive, mounted or not, keyed by `device`.
 
 ### `Window`
 
-A toplevel window, from `ext-foreign-toplevel-list`, with what the
+An app's open window, from `ext-foreign-toplevel-list`, with what the
 compositor's IPC adds.
 
 Keyed by `id`.
@@ -819,7 +819,7 @@ Keyed by `id`.
 | `title` | `text` | Its title: `windows.focused?.title`. |
 | `app_id` | `text` | The app's id, such as `firefox`. |
 | `icon` | `text` | An icon name for its app: its desktop entry's icon, else its app id (lowercased when only that is in the icon theme). |
-| `workspace` | `int?` | The workspace it is on, when known. |
+| `workspace` | `int?` | The `id` of the workspace it is on, when known: compare it with `Workspace.id`. It is not always the number the compositor shows; for that, show the workspace's `name`. |
 | `focused` | `bool` | It has focus. |
 | `minimized` | `bool` | It is minimised. |
 | `maximized` | `bool` | It is maximised. |
@@ -866,7 +866,7 @@ A variant is written bare where its enum is expected (`edge: top`).
 | `Align` | `start`, `center`, `end`, `stretch`, `baseline` |
 | `Anchor` | `center`, `top`, `bottom`, `left`, `right`, `top_left`, `top_right`, `bottom_left`, `bottom_right` |
 | `Arrows` | `focus`, `focus_wrap` |
-| `Axis` | `vertical`, `horizontal`, `both`. Which way a `scroll` scrolls. |
+| `Axis` | `vertical`, `horizontal`, `both`. Which way a `scroll` or a `list` runs. A `list` does not take `both`. |
 | `Blend` | `normal`, `screen`, `add`, `multiply`, `overlay`, `difference` |
 | `BluetoothRequestKind` | `pin`, `passkey`, `display`, `confirm`, `service`. What a Bluetooth pairing request asks: a PIN to type (`pin`), a passkey of up to six digits to type (`passkey`), a code to show while it is typed on the device (`display`), whether to pair, comparing a code the device shows when there is one (`confirm`), or whether a paired device may use a service (`service`). |
 | `BlurFallback` | `tint`, `none` |

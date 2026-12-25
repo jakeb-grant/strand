@@ -8,6 +8,9 @@ explains each line.
 
 ## The file
 
+Save this as `osd.strand` in your config directory, `~/.config/strand`.
+If you have no shell yet, start with [Running a shell](../start/running.md).
+
 ```strand file=osd.strand
 // osd.strand. Media keys stay in the compositor: strand set audio.sink.volume +5%
 enum Kind { volume, brightness }

@@ -230,8 +230,8 @@ pub fn home(body: &str, out: &str, nav: &[NavSection]) -> String {
     let _ = write!(
         o,
         "<main class=\"home-main\" id=\"main\">{body}</main>\n<footer class=\"foot\"><div class=\"foot-in\">\
-         <span>{MARK}strand</span><span>Built from <a href=\"{GITHUB}\">its repository</a> by strand-site; \
-         every example on these pages is checked by its build.</span></div></footer>\n</body>\n</html>\n"
+         <span>{MARK}strand</span><span><a href=\"{GITHUB}\">Strand on GitHub</a>. \
+         Every example on these pages is checked each time the site is built.</span></div></footer>\n</body>\n</html>\n"
     );
     o
 }

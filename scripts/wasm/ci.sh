@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ci.sh: CI's `wasm` job (.github/workflows/ci.yml; docs/live-examples.md)
-# on the laptop, run on the host: the lint, the two builds and their size
-# budget in scripts/wasm/run.sh's image, the site built in the container
+# on your own machine: run it there, not in the container. It runs the
+# lint, the two builds and their size budget in scripts/wasm/run.sh's image, the site built in the container
 # suite's (scripts/container/run.sh), the build added to it, and the
 # browser check on the host's Docker. scripts/container/ci.sh cannot run
 # these steps: its image has no wasm target, wasm-bindgen or wasm-opt,

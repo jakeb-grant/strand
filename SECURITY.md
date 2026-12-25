@@ -157,8 +157,9 @@ They can still cause three things:
   does. You control the stack, in `/etc/pam.d/strand`.
 - If Strand dies while the screen is locked, the session stays locked
   with no password field until Strand runs again. A session that uses
-  the lock should run Strand under a supervisor (the site's "Start it
-  and bind keys" has a systemd unit), and Hyprland needs
+  the lock should run Strand under a supervisor
+  ([a systemd unit for it](https://strand.jacobgrant.dev/start/running.html#if-your-config-locks-the-screen)),
+  and Hyprland needs
   `misc:allow_session_lock_restore` to let the new Strand take the
   lock over.
 - Locking is not instant. The lock can go up as much as half a second

@@ -16,13 +16,18 @@ let tile_h  = 30                 // a tile where no place is known
 let tile_gap = 3
 
 component Line(s: Screen) {
+  state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
   let mine = workspaces.on(s)
   // what the strip may take: the monitor less what is under it and the other stops
   let room = clamp(s.height - 315 - mine.len * (stop_h + 6), 63, 260)
   stack { width: 44; height: auto
     on scroll(dy) {
-      let at = mine.index_of(w => w.active) ?? 0
-      mine.skip(clamp(at + (dy > 0 ? 1 : -1), 0, mine.len - 1).round()).first?.focus()
+      turned += dy
+      if turned.abs() >= 1 {
+        let at = mine.index_of(w => w.active) ?? 0
+        mine.skip(clamp(at + (turned > 0 ? 1 : -1), 0, mine.len - 1).round()).first?.focus()
+        turned = 0
+      }
     }
     box { width: 2; height: 100%; x: 21; radius: full; bg: hair_line }
     col { width: 44; gap: 6; align: center

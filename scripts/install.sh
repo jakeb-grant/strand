@@ -264,7 +264,7 @@ download() {
     tries=$((tries + 1))
     if ! fetch "$API/$ref" "$tmp/release.json"; then
       if [ -z "$pin" ] && [ "$channel" != edge ]; then
-        die "found no release on GitHub (there may be none yet: --edge installs the newest build of main), or GitHub could not be reached or is limiting requests (try again in an hour)"
+        die "could not get the newest release: GitHub could not be reached or is limiting requests (try again in an hour)"
       fi
       die "could not find $what on GitHub, or GitHub could not be reached or is limiting requests (try again in an hour)"
     fi

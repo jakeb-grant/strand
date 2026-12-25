@@ -624,7 +624,7 @@ impl<'a> Checker<'a> {
                 name.name, name.name
             ),
             name.span,
-            "kept as before conditional ids: no effect",
+            "this `id:` has no effect",
         );
         if let Some((_, at)) = plain.iter().find(|(n, _)| *n == name.name) {
             d.add_secondary(file, *at, "the plain id");
@@ -2812,7 +2812,7 @@ impl<'a> Checker<'a> {
                                 "no default",
                             )
                             .help = Some(format!(
-                                "a deleted or bad key springs back to its default: `{}: … = value`",
+                                "a key missing from the file takes its default: `{}: … = value`",
                                 f.name.name
                             ));
                             None
@@ -3391,7 +3391,7 @@ impl<'a> Checker<'a> {
                     hir::MIN_COMMAND_POLL.as_millis()
                 ),
                 e.span,
-                "runs at the floor instead",
+                format!("it runs every {}ms", hir::MIN_COMMAND_POLL.as_millis()),
             )
             .help =
                 Some("use `from listen` for a command that reports changes, or poll a file".into());

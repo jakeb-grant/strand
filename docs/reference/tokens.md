@@ -2,7 +2,7 @@
 
 # Tokens
 
-A token is read as `$path` ([spec.md, section 9](../spec.md#9-styling-tokens-and-theming)). The palette's colour roles come from the theme's palette, and every theme fills all of them; the base tokens are valued by the theme's token sets. A theme may add tokens of its own.
+A token is read as `$path` ([spec.md, section 9](../spec.md#9-styling-tokens-and-theming)). The palette's colour roles come from the theme's palette, and every theme fills all of them (the name in brackets after a role is its Material 3 name); the base tokens are valued by the theme's token sets. A theme may add tokens of its own.
 
 ## Palette roles
 
@@ -28,7 +28,7 @@ A token is read as `$path` ([spec.md, section 9](../spec.md#9-styling-tokens-and
 | `$green` | A green that stays green (success): a hue role. |
 | `$inverse_accent` | The accent on `inverse_surface` (`inverse_primary`). |
 | `$inverse_fg` | Text and icons on `inverse_surface` (`inverse_on_surface`). |
-| `$inverse_surface` | The inverse surface (`inverse_surface`). |
+| `$inverse_surface` | A surface that stands out from the others, light in a dark palette and dark in a light one, as a tooltip's (`inverse_surface`). |
 | `$magenta` | A magenta that stays magenta: a hue role. |
 | `$on_accent` | Text and icons on `accent` (`on_primary`). |
 | `$on_accent_container` | Text and icons on `accent_container` (`on_primary_container`). |

@@ -277,7 +277,9 @@ For Hyprland before 0.57, which also reads a hyprlang `hyprland.conf`
 (`source = ~/.config/hypr/monitors.conf`), the line is `monitor =
 <name>, <w>x<h>@<r>, <x>x<y>, <scale>, transform, <n>`, or `monitor =
 <name>, disable`. For sway, it is `output <name> mode <w>x<h>@<r>Hz pos
-<x> <y> scale <s> transform <degrees>`, with the same parts.
+<x> <y> scale <s> transform <degrees>`, with the same parts. sway turns
+clockwise and `transform` here counter-clockwise, so `rotate_90` is
+sway's `transform 270`, and `rotate_270` its `transform 90`.
 
 ## Workspaces on their monitors
 
