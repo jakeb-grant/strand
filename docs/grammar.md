@@ -1,11 +1,10 @@
 # The `.strand` grammar
 
-This is the complete syntax of `.strand` files. `design.md` is the source of
-truth for what the constructs *mean*; this file fixes how they are *written*.
+This is the complete syntax of `.strand` files. `spec.md` says what the
+constructs *mean*; this file says how they are *written*.
 `strand-compiler::syntax` implements exactly this grammar, and every code
 block in `design.md` parses under it with zero errors (see
-`crates/strand-compiler/tests/fixtures/`), the top-level `file` element
-(`top_file`, below) included since M5 wave 2. The tree-sitter grammar in
+`crates/strand-compiler/tests/fixtures/`). The tree-sitter grammar in
 `crates/strand-dev/tree-sitter-strand/` follows this file production by
 production for editors (see "The tree-sitter grammar" at the end).
 
@@ -380,9 +379,9 @@ permit exec "sensors"
 top level or inside a service block. Without it, a `listen` source and a
 `poll` of a command are a load error. A `poll` whose argument is a string
 naming a path with no whitespace (`/…`, `~/…`, `./…`) reads that file at
-each interval instead of running it (design.md: "a command or file at an
-interval"), so it needs no permit; to run a program by its path, give the
-command as a list (`from poll ["/usr/local/bin/gpu-temp"] every 5s`) and
+each interval instead of running it, so it needs no permit; to run a
+program by its path, give the command as a list
+(`from poll ["/usr/local/bin/gpu-temp"] every 5s`) and
 permit it. A polled (or `from file`) path that turns out to be a program
 (executable, starting with `#!` or an ELF header) is a
 `check::poll_program` warning when the config is checked (`strand
@@ -390,8 +389,7 @@ check`, `strand run`'s loader, the LSP) and a runtime failure naming
 this, never parsed as a document. An unknown source kind is
 `syntax::unknown_source` and an unknown bus `syntax::unknown_bus` (each
 with a did-you-mean); a `poll` without `every` is one
-`syntax::expected`. See decisions.md, wave4-a3 "no-code
-services, their grammar read precisely".
+`syntax::expected` (decisions.md wave4-a3).
 
 A field's `= expr` is its key path: an identifier path (`= cpu.temp`)
 walks the document segment by segment; a string (`= "dc:creator"`, `=
@@ -415,7 +413,7 @@ service ppd from dbus system "net.hadess.PowerProfiles" {
 }
 ```
 
-(M6) `action` is a keyword only when a name follows it (`action: text`
+`action` is a keyword only when a name follows it (`action: text`
 in a service block is still a field). At the top level the command
 follows the parameters on the same line; a missing command is one
 `syntax::expected`. In a service block an action names its method after
@@ -520,7 +518,7 @@ element  = ( IDENT TOUCH '.' TOUCH )? IDENT head_arg? ( SAME_LINE tree_block )?
 head_arg = SAME_LINE ( IDENT ':' expr | expr )
 ```
 
-**Qualified names.** (M6) `menu.Row e { … }` calls the component `Row`
+**Qualified names.** `menu.Row e { … }` calls the component `Row`
 declared in `menu.strand` (spec.md 4.2): the `.` touches both names. A
 touching `.` followed by a name and then a touching `(`, `[`, `.`, `?.` or
 an assignment is still a statement in the wrong place (`n.expire()`), not
@@ -602,7 +600,7 @@ so they end before `after` or `{`. `change` directly followed by `(` or `{`
 is an ordinary event name (`on change(x) { … }` declares a parameter), and
 so is `change` followed by `.` (an event path such as `on change.done`), so
 the watched expressions are never wrapped in parentheses. Timers and `on` handlers are allowed at
-the top level (the OSD example) and in tree blocks.
+the top level (as in design.md's OSD example) and in tree blocks.
 
 ## Handler blocks
 

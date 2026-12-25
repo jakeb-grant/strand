@@ -10,7 +10,7 @@ are props. If you know CSS flexbox, most of this is familiar.
 | --- | --- |
 | `row` | Side by side, left to right |
 | `col` | One under another |
-| `stack` | Over each other, in one cell its size |
+| `stack` | On top of each other |
 | `grid` | In a grid of `columns:` columns |
 | `split` | In three parts, `start`, `center` and `end`, with `center` centred on the whole whatever the others hold |
 | `scroll` | In a view that scrolls along its `axis:` |
@@ -89,8 +89,8 @@ it a little less pad on top than below to balance it (`pad: 10, 16,
 - **`justify`** shares the main axis among them: `start`, `center`,
   `end`, `space_between`, `space_around` or `space_evenly`.
 - **In a `stack`**, `align` places every child on both axes. A child
-  fills the stack on an axis where it has no size of its own, and
-  sits at the start of one where it has.
+  fills the stack on an axis where it has no size of its own, and sits
+  at the start of an axis where it has a size.
 
 There is no alignment for one child alone. Put it in a `row` or `col`
 that places it (`row { justify: end; … }`), or take it out of the flow

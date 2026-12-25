@@ -1,6 +1,7 @@
-// system.strand: the drawer's page for the machine: the battery and how it is spent,
-// the screen's light, how the shell looks, and leaving. Left and Right change what is
-// on the row; Enter does it.
+// system.strand: the drawer's System page: the battery, the brightness of the screen and the
+// keyboard, the power profile, light or dark, the rail's side, and the commands that lock,
+// sleep or end the session. Left and Right change a row's level or choice; Enter runs a
+// command.
 
 let looks: [Look] = [auto, light, dark]
 let show_profile = power.available && power.profiles.len > 1

@@ -2,7 +2,7 @@
 
 # Tokens
 
-A token is read as `$path` (spec.md, section 9). The palette's colour roles come from the theme's palette, and every theme fills all of them; the base tokens are valued by the theme's token sets. A theme may add tokens of its own.
+A token is read as `$path` ([spec.md, section 9](../spec.md#9-styling-tokens-and-theming)). The palette's colour roles come from the theme's palette, and every theme fills all of them; the base tokens are valued by the theme's token sets. A theme may add tokens of its own.
 
 ## Palette roles
 

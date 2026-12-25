@@ -1,9 +1,9 @@
 # A morphing island
 
 A pill at the top of the screen that grows into a card when you rest on
-it, and shrinks back when you leave. It takes no popup and no second
-copy of the pill: one box holds the pill's row, and while it is open the
-card too, and the box is always the size of what it holds.
+it, and shrinks back when you leave. The pill and the card are one
+box, always the size of what it holds: a row with the clock, and the
+card under it while the island is open.
 
 ## The file
 
@@ -48,9 +48,9 @@ to fit the card, and back when the card goes.
   the `morph` spring. Nothing here sets a size for the box: the 320 is
   the card's width and the 28 is the row's height, and the box follows
   whichever row and card it holds.
-- **`if open { … }`** is the whole morph. Adding the card makes what the
-  box holds bigger, so the box springs to fit, on both axes at once;
-  removing it does the same in reverse.
+- **`if open { … }`** adds the card when the island opens and removes it
+  when it closes. What the box holds gets bigger or smaller, so the box
+  springs to fit, on both axes at once.
 - **`clip: true`** keeps the card inside the box's edge, so the growing
   edge uncovers the card instead of the card spilling past it.
 - **`width: 320; shrink: 0`** on the card keeps it laid out at its full
@@ -64,9 +64,26 @@ to fit the card, and back when the card goes.
 
 ## Why the surface stays still
 
-Anchored to one edge and sized by its content along it, this panel takes the whole width of the monitor from its first frame, and only the box takes the pointer, so the rest of that width lets clicks through to what is below. The `~` on `size: auto` does the rest: it keeps the tallest height it has needed, across restarts, so after the first open under a config the box moves inside a surface that does not resize, and a compositor that animates resizes has nothing to animate.
+Some compositors animate every resize of a surface, which would make the
+island twitch as it opens and closes. This panel avoids resizing in two
+ways:
 
-A panel anchored to an edge does not get this by itself. A written `width` or `height` has no span on that axis and keeps nothing, and `exclusive: true` and `~ instant` do not keep. [Surfaces and monitors](../concepts/surfaces.md#a-panel-the-size-of-what-it-holds) says when each holds.
+- It is anchored to one edge and has no `width`, so it takes the whole
+  width of the monitor from its first frame, and only the box takes the
+  pointer. Clicks beside the box go through to what is below.
+- With the `~` on `size: auto`, it keeps the tallest height it has
+  needed, across restarts. After the first open under a config, the box
+  moves inside a surface that does not resize.
+
+A panel of your own does not always get this:
+
+- If you write a `width` or `height`, neither happens on that axis, and
+  the panel resizes whenever that value changes.
+- With `exclusive: true` or `~ instant`, it does not keep its tallest
+  size.
+
+[Surfaces and monitors](../concepts/surfaces.md#a-panel-the-size-of-what-it-holds)
+has the full rules.
 
 ## Variations
 

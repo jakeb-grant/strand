@@ -35,8 +35,8 @@ strand run
 ```
 
 A bar appears along the top of every monitor. Plug in another monitor
-and it gets a bar too; unplug it and that bar goes. You wrote nothing to
-make that happen: a `bar` is on every monitor by default.
+and it gets a bar too; unplug it and that bar goes. A `bar` is on every
+monitor by default.
 
 Leave `strand run` running for the rest of the guide. You never restart
 it. Every save is applied to the running shell.
@@ -117,8 +117,7 @@ The bar grows to its new height and nothing restarts. Three new things:
   the split's padding; the props come first, then the children.
 - **Props with several values take commas.** `pad: 0, 12` is 0 above and
   below, 12 left and right; one to four values read as in CSS (top,
-  right, bottom, left). Commas, not spaces, separate the values, so
-  `a - 1` and `a -1` can never mean different things.
+  right, bottom, left). Commas, not spaces, separate the values.
 - **A positional and a block can go together.** `text … { max_width:
   40%; ellipsis: end }` keeps the title under 40% of its container,
   `start` (the bar's left side, up to the clock), and cuts it with `…`
@@ -126,7 +125,7 @@ The bar grows to its new height and nothing restarts. Three new things:
 
 Every visual change you make animates: change `height: 36` back to
 `height: 32`, save, and the bar springs to its new size. Animation is on
-by default; you never ask for it.
+by default.
 
 ## When you make a mistake
 
@@ -147,6 +146,6 @@ any: useful when the shell is not running, or in a script.
 
 ## What you have
 
-A bar on every monitor, live, animated, with no imports, no entry file
-and no restart. Next, [level 2](level-2.md) gives it a theme, workspace
-dots and a tray.
+A bar on every monitor with the focused window's title, a clock and the
+battery. Next, [level 2](level-2.md) gives it a theme, workspace dots
+and a tray.

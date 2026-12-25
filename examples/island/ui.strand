@@ -1,17 +1,15 @@
-// ui.strand: the pieces every window draws with: a list row, a symbol, a figure,
-// what a row says at its end, a key as a keycap and a hint, and a pane's title and
-// caption. The launcher's pages draw with them, and so do Upkeep's window and the
-// island's password prompt, so they look alike. The faces are the island's
-// (island.strand).
+// ui.strand: the pieces that the launcher, Todo and the admin password dialog share: a list
+// row, a symbol, a figure, the text at a row's end, a key as a keycap or a hint, and a pane's
+// title and caption. A change here changes them all. The fonts are set in island.strand.
 
-export let row_h = 36           // a list row's height, the launcher's and Upkeep's
+export let row_h = 36           // a list row's height, the launcher's and Todo's
 let sans = island.sans          // names and prose
 let mono = island.mono          // numbers, times, sizes, code, keys
 
 // --- rows ------------------------------------------------------------------------
 
-// a row; the selection is drawn under the list, gliding. The selected row's
-// content steps right off the rail, and a Glyph in it takes the accent
+// a list row. The selection's gradient is drawn under the list, in launcher.strand and
+// todo.strand; here the selected row's content moves right and a Glyph in it takes the accent
 component Row {
   row { height: row_h; pad: 0, 14; gap: 10; align: center; cursor: pointer
     color: $fg.alpha(0.65)
@@ -60,7 +58,7 @@ component Hint(key: text, what: text) {
   }
 }
 
-// a key and what it does, as a pill; a click does it too
+// a key and what it does, as a pill; give it an `on click` for a click to do it too
 component Do(key: text, what: text) {
   row { id: d; gap: 6; pad: 5, 10; radius: full; shrink: 0; align: center; cursor: pointer
     bg: (d.hover ? $fg.alpha(0.12) : $fg.alpha(0.06)) ~ instant

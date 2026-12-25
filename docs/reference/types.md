@@ -2,7 +2,7 @@
 
 # Types
 
-The records, enums, aliases and opaque types of the builtin schema. The language's own types (`int`, `float`, `bool`, `text`, `color`, `length`, `duration`, `T?`, `[T]`, `[K: V]`, `Async<T>` and the rest) are in spec.md, section 7.1.
+The records, enums, aliases and opaque types of the builtin schema. The language's own types (`int`, `float`, `bool`, `text`, `color`, `length`, `duration`, `T?`, `[T]`, `[K: V]`, `Async<T>` and the rest) are in [spec.md, section 7.1](../spec.md#71-types-and-literals).
 
 ## Records
 
@@ -20,31 +20,30 @@ Keyed by `ssid`.
 | `strength` | `float` | Signal strength, 0 to 1. |
 | `secure` | `bool` | It needs a password: a WPA, WPA2 or WPA3 personal or a WEP network, which `connect_with` joins (a network menu's password field). An open or Enhanced Open network takes none, and an enterprise (802.1X) one joins through its saved profile, with `connect()`. |
 | `active` | `bool` | It is the network joined (`network.ssid`); not while it is still being joined or being left (`network.connecting`, `network.disconnecting`). |
-| `known` | `bool` | It is saved: NetworkManager has a connection for it (its `802-11-wireless` SSID this one's), or iwd knows it (its `KnownNetwork`). `connect()` then joins it without a password, so a network menu asks for one only where this is false: `if ap.secure && !ap.known { … }`. |
+| `known` | `bool` | It is saved: NetworkManager has a connection with its SSID, or iwd has it as a `KnownNetwork`. `connect()` then joins it without a password, so a network menu asks for one only where this is false: `if ap.secure && !ap.known { … }`. |
 
 | Method | |
 | --- | --- |
 | `action connect()` | Joins it: with its saved connection if there is one, else a new one (for a `secure` network NetworkManager asks its secret agent for the password; iwd joins only a network it knows this way); an enterprise (802.1X) network with no saved profile is refused (it is set up in the system's network settings, or iwd's provisioning file). A failure, including one NetworkManager reports later (no password, a wrong one, a timeout), is `network.failed`. |
 | `action connect_with(password: text)` | Joins a `secure` network with `password` (its WPA key or WEP key), saved in its connection: a network menu's password field. On any other network it fails. A failure is `network.failed`. |
-| `action forget()` | Forgets it: its saved settings and password go (NetworkManager's connections for its SSID are deleted; iwd forgets its known network), and `known` turns false. Forgetting the network joined leaves it (the daemon does). A network that is not `known`, or a forget the daemon refuses, fails: `network.failed(ssid, error)`. |
+| `action forget()` | Forgets it: its saved settings and password go (NetworkManager's connections for its SSID are deleted; iwd forgets its known network), and `known` turns false. Forgetting the network you are connected to also disconnects from it. A network that is not `known`, or a forget the daemon refuses, fails: `network.failed(ssid, error)`. |
 
 ### `ActionRun`
 
-(lockmon) A declared action's commands as they run, read through the
-action's name: `rec.running`, `rec.started` and `rec.stop()` for
-`action rec(…) […]`, and (proc-run) what its last command printed and
-how it ended, `rec.lines` and `rec.code`. Only an action's name reads
-as one, and
-(dbus-action-run) a `from dbus` service's action read without a call:
-`bolt.enroll.running`, `.started` and `.error` for its method calls.
+A declared action's commands as they run, read through the action's
+name. For `action rec(…) […]`: `rec.running`, `rec.started` and
+`rec.stop()`, and what its last command printed and how it ended,
+`rec.lines` and `rec.code`. A `from dbus` service's action, read without
+a call, has `.running`, `.started` and `.error` for its method calls:
+`bolt.enroll.running`. Only an action's name reads as one.
 
 | Field | Type | |
 | --- | --- | --- |
 | `running` | `bool` | A command of it runs: true while any does (an action with a result may run several at once). For a D-Bus method, while a call of it waits for its answer. |
 | `started` | `Date?` | When the command running longest started, to the minute; null while none runs. For a D-Bus method, when the oldest call still waiting was made. |
 | `error` | `text?` | Why its last command failed: it could not start (`could not start \`wf-recorder\`: …`), or exited with a status its `ok` does not list (`\`pacman\` failed (exit status: 1): error: …`, the headline, then the end of its stderr); null once one ends well or is stopped, and from the moment it is called again. Null on an action with a result, whose call has its own `.error`. For a D-Bus method, the daemon's error name and message (`org.freedesktop.bolt.Error.Exists: …`); null once a call is answered without one, and from the moment the service takes a new call. |
-| `code` | `int?` | (proc-run) The status its last command ended with, `128 + n` for signal n as a shell's `$?` says it (130 after `stop()`'s SIGINT); null before any ended and from the moment it is called again. Null on an action with a result and on a D-Bus method. |
-| `lines` | `[Line]` | (proc-run) What its last command printed, as a terminal shows it: its last 1000 lines (at most 256 KiB) of stdout and stderr, in the order read, the last possibly the open line. Emptied when a run starts, kept when it ends. Empty on an action with a result and on a D-Bus method. |
+| `code` | `int?` | The status its last command ended with, `128 + n` for signal n as a shell's `$?` says it (130 after `stop()`'s SIGINT); null before any ended and from the moment it is called again. Null on an action with a result and on a D-Bus method. |
+| `lines` | `[Line]` | What its last command printed, as a terminal shows it: its last 1000 lines (at most 256 KiB) of stdout and stderr, in the order read, the last possibly the open line. Emptied when a run starts, kept when it ends. Empty on an action with a result and on a D-Bus method. |
 
 | Method | |
 | --- | --- |
@@ -203,8 +202,7 @@ answered with `respond`, `accept` or `reject`.
 
 ### `Canvas`
 
-What `canvas { draw: (c) => … }` draws on, with the paint API the
-renderer uses.
+What `canvas { draw: (c) => … }` draws on.
 
 A live handle, not data: it compares, but `persist` and settings files cannot store it.
 
@@ -320,8 +318,8 @@ card, a disc), keyed by `device`.
 
 ### `Drop`
 
-What another program drops on an element (design.md, "Drag and drop"):
-files, an app or text, as `on drop(d: Drop, at: int)`. `kind` says
+What another program drops on an element: files, an app or text, as
+`on drop(d: Drop, at: int)`. `kind` says
 which; the other fields are empty. A drag inside the shell delivers the
 `drag:` source's own value instead (`on drop(p: Pin, at: int)`).
 
@@ -403,7 +401,7 @@ claim (`on key "ctrl+n" (k)`).
 | Field | Type | |
 | --- | --- | --- |
 | `name` | `text` | The key's name, such as `Escape`, `Return` or `a`. |
-| `text` | `text` | The text the key types: empty for keys that type none and for a key inside a dead-key or Compose sequence, the composed text on the key that ends one. |
+| `text` | `text` | The text the key types, empty for a key that types none. In a dead-key or Compose sequence it is empty until the key that ends the sequence, which has the composed text. |
 | `ctrl` | `bool` | Ctrl is held. |
 | `shift` | `bool` | Shift is held. |
 | `alt` | `bool` | Alt is held. |
@@ -412,7 +410,7 @@ claim (`on key "ctrl+n" (k)`).
 
 ### `Line`
 
-(proc-run) A line a command printed, one of an action's `lines`:
+A line a command printed, one of an action's `lines`:
 `for l in rec.lines { text l.text }`.
 
 Keyed by `n`.
@@ -421,7 +419,7 @@ Keyed by `n`.
 | --- | --- | --- |
 | `n` | `int` | Its number in the run, from 1: its key, so a list keeps each line's node as older lines leave. |
 | `text` | `text` | As a terminal shows it: escape codes removed, `\r` rewrites resolved, leading spaces kept. |
-| `stderr` | `bool` | It came on stderr, where programs write diagnostics and progress alike: which stream, never a severity. |
+| `stderr` | `bool` | It came on stderr. Programs write progress there as well as errors, so it does not mean that something failed. |
 | `open` | `bool` | No line break yet: a bar being redrawn, or a prompt. It may still change. |
 
 ### `Match`
@@ -448,18 +446,18 @@ A live handle, not data: it compares, but `persist` and settings files cannot st
 | `pressed` | `bool` | A pointer button is held down on it. |
 | `focused` | `bool` | It has keyboard focus. On a `window` (its `id:`), the compositor has it focused (its `activated` state): `w.focused`. |
 | `selected` | `bool` | It is the selected item of a `list`; arrow keys move the selection. |
-| `selected_index` | `int?` | On a `list`, the place of its selected row among all its rows, from 0, whether or not that row is mounted; null with no selection, and on other elements. `text join(" of ", (results.selected_index ?? 0) + 1, n)` follows the selection. It updates a tick after the keys move the selection, and in the tick that sets it for a start the list takes from its `selected_index:`, except a start a `nav:` list takes as its surface gets the keyboard again, read a tick later as the keys are. |
+| `selected_index` | `int?` | On a `list`, the place of its selected row among all its rows, from 0, whether or not that row is mounted; null with no selection, and on other elements. `text join(" of ", (results.selected_index ?? 0) + 1, n)` follows the selection. It updates a tick after the keys move the selection. A row the list selects from its own `selected_index:` reads at once, except when a `nav:` list selects it because its surface got the keyboard again: that also reads a tick later. |
 | `width` | `float` | Its laid-out width. `when self.width < 300 { … }` is a container query, with 4 px hysteresis so it cannot flicker. |
 | `height` | `float` | Its laid-out height. |
 | `open` | `bool` | A `popup` (or another surface) is open: from the moment its `open` turns true (or the pointer opens a `trigger: hover` one) until it turns false, as its exit pose starts. False on other elements. `when cal.open { bg: $surface.hi }` styles an anchor while its popup shows. |
-| `box` | `Rect` | Its laid-out box, in its surface's logical pixels from the top-left corner of the surface's box (paint offsets, transforms and poses not applied). A popup's own box is where it sits in the surface it opens from; a bar's, panel's or OSD's is at 0, 0. It updates a frame after layout moves it, and springs like any value: `x: item.box.x - row.box.x ~ $motion.spatial`. It may drive anything that does not lay it out again, through any chain of bindings: paint props (`x`, `y`, `opacity`, colours, transforms; a surface's effects), the size of a `place: absolute` element it is not inside, or what is on another surface that reads nothing back; a load error shows the loop otherwise. A loop through another node's `width` or `height` with no `box` on it is a warning, `check::size_loop`. |
-| `pointer` | `Point?` | The pointer over it, in its laid-out box (0, 0 is its top-left corner as layout put it; its paint offsets and transforms, and its ancestors', are undone, as for a slider), once a frame while it moves or the node moves under it; null while the pointer is not over it. While a left-button press that began on it is held it stays set, wherever the pointer goes (outside the box too), in the frame the node had when the press began: what the drag moves (its `x`, its layout, its surface's margins) does not move the frame, so `on change self.pointer { if self.pressed { px = px0 + (self.pointer?.x ?? grab.x) - grab.x } }` (`grab` a `Point` kept when the press began) follows the pointer without feeding back. An `on change` of only nodes' input state (`pointer`, `hover`, `pressed`, `focused`, `selected`) is an input handler, never throttled. |
+| `box` | `Rect` | Its laid-out box, in its surface's logical pixels from the top-left corner of the surface's box (paint offsets, transforms and poses not applied). A popup's own box is where it sits in the surface it opens from; a bar's, panel's or OSD's is at 0, 0. It updates a frame after layout moves it, and springs like any value: `x: item.box.x - row.box.x ~ $motion.spatial`. What reads a box must not lay that box out again, directly or through other bindings: that is a load error, which shows the loop. A box may drive paint props (`x`, `y`, `opacity`, colours, transforms; a surface's effects), the size of a `place: absolute` element that does not contain the box's node, and anything on another surface that reads nothing back. A loop through another node's `width` or `height` with no `box` on it is only a warning, `check::size_loop`. |
+| `pointer` | `Point?` | Where the pointer is in its laid-out box; null while the pointer is not over it. 0, 0 is the box's top-left corner as layout put it, with its own and its ancestors' paint offsets and transforms undone. It changes at most once a frame, as the pointer moves or the node moves under it. While a left-button press that began on it is held it stays set wherever the pointer goes, outside the box too, and is measured from where the node was when the press began. So a drag that moves the node (its `x`, its layout, its surface's margins) does not feed back: `on change self.pointer { if self.pressed { px = px0 + (self.pointer?.x ?? grab.x) - grab.x } }` follows the pointer, with `grab` (a `Point`) and `px0` the pointer and `px` as the press began. The writes of an `on change` that watches only nodes' input state (`pointer`, `hover`, `pressed`, `focused`, `selected`) are never throttled. |
 | `maximized` | `bool` | A `window` the compositor maximised. False on other elements. |
 | `fullscreen` | `bool` | A `window` the compositor made fullscreen. False on other elements. |
 | `tiled` | `bool` | A `window` the compositor tiles against another window or a screen edge on any side: drawn square there, with no shadow. False on other elements. |
 | `decorated` | `bool` | A `window` whose title bar and borders the compositor draws (`decorations: server` where it offers them). While false the config draws its own: `if !w.decorated { TitleBar }`. False on other elements. |
 | `blank` | `bool` | A `thumbnail` with nothing to show, which draws nothing: its window went, its screen could not be captured, or inside a `lock` its monitor has no still from before the lock (it was plugged in while locked). `when still.blank { … }` styles that monitor's lock its own way. It turns true a frame after the thumbnail is first drawn, and false when a frame comes. False on other elements. |
-| `scroll_y` | `float` | How far a `scroll` or `list` is scrolled along y, logical pixels from its content's top, as drawn: it follows a spring frame by frame. 0 on other elements. Render reports it only for an element this or `scroll_x` is read of, and nothing wakes while it stands still. |
+| `scroll_y` | `float` | How far a `scroll` or `list` is scrolled along y, logical pixels from its content's top, as drawn: it follows a spring frame by frame. 0 on other elements. Reading it wakes nothing while the element stands still. |
 | `scroll_x` | `float` | How far a `scroll` or `list` is scrolled along x. 0 on other elements. |
 
 | Method | |
@@ -478,7 +476,7 @@ A live handle, not data: it compares, but `persist` and settings files cannot st
 | `action activate()` | `results.activate()` does what Return does on a `list`: its selected row's `on activate` runs, or the first row shown with no selection. A row on its way is activated when it mounts. |
 | `action scroll_to(y: float? = null, x: float? = null)` | `s.scroll_to(y)` springs a `scroll` or `list` to that offset, kept within its content, a `snap: true` one to the nearest child. `s.scroll_to(x: 40)` and `s.scroll_to(0, 40)` go along x; `y` alone on one that runs only along x is along x, as a wheel is. On another element, a check error where `strand check` can see it, else nothing. |
 | `action scroll_by(dy: float? = null, dx: float? = null)` | `s.scroll_by(dy)` moves a `scroll` or `list` by that much, from where it is heading, springing as a wheel step does; `dx` along x. |
-| `action focus()` | `field.focus()` moves its surface's keyboard focus to any element, shown by every `scroll` around it. A surface without the keyboard takes it when the keyboard comes. |
+| `action focus()` | `field.focus()` moves its surface's keyboard focus to this element (any element), and every `scroll` around it scrolls to show it. If the surface does not have the keyboard, the element is focused when it gets it. |
 | `action reveal()` | `row.reveal()` scrolls every `scroll` and `list` around any element as little as it takes to show it, at once, as a list's selected row. |
 
 ### `Notification`
@@ -544,7 +542,7 @@ with `outputs.apply`.
 | Field | Type | |
 | --- | --- | --- |
 | `name` | `text` | Its connector name, such as `DP-1`: the same as `Screen.name` while it is on. |
-| `id` | `text` | The monitor's identity: make, model and description (without the connector some compositors append; a make or model it does not give is `Unknown`, as `wl_output` says; a description it does not give is left out, so `Unknown \| Unknown`), with ` #2`, ` #3` for identical ones, numbered by their connectors' names (`DP-2` before `DP-10`), on or off. The same as `Screen.id` while it is on, and kept when it moves to another port: what a saved layout names a monitor by. It depends only on which monitors are connected, so it is the same after a restart and applying a layout renames none; an identical monitor plugged in on a port named before another's, or unplugged, renumbers that one. |
+| `id` | `text` | The monitor's identity: make, model and description, with ` #2`, ` #3` for identical ones. Use it to name a monitor in a saved layout: it is the same as `Screen.id` while the monitor is on, and stays the same on another port, after a restart and when a layout is applied. Identical monitors, on or off, are numbered by their connectors' names (`DP-2` before `DP-10`), so plugging one in on a port named before another's, or unplugging one, can renumber the others. A make or model the monitor does not give is `Unknown`, and a description it does not give is left out (`Unknown \| Unknown`). The connector name some compositors append to the description is not included. |
 | `description` | `text` | A readable description of it. |
 | `make` | `text` | Its maker, or "" when the compositor does not say. |
 | `model` | `text` | Its model, or "" when the compositor does not say. |
@@ -622,7 +620,7 @@ Keyed by `id`.
 | `can_volume` | `bool` | Writing `volume` changes it. |
 | `can_raise` | `bool` | `raise()` brings it forward (its MPRIS `CanRaise`). |
 | `can_seek_by` | `bool` | `seek(by)` seeks it (its MPRIS `CanSeek`), a track of unknown length too. |
-| `icon` | `text` | An icon name for its app, as `media.icon` names the active one's: the name itself when no entry matches, so `p.app?.icon ?? "audio-x-generic"` falls back there, giving up an icon the theme has for that name, which `image p.icon` keeps. |
+| `icon` | `text` | An icon name for its app, found as `media.icon` finds the active one's. When no desktop entry matches it is the app's name, for which the icon theme may have an icon or not. `image p.app?.icon ?? "audio-x-generic"` shows the generic icon whenever no entry matches, even where the theme has one for the name. |
 | `app` | `App?` | The installed app it belongs to, found from its MPRIS `DesktopEntry` as a window's app is: `p.app?.name`. Null when no entry matches. |
 
 | Method | |
@@ -711,7 +709,7 @@ Keyed by `id`.
 
 | Field | Type | |
 | --- | --- | --- |
-| `id` | `text` | Its identity: make, model and description, with ` #2`, ` #3` for identical ones by their connectors' names (`outputs`' `Output.id`). Kept across a replug to another port. A monitor turned off counts only while `outputs` runs (nothing else says it is still connected): without it, identical monitors shown are numbered among themselves. |
+| `id` | `text` | Its identity: make, model and description, with ` #2`, ` #3` for identical ones, numbered by their connectors' names (the same as `Output.id`). Kept across a replug to another port. An identical monitor that is turned off is included in the numbering only while the `outputs` service runs, since nothing else says it is still connected. |
 | `name` | `text` | Its connector name, such as `DP-1`. |
 | `make` | `text` | Its maker. |
 | `model` | `text` | Its model. |
@@ -828,7 +826,7 @@ Keyed by `id`.
 | `fullscreen` | `bool` | It is fullscreen. |
 | `urgent` | `bool` | It asks for attention. |
 | `app` | `App?` | The installed app it belongs to, found from its app id (the desktop entry's id, `StartupWMClass`, a reverse-DNS id's last part, its name): `win.app?.categories`. Null when no entry matches. |
-| `rect` | `Rect?` | Its place and size on its screen, logical pixels from the screen's top-left corner, from the compositor's IPC: a tiled niri window (which scrolls with its column) and the standard protocols have none. Hyprland tells no move of a floating window, so there it is as of the window's last other change. |
+| `rect` | `Rect?` | Its place and size on its screen, logical pixels from the screen's top-left corner, from the compositor's IPC. Null for a tiled niri window (which scrolls with its column) and where only the standard protocols list the windows. Hyprland does not report a floating window being moved, so there it is out of date until something else about the window changes. |
 
 | Method | |
 | --- | --- |
@@ -837,7 +835,7 @@ Keyed by `id`.
 | `action minimize()` | Minimises it. |
 | `action maximize()` | `win.maximize()` maximises it, or restores it when it is maximised. |
 | `action fullscreen()` | `win.fullscreen()` makes it fullscreen, or restores it when it is fullscreen. |
-| `action move_to(ws: Workspace)` | `win.move_to(ws)` moves it to workspace `ws`, the focus staying where it is (on the compositors' IPC: Hyprland, sway, niri). |
+| `action move_to(ws: Workspace)` | `win.move_to(ws)` moves it to workspace `ws`, the focus staying where it is. Only on Hyprland, sway and niri. |
 
 ### `Workspace`
 
@@ -857,7 +855,7 @@ A workspace, from `ext-workspace-v1`, keyed by `id`.
 | Method | |
 | --- | --- |
 | `action focus()` | Switches to it: `on click { ws.focus() }`. |
-| `action move_to(screen: Screen)` | `ws.move_to(screen)` moves it, with its windows, to `screen`, the focus staying on the workspace that had it (on the compositors' IPC: Hyprland, sway, niri). Moving it to the screen it is on does nothing, so a placement can run again; a screen that is not on fails it. On sway, an empty workspace cannot move to the screen that shows the focused one (sway removes an empty workspace it does not show), and that fails it too. |
+| `action move_to(screen: Screen)` | `ws.move_to(screen)` moves it, with its windows, to `screen`, the focus staying on the workspace that had it. Only on Hyprland, sway and niri. Moving it to the screen it is on does nothing, so a placement can run again; a screen that is not on fails it. On sway, an empty workspace cannot move to the screen that shows the focused one (sway removes an empty workspace it does not show), and that fails it too. |
 
 ## Enums
 
@@ -885,7 +883,7 @@ A variant is written bare where its enum is expected (`edge: top`).
 | `Fit` | `cover`, `contain`, `fill`, `none` |
 | `GraphStyle` | `line`, `steps`, `bars` |
 | `HitKeyword` | `none` |
-| `InputKind` | `text`, `password`. What an `input` holds: `type: password` masks it (docs/grammar.md). |
+| `InputKind` | `text`, `password`. What an `input` holds: `type: password` masks it. |
 | `Instant` | `instant` |
 | `Justify` | `start`, `center`, `end`, `space_between`, `space_around`, `space_evenly` |
 | `Keyboard` | `none`, `on_demand`, `exclusive` |

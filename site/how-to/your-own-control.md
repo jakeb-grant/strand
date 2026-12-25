@@ -73,8 +73,9 @@ The `meter` in the file sets `level` from the pointer's `x` while
 `self.pressed` is true. A meter's box is its shape: `height` is its
 thickness and `radius` its ends, so it can be any bar you like.
 
-There are no press, drag or release events. `on change self.pressed,
-self.pointer` is the whole drag.
+There are no press, drag or release events. Use
+`on change self.pressed, self.pointer` instead: it runs when the press
+starts, as the pointer moves and when the press ends.
 
 A meter's value springs when it changes, which would leave the bar
 trailing the pointer. `~ instant` on the value keeps it under the

@@ -7,8 +7,8 @@ animates them, the two animations play over each other. A launcher
 meant to grow out of a bar fades in through it instead, and a panel can
 jump as it comes to rest.
 
-This page says what Strand does so the compositor has nothing to
-animate, and what each compositor needs from you.
+On Hyprland, [one rule in its config](#hyprland) turns that off. niri,
+sway and labwc need nothing from you.
 
 ## Who animates what
 
@@ -19,30 +19,38 @@ animate, and what each compositor needs from you.
 | A box becoming another (`morph`) | from the one box to the other, across surfaces | nothing |
 | Where the surface sits | asks once, as it opens | places it, keeps it there |
 
-A compositor that animates layer surfaces breaks the last two columns.
-Hyprland, by default, fades a layer surface in when it appears and out
-when it goes, and slides it when it changes size or place. Its fade
-starts from nothing just as Strand draws the panel's first frame: in
-the middle of a morph you see both surfaces at once, one of them half
-transparent.
+Hyprland, by default, also animates layer surfaces (bars, panels and
+OSDs) itself. It fades one in when it appears and out when it goes, and
+slides it when it changes size or place. Its fade starts just as Strand
+draws the panel's first frame, so in the middle of a morph you see both
+surfaces at once, one of them half transparent.
 
 ## What Strand does about it
 
-Once a bar, panel or OSD is on screen, Strand never asks the
-compositor to resize it, move it or change its anchors, so there is
-nothing to slide:
+A compositor slides a surface only when the surface changes size or
+place, so Strand draws most changes inside a surface that stays as it
+is:
 
 - **A panel anchored to one edge** (`anchor: top` with no `width`) is
   stretched along that edge by the compositor itself, from its first
   frame. What it holds is laid out and springs inside it.
-- **Shadows get their room once.** A panel keeps room on each side for
-  the farthest any of its shadows, glows or `attach` fillets can reach,
-  hover and `when` shadows included, from its first frame until the
-  config is saved again.
+- **A panel with a `~` on its size** (`size: auto ~ $motion.spatial`)
+  keeps the largest size it has had, and what it holds springs inside
+  that.
+- **Room for shadows is set aside at the start.** A panel's surface is
+  larger than its box, by as much as its shadows, glows and `attach`
+  fillets can reach, including the shadows a hover or a `when` adds. It
+  has that room from its first frame until the config is saved again.
 - **On Hyprland, a panel's own moves are painted.** An `enter { y: -14 }`
   or a `slide` moves the box inside the surface, rather than the
   surface's margins. Its fade still goes to the compositor, which only
   changes its opacity.
+
+Two cases still resize. A panel sized in any other way does so when its
+content or its written size changes ([A panel the size of what it
+holds](surfaces.md#a-panel-the-size-of-what-it-holds)), and a bar does
+when a shadow that a hover adds reaches past its edge, so keep a bar's
+shadows inside it.
 
 What Strand cannot stop is the animation a compositor plays as a
 surface appears and disappears. No Wayland protocol lets a program ask
@@ -65,27 +73,30 @@ hl.layer_rule({
 })
 ```
 
-Then the blur rules for the surfaces that ask for `blur`, if your
-Hyprland has no `ext-background-effect-v1`. Hyprland reads a saved
-config at once; `hyprctl reload` makes sure, and the rule applies to
-each surface as it next appears.
+The command also prints blur rules for the surfaces that ask for `blur`.
+Paste those only if your Hyprland has no `ext-background-effect-v1`;
+Strand's log says when it is missing.
+
+Hyprland reads its config again when you save it, or when you run
+`hyprctl reload`. The rule applies to each surface the next time it
+appears.
 
 Hyprland matches a rule's `namespace` against the whole namespace, not
 a part of it: `"^strand-"` alone matches no surface, and the rule does
 nothing. Keep the `.*`.
 
-With the rule, a surface with no `exit` simply goes when it closes,
-with no fade. Give it one (`exit { opacity: 0 }`) if you want one.
+With the rule, a surface with no `enter` or `exit` disappears at once
+when it closes. For a fade, give it `exit { opacity: 0 }`.
 
 `--classic` prints the same rules as `layerrule` lines for a hyprlang
-config, which Hyprland reads no more from 0.57.
+config, which Hyprland 0.57 and later do not read.
 
 ### niri
 
 Nothing. niri does not animate layer surfaces as they appear or go.
-Its `layer-rule`s match a namespace anywhere in it (`match
-namespace="^strand-"` works), for its own shadows and background
-effects.
+To give Strand's surfaces niri's own shadows or background effects, use
+a `layer-rule` with `match namespace="^strand-"`. niri does not need the
+pattern to match the whole name.
 
 ### sway and labwc
 
@@ -108,20 +119,13 @@ Each layer surface has a namespace a rule can match:
 
 `hyprctl layers` and `niri msg layers` list the namespaces on screen.
 
-## Why a rule, not a workaround
+## Why Strand asks for a rule
 
-Other shells meet the same animations and solve them one of two ways.
-Some (end-4's, Noctalia, DankMaterialShell) ship the same rule. Others
-(caelestia) never let a surface appear or go while the shell runs: each
-stays mapped, empty and without input, while closed, so there is
-nothing for the compositor to animate.
-
-Strand could do the second, but every closed panel would then be a
-surface on every monitor, the keyboard would have to be passed around
-by hand, and a surface kept on the `overlay` layer stops Hyprland from
-sending a fullscreen game straight to the screen. A rule in your
-compositor's config costs nothing and changes nothing else, so that is
-what Strand asks for.
+The alternative would be to keep every closed panel on screen as an empty
+surface, so that Hyprland never sees one appear. Each would be a surface
+on every monitor, and one on the `overlay` layer stops Hyprland from
+sending a fullscreen game straight to the screen. The rule affects only
+Strand's surfaces.
 
 <!-- repo-only -->
 How this is held: `a_mapped_layer_surface_sends_no_layer_state_after_its_first_configure`

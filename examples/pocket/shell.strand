@@ -155,7 +155,7 @@ panel Menu { screens: focused; layer: overlay; keyboard: exclusive; open: <-> me
   on show { query = ""; secret = ""; armed = ""; trouble = "" }
   on hide { page = find }
   when page != find { on key "esc" { page = page == password ? wifi : find; query = ""; secret = "" } }
-  // its rows are 1 px apart, and the ground that shows between them is the ruling
+  // the 1 px gaps between its rows show this background, which draws the lines between them
   col { width: menu_w; gap: 1; bg: $rule; border: 1, $rule; font: $font.ui; color: $fg
     row { height: 60; pad: 0, 16; align: center; bg: $surface; font: $font.title
       // a field for each page, so that each takes the keyboard as it comes

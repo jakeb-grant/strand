@@ -72,7 +72,7 @@ jobs:
           HZ: ${{ inputs.hz || '60,144' }}
           EFFECTS: ${{ inputs.effects }}
           OUT: target/eval/matrix-nightly
-      # The stability run (docs/eval.md, "Stability"): the gate and the
+      # The stability run (docs/eval.md, "Matrix"): the gate and the
       # matrix `repeat` times, each held to its references, and every
       # run's trace digests the first run's.
       - id: repeat

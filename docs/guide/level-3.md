@@ -1,4 +1,4 @@
-# Level 3: things that remember
+# Level 3: state and popups
 
 You learn: `state`, `<->`, `if`, `popup`, `enter`.
 You build: a clock that opens a calendar, a volume control with a slider
@@ -86,9 +86,8 @@ clock's text. It shows while its `open` prop is true.
 
 **`open: <-> open` is a two-way binding.** The popup reads `open` to
 know whether to show, and writes it back when it closes itself (Escape,
-a click away). One line replaces a prop plus a "closed" handler. The
-right-hand side must be something writable: a `state`, a settings field,
-or a service field that can be written.
+a click away). The right-hand side must be something writable: a
+`state`, a settings field, or a service field that can be written.
 
 **`Calendar` keeps its own `state month`.** The arrows move it with
 `month.add(months: -1)`: a call can name its arguments. The grid shows
@@ -97,15 +96,14 @@ the months around it (`d.in_month` tells them apart), and today is
 filled with the accent colour. `$on_accent` is the colour for text on
 `$accent`, and `$fg.faint` is a fainter foreground still.
 
-The clock's format changed too, to show the day: `%a %d  %H:%M`. It
-still wakes only once a minute.
+The clock's format changed too, to show the day: `%a %d  %H:%M`.
 
 **Moving nodes into a new component starts them fresh.** The old
 centre `text` is gone and `Clock` is new, so nothing carried over. That
-is fine here, since the text had no state. In general a save keeps every
-node whose source still maps to it, with its state, and wrapping a node
-in a container such as `row` keeps it too; but a node you move into a
-new component, or into another one, is a new node.
+is fine here, since the text had no state. In general a save keeps your
+nodes and their state: you can edit a node, or wrap it in a container
+such as `row`, and it stays the same node. A node you move into another
+component, new or not, is a new node.
 
 ## Volume
 
@@ -178,9 +176,10 @@ condition is false.
 **`trigger: hover` opens a popup by pointing.** The slider sits inside
 the row, so `if hover` keeps it while you use it. A `popup` is a surface
 of its own: an `if hover` popup would close on the pointer's way to it.
-Give the popup `trigger: hover` instead and Strand opens and closes it:
-it opens while the pointer is on the element it belongs to, stays while
-the pointer is on either, and 200 ms more, long enough to cross the gap:
+Give the popup `trigger: hover` instead and Strand opens and closes it.
+It opens when the pointer is on the element it belongs to, and stays
+while the pointer is on that element or on the popup. It closes 200 ms
+after the pointer has left both, long enough to cross the gap:
 
 ```
 box { size: 28
@@ -191,12 +190,13 @@ box { size: 28
 }
 ```
 
-The pointer is what opens such a popup. Its `open:` opens it from code
-as well, and holds it open while true (a peek handing over to it);
-once that is false, the pointer holds it as usual. `delay:`
-makes the pointer rest first, and `grace:` changes the 200 ms. Pointing
+You can also open such a popup from code: while its `open:` is true it
+stays open, wherever the pointer is, and once that is false the pointer
+decides again. `delay:` is how long the pointer must rest on the element
+before the popup opens, and `grace:` changes the 200 ms. Pointing
 at another `trigger: hover` element on the same bar swaps the popups at
-once. `popout.open` reads whether a popup is open, whatever opens it.
+once. `popout` is the name the popup's `id:` gives it, and `popout.open`
+is true while the popup shows, whatever opened it.
 
 **`enter { width: 0; opacity: 0 }` is where a node animates in from.**
 When the slider appears it starts at no width and transparent, and
@@ -204,11 +204,12 @@ springs to its real size and full opacity. When it goes, it plays the
 same pose in reverse before it is removed: `exit` mirrors `enter`
 unless you write an `exit { … }` block of its own.
 
-What is in a `popup` mounts each time it opens, so its `enter` poses play
-at every open. That is what makes a stagger on open work. If a popup
-starts out looking like something already on screen, the pose shows as a
-flicker: leave it out, or skip it by a value with `enter: still ? none :
-fade`.
+The contents of a `popup` are made anew each time it opens, so their
+`enter` animations play at every open. If a popup opens looking like
+something already on screen, that animation shows as a flicker. Leave
+`enter` out then, or turn it off by a condition: with a `state` of yours
+named `still`, `enter: still ? none : fade` fades in only while `still`
+is false.
 
 **`value: <-> audio.sink.volume`** is the same two-way binding as the
 popup's: the slider shows the volume and writes it when dragged. A

@@ -66,17 +66,19 @@ status line, a prompt or an OBS text source reads the second.
 - **Leave the file alone.** `text: null` writes nothing, so a
   condition can say when the file is not Strand's to write:
   `text: wm.name == "sway" ? swaycfg() : null`.
-- **A theme file and a live one.** A `text:` that reads only the theme
-  is a template, with `$surface.light()` and the colour channels; one
-  that also reads a setting is not. For both, use a `template:` file
-  for the theme and a second `file` for the rest.
+- **Theme colours and live values.** A `text:` that reads only the
+  theme can use `$surface.light()` and the colour channels, as a
+  template can. One that also reads a setting cannot. When you need
+  both, write two files: a `template:` one for the theme and a `text:`
+  one for the rest.
 - **A longer pause.** To write a file only once a value has settled,
   copy it into a `state` after a delay and write that:
   `on change prefs.font after 2s { font = prefs.font }`.
-- **Code another program runs.** A compositor's config runs at its next
-  reload, outside `permit exec`. Put outside text (a monitor's model, a
-  title) only where the format expects a name, and escape it with a
-  `fn` anywhere else.
+- **A file another program runs as code.** A compositor runs what you
+  write into its config at its next reload, and `permit exec` does not
+  check it. Take care with text that comes from elsewhere (a monitor's
+  model, a window's title): put it only where the format expects a name,
+  and escape it with a `fn` anywhere else.
   [Monitor profiles](monitor-profiles.md) writes Hyprland's monitor
   lines from `outputs.all` this way.
 - **Colours in a setting.** `hex(c)` and `argb(c)` format any colour,

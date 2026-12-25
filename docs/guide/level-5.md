@@ -261,13 +261,14 @@ Strand's services cover the usual things; look in the
 [reference](../reference/services.md) before reaching for `/proc` or
 the compositor's command line:
 
-- audio, with each program's stream and its own volume
-  (`audio.streams`: a microphone light is `audio.streams.any(s =>
-  s.direction == input)`), where each one plays (`st.device`, an id of
-  `audio.sinks`) and `st.move_to(dev)` to send one app to the
-  headphones, a headset's modes (`for p in audio.sink.profiles key
-  p.name`, each switched by `p.select()`), and the programs taking
-  video (`video.streams`) for a camera or screen-cast light;
+- audio: each program's stream with its own volume (`audio.streams`).
+  For a stream `st`, `st.device` is where it plays (an id of
+  `audio.sinks`) and `st.move_to(dev)` sends it to another output, such
+  as the headphones. A headset's modes are `for p in
+  audio.sink.profiles key p.name`, each switched by `p.select()`. A
+  microphone light is `audio.streams.any(s => s.direction == input)`,
+  and `video.streams` lists the programs taking video, for a camera or
+  screen-cast light;
 - battery, with the charge UPower recorded over past hours
   (`battery.history(10800s)`) and whether the machine runs from it
   (`battery.on_battery`, true only while unplugged);
@@ -300,7 +301,7 @@ the compositor's command line:
 For the rest, you declare one. Make `services.strand`:
 
 ```strand level=5 file=services.strand
-// services.strand: services Strand does not ship
+// services.strand: services of your own
 service ppd from dbus system "net.hadess.PowerProfiles" { profile: text rw = ActiveProfile }
 service host from file "/proc/sys/kernel/hostname" { name: text }
 service temps from poll ["sensors", "-j", "coretemp-*"] every 5s { cpu: float = temp1_input }
@@ -313,32 +314,30 @@ seconds after the last reader goes, as the built-in ones do.
 
 **`from dbus`** reads a D-Bus object. `ppd` is the power profiles
 daemon on the system bus, and its `profile` field is the daemon's
-`ActiveProfile` property. Strand ships the profile itself as `power`;
-`ppd` is declared here to show how any daemon is read, and it is the
-smallest one to show. `rw` marks the field writable: assigning
-`ppd.profile = "power-saver"` in a handler (or binding it with `<->`)
-sets the property, which the control centre below does when you click a
-profile. Strand checks every field against the object's
-introspection, so a misspelt property is an error with a
-did-you-mean. If the daemon is not running, that is a
-warning: your config is not broken because a daemon is down.
+`ActiveProfile` property. Strand already has the power profile as
+`power`; `ppd` is declared here only to show how a daemon is read. `rw`
+marks the field writable: assigning `ppd.profile = "power-saver"` in a
+handler (or binding it with `<->`) sets the property, which the control
+centre below does when you click a profile. Strand checks every field
+against the object's introspection, so a misspelt property is an error
+with a did-you-mean. If the daemon is not running, that is a warning: your
+config is not broken because a daemon is down.
 
 A field follows its property as the daemon signals each change. A few
 properties change without a signal (logind's `Docked` is one), and the
 object's introspection says so: Strand warns about a field bound to one
 (`check::dbus_unfollowed`), since it would keep the value it read at
-start. The laptop's lid does signal: UPower follows it, so locking the
-screen when the lid closes, also on a dock where the system ignores the
-lid, takes a service, `service upower from dbus system
-"org.freedesktop.UPower" { lid_closed: bool = LidIsClosed }`, and a
-handler, `on change upower.lid_closed { if upower.lid_closed {
+start. The laptop's lid does signal, through UPower. To lock the screen
+when the lid closes, also on a dock where the system ignores the lid,
+declare `service upower from dbus system
+"org.freedesktop.UPower" { lid_closed: bool = LidIsClosed }` and add the
+handler `on change upower.lid_closed { if upower.lid_closed {
 session.lock() } }`.
 
 **`from file`** reads a file and watches it. The kernel keeps the name
 your computer runs under in `/proc/sys/kernel/hostname`: one word, on
-every Linux system. (`/etc/hostname` is not as dependable: some systems
-leave it out, and it may hold `#` comment lines.) A file that is neither
-JSON nor `key=value` lines is read whole, whatever the key: `host.name`
+every Linux system. A file that is neither JSON nor `key=value` lines
+is read whole, whatever the key: `host.name`
 is that word. Files under `/proc` change without saying so, so after you
 rename the machine `host.name` shows the new name once the service
 starts again: when Strand restarts, or after nothing has read it for a
@@ -356,15 +355,16 @@ it), `"2026-11-07"` (a date with no time of day), and Unix time as a
 number, seconds or finer (told apart by the count of digits). An instant is shown in your own time
 zone. Make it `Date?` when the source may leave it out or write
 something else: a date that cannot be read is then `null`, and
-`strand watch` says what it held.
+[`strand watch`](../../site/start/running.md#watch-what-it-does), which
+prints what the running shell does, says what it held.
 
 A file or a command's output can be XML too: an RSS feed, an nmap scan,
 a GPX track. Each element is a record whose fields are its attributes
 and its child elements, found by name (`creator` finds `dc:creator`),
 and a field typed as a list takes every element of its name, so `type
 Post { title: text?; link: text; pubDate: Date?; category: [text] }` and
-`posts: [Post] = item` read a feed's items. The site's "Data from the
-web and from tools" page has the recipes.
+`posts: [Post] = item` read a feed's items. [Data from the web and from
+tools](../../site/how-to/data-from-the-web.md) has whole examples.
 
 **`from dir`** lists a directory's files and watches it:
 `service walls from dir "~/Pictures/walls" { files: [File] }` gives
@@ -373,13 +373,13 @@ by name, and a wallpaper picker is `for f in walls.files key f.path`.
 A file you add or delete shows at once, without polling; hidden files
 and folders inside are left out.
 
-**`from poll … every T`** reads again every `T`, and only while
-something showing reads it, or while a `graph` keeps history of it:
-then, hidden, it reads at the coarser of `T` and a twentieth of the
-graph's `history` (at least 2 s), and the graph draws each hidden read
-as a line from the one before. Given a file path (`"/sys/class/…"`), it
-reads the file. Given a command, it runs it: `sensors -j` prints JSON,
-and `= temp1_input` finds the first `temp1_input` in it, however deep.
+**`from poll … every T`** reads again every `T`, but only while
+something on screen reads it. A `graph` with a `history` keeps it
+reading while hidden too, but less often: every twentieth of that
+`history`, and never more often than every `T` or every 2 s. Given a
+file path (`"/sys/class/…"`), it reads the file. Given a command, it
+runs it: `sensors -j` prints JSON, and `= temp1_input` finds the first
+`temp1_input` in it, however deep.
 Values are converted to the declared type.
 
 `sensors` alone lists every chip it knows (the ACPI thermal zone, the
@@ -389,11 +389,11 @@ Intel's CPU sensor only, whose `temp1_input` is the whole package. On
 an AMD processor write `"k10temp-*"` instead (its `temp1_input` is
 `Tctl`). Run `sensors` in a terminal to see the chip names your
 machine has. With no chip of that name, `sensors` fails every 5 s and
-`temps.cpu` keeps its last value, `0` until a read has ever answered.
-`strand watch` names the service and says why, once until a read
-answers again: the headline, then what `sensors` printed on stderr,
+`temps.cpu` keeps its last value, or `0` if no read has worked yet.
+`strand watch` then says why, once, with what `sensors` printed:
 ``service `temps`: `sensors` failed (exit status: 1): Specified
-sensor(s) not found!`` (spec.md 5.8).
+sensor(s) not found!``. It says so again only after a read has worked in
+between.
 
 **`permit exec` lists the programs your config may run.** A service
 that runs a command (`from poll` of a command, or `from listen`), an
@@ -608,7 +608,7 @@ editing it.
 **`for p in [...] key p`** loops over a list you wrote. Service items
 (workspaces, devices) carry their own keys; your own data needs one,
 and `key p` says each name is its own key. Strand uses keys to tell
-items apart when the list changes, so it insists.
+items apart when the list changes, so leaving it out is an error.
 
 `segmented { options: Look; value: <-> theme.look }` reads `Look`, the
 enum from `theme.strand`, and `theme.look`, its exported state. An
@@ -682,7 +682,8 @@ so it is written `last_win[ws.id] ?? ""`; in a handler,
 `last_win[3] = id` sets it and `last_win.remove(3)` forgets it. Walk it
 with `for e in last_win.entries`, each entry a `key` and a `value`.
 [Remembering things by key](../../site/how-to/remembering-by-key.md)
-builds it whole, with the other cases a shell keeps by key.
+has the whole file, and does the same for a wallpaper for each monitor
+and a short name for each app.
 
 **Drag and drop.** `drag: p` makes the icon draggable, carrying its
 pin. `on drop(p: Pin, at: int)` on the row receives it with the index
@@ -708,17 +709,15 @@ keyed list of `App`s, each known by its `id`, as a pin is by its
 puts the generic icon in its place; `app?.launch()` does nothing when
 `app` is `null`.
 
-Every pin draws exactly one icon, the missing ones included, and that
-matters for drag and drop: the `at` a drop reports counts the icons
-drawn in the row, leaving out the one you are dragging, and `pins.move`
-counts the pins, taking the moved one out first. Were a missing pin to
-draw nothing, the two would disagree and a dragged icon would land one
-place off.
+Draw one icon for every pin, also when its app is not installed. The
+`at` a drop reports counts the icons in the row, and `pins.move` counts
+the pins in the list, both without the one you are dragging. If a pin
+drew no icon, the two counts would differ and a dragged icon would land
+one place off.
 
 With more than one monitor there is a dock on each, and you can drag
-an icon from one to another. The other dock draws the same pin too, and
-its `at` leaves that icon out as well, so the pin lands where you let
-it go on either dock.
+an icon from one to another. `at` leaves the dragged pin out of the
+count on both, so the pin lands where you let it go on either dock.
 
 ### Icons that swell toward the pointer
 
@@ -769,9 +768,9 @@ swell follows the pointer instead of jumping from icon to icon.
 the pointer is not over it (`?? -1000` puts it far away then, so
 nothing swells). Any node has one; `self.pointer` is the node's own.
 It changes at most once a frame. While you hold a press that began on
-a node, it keeps following the pointer even off the node, in the place
-the node had when you pressed, so a grip that moves with what you drag
-cannot run away from your hand.
+a node, its `pointer` keeps following, even off the node. It is measured
+from where the node was when you pressed, so you can move a node by its
+own `pointer` and it stays under your hand.
 
 **`self.box` is the icon's place on the dock**, so `self.box.x -
 icons.box.x + 22` is its centre along the row. `.abs()` is a number's
@@ -785,29 +784,27 @@ with an "Unpin" button, and set `menu = true` in `on secondary`.
 **`anchor: pointer`** opens the popup at the click rather than below
 its element: a context menu.
 
-## 6. Escape hatches
+## 6. Shaders, canvas, thumbnails, SVG and icons
 
-Some things are easier to draw than to describe. Each of these needs a
-file of your own beside the config, so this section shows them without
-steps.
+This section shows the syntax without steps to copy. The shader, the SVG
+and the icons need files of your own beside the config.
 
 - **Shaders.** `shader "aurora.wgsl" { u_speed: 0.4; u_tint: $accent }`
   runs your own WGSL fragment shader; props named `u_…` are its
   uniforms, and may be any expression, tokens included. It is checked
   when the config loads and reloads when you save the `.wgsl` file. It
-  runs on the GPU, whose device starts with the shell and is kept;
-  without a usable GPU it draws nothing, and `strand report` says why (a `GPU:`
-  warning in the log says it too).
+  runs on the GPU. Without a usable one it draws nothing, and
+  `strand report` says why (a `GPU:` warning in the log says it too).
 - **Canvas.** `canvas { draw: (c) => … }` draws with code: `c.line`,
   `c.rect`, `c.circle` and `c.text`, painted with `c.fill` and
   `c.stroke`, sized by `c.width` and `c.height`. Use it for charts and
   visualisers the built-in `graph`, `arc` and `spectrum` do not cover;
-  `audio.levels(audio.sink, 24)` is the sound playing now as 24 bars
-  from 0 to 1, low pitch first, for one you draw yourself: `let lv =
-  audio.levels(audio.sink, 8)`, then `canvas { width: 80; height: 24;
+  `audio.levels(audio.sink, 24)` is the sound playing now as 24 numbers
+  from 0 to 1, low pitch first, for a visualiser you draw yourself. With
+  `let lv = audio.levels(audio.sink, 8)`, this draws eight bars:
+  `canvas { width: 80; height: 24;
   draw: (c) => { for i in [0, 1, 2, 3, 4, 5, 6, 7] { c.rect(i * 10,
-  c.height * (1 - lv[i]), 8, c.height * lv[i]) }; c.fill($accent) } }`
-  draws eight bars.
+  c.height * (1 - lv[i]), 8, c.height * lv[i]) }; c.fill($accent) } }`.
   Shapes collect into one path, and `c.fill` or `c.stroke` paints the
   shapes since the last paint, then starts a new path: to fill and
   stroke a shape, draw it again before the stroke. A shape with no paint
@@ -835,10 +832,9 @@ steps.
   nothing, so the lock's own background shows there. To style that
   monitor its own way, name the thumbnail and read `blank`:
   `thumbnail screen { id: still }`, then `when still.blank { … }`.
-  Mind what that shows: a locked screen is for whoever is at
-  the machine, and a lock's `thumbnail screen` shows them your desktop
-  as you left it, open windows and all, at the size you draw it. A
-  still is kept at 1280×720 at most, scaled up past that.
+  With `thumbnail screen` in your lock, anyone at the machine
+  sees your desktop as you left it, open windows and all, at the size
+  you draw it. A still is kept at 1280×720 at most, scaled up past that.
 - **SVG layers.** `svg "gauge.svg" { #needle { rotate: level * 270deg } }`
   draws an SVG and binds props to the element with `id="needle"` inside
   it: `rotate`, `scale`, `x`, `y`, `opacity` and `fill`. Draw a gauge
@@ -871,7 +867,6 @@ into your own `strand` binary. [The plugin page](plugins.md) shows how.
 | `control.strand` | the `Control` panel and `Tile` |
 | `dock.strand` | `Pin`, the pins and the `Dock` bar |
 
-Together with levels 1 to 4: a bar on every monitor, an OSD,
-notifications, a launcher, a lock screen, a password dialog, a control
-centre and a dock, all in one language, themed from one file, and live
-on every save.
+Together with levels 1 to 4 you have a bar on every monitor, an OSD,
+notifications, a launcher, a lock screen, a password dialog, a settings
+window, a control centre and a dock.

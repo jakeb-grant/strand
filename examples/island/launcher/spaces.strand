@@ -1,14 +1,13 @@
-// spaces.strand: the launcher's Workspaces page (Alt+W), drawn in the launcher
-// (launcher.strand): the workspaces in use, each with its monitor and its windows,
-// and the one selected drawn beside the list as it is now, its windows live where
-// they sit over the wallpaper there. The launcher reads what is here as
-// spaces.found_spaces (also found from Home) and spaces.picked_space.
+// spaces.strand: the launcher's Workspaces page (Alt+W): the workspaces in use, each with its
+// monitor and its windows. Beside the list is the selected one in miniature, its windows live
+// over the wallpaper. launcher.strand draws the page, and reads spaces.found_spaces (for the
+// search at Home too) and spaces.picked_space.
 
 let sans = island.sans
 let mono = island.mono
 
-// the workspaces in use, by number (a scratch one's is below zero), each found by
-// what is on it
+// the workspaces in use, by number, without scratch ones (numbered below zero). The search
+// looks at a workspace's name and at the apps and window titles on it
 export let found_spaces = workspaces.all.filter(ws => ws.id > 0 && (ws.occupied || ws.active)).sort_by(ws => ws.id)
   .fuzzy(launcher.query, ws => join(" ", ws.name, join(" ", ws.windows.map(w => join(" ", w.app?.name ?? w.app_id, w.title)))))
 
@@ -45,9 +44,8 @@ component Monitors(screen: text, lit: bool = false) {
   }
 }
 
-// the workspace moved over, as it is now: its monitor in proportion with the
-// wallpaper there, and each window live where it sits (the app's icon where the
-// compositor gives no picture)
+// the selected workspace in miniature: its monitor's shape with the wallpaper, and each
+// window live where it sits (the app's icon where the compositor gives no picture)
 component SpacePane(ws: Workspace?) {
   let s = screens.all.find(x => x.name == (ws?.screen ?? ""))
   let sw = s?.width ?? 1920

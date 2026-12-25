@@ -10,10 +10,8 @@ steps, run them one at a time, point and click, and edit the config,
 which runs again and shows `strand check`'s diagnostics when it does
 not compile. Every other page shows an example as its recorded frames.
 
-It began as a spike (branch `laptop/wasm-spike`, 2026-10-26; its shims
-and build measurements are kept below) and shipped on the same branch.
-The decisions are in docs/internal/decisions.md under `live-examples`; the
-figures stopped offering "Try it live" under `docs-tune`.
+The decisions are in docs/internal/decisions.md under `live-examples` and
+`docs-tune`.
 
 ## What a reader gets
 
@@ -76,7 +74,7 @@ figures stopped offering "Try it live" under `docs-tune`.
   manifest written again to name them.
 - `site/assets/live.js` is the page's side, loaded only by the
   playground.
-- `scripts/wasm/ci.sh` runs CI's `wasm` job on the laptop.
+- `scripts/wasm/ci.sh` runs CI's `wasm` job on your machine.
 
 ## Pixel parity
 
@@ -100,8 +98,7 @@ Three things had to match the native run:
   delay, a hover popup's grace) read the virtual clock
   (`Renderer::set_now`, `Router::set_now`). The loop wakes only when the
   renderer's next wake is due or inline shaping delivered
-  (`take_inline_shaped`), as eval's driver wakes it. The spike woke
-  every tick and let those timers read the page's clock.
+  (`take_inline_shaped`), as eval's driver wakes it.
 - **The icons.** The OSD's speaker and the toasts' app icons come from
   the icon theme. The page supplies the six files the examples draw
   (`strand_icons::set_files`, 8.5 KB brotli). Without them the OSD's
@@ -127,8 +124,8 @@ Three things had to match the native run:
   registry's crate; build.sh puts back the Cargo.lock entry cargo writes
   for it.
 
-The parity is with this laptop's processor and CI's, both AVX2 with
-FMA. A native build on a processor without FMA would draw what the
+The parity is with a native build on a processor with AVX2 and FMA, as
+CI's have. A native build on a processor without FMA would draw what the
 unpatched wasm draws; eval's references already assume FMA.
 
 ## Size
@@ -146,14 +143,14 @@ The budget is 2,500,000 bytes brotli for the module
 a change adds a large dependency to the render path. Raise it with a
 reason in docs/internal/decisions.md.
 
-The build is opt-level s, wasm-opt -Oz and the simd128 target feature.
-The spike measured it the smallest build as fast as opt-level 3 (see
-"The spike: build variants"). The patch adds 3.6 KB brotli.
+The build is opt-level s, wasm-opt -Oz and the simd128 target feature. Of
+the builds measured it is the smallest that is as fast as opt-level 3 (see
+"Build variants"). The patch adds 3.6 KB brotli.
 
 ## Speed
 
 `scripts/wasm/check-browser.sh` prints these. They come from headless
-Chromium in Docker on the laptop (16 cores, loaded by other builds) on
+Chromium in Docker on a laptop (16 cores, loaded by other builds) on
 2026-10-26, in milliseconds.
 
 | Example | Ticks | Run headless | A tick live | A draw | First live frame | Memory |
@@ -171,7 +168,7 @@ Chromium in Docker on the laptop (16 cores, loaded by other builds) on
   `putImageData`. The canvas reads the buffer in place in the module's
   memory, with no copy into JavaScript.
 - **First live frame**: from asking for the example, the script's load
-  included (measured when figures still offered it).
+  included (measured before live examples moved to the playground).
 
 The module is fetched, compiled and started in 42 to 57 ms, and its
 fonts and icons are added in 19 to 25 ms. An edit boots again in about
@@ -239,7 +236,7 @@ any static host serves it.
 - **Compression**: brotli or gzip on the way out matters, since the
   module is 8 MB raw.
 
-## The spike: the shims
+## Changes to the other crates
 
 Every change to an existing crate the wasm build needed, and what it
 costs natively.
@@ -261,7 +258,7 @@ Every signature with an `Instant` in it takes web-time's `Instant` on
 wasm; `SystemTime` stays std's on both, since std's type works on wasm
 and only its `now()` panics.
 
-Shipping added more, natively too (docs/architecture.md):
+More changes, which native builds have too (docs/architecture.md):
 
 - `strand_scene::placement`, moved from strand-surface, which
   re-exports it;
@@ -283,12 +280,12 @@ Some spots needed nothing, though they looked native-only:
 - chrono's `clock` builds without `wasmbind`, and the mock pins its zone
   to UTC.
 
-## The spike: build variants
+## Build variants
 
 These are the sizes of `strand_web_bg.wasm` after wasm-bindgen, in
-bytes, from the spike build (before the clock, icon and multiply-add
-work). The times are from headless Chromium, in ms: medians of 5
-interleaved rounds with the laptop loaded, so take them as rough,
+bytes, from a build made before the clock, icon and multiply-add work.
+The times are from headless Chromium, in ms: medians of 5
+interleaved rounds on a loaded laptop, so take them as rough,
 though the order held across runs. "First frame" is a cold boot of the
 springs example through its first tick and frame copy.
 
@@ -348,6 +345,5 @@ bash scripts/wasm/site.sh                             # target/site/wasm
 bash scripts/wasm/check-browser.sh                    # shots in target/site-shots/live/
 ```
 
-To look by hand, serve `target/site` from inside a container (the
-laptop's rules keep browsers and servers off the host session), or
+To look by hand, serve `target/site` over http (see "Serving"), or
 download CI's `site-live` artifact.

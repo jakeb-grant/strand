@@ -10,8 +10,9 @@ launcher, a lock screen and an admin password dialog) and a settings
 window, and level 5 your own theme, services, a control centre and a
 dock.
 
-Nothing at level N+1 appears in a level-N example. If you stop after
-any level, everything you have written still works.
+The files you write use only what their own level and the levels before
+it teach. If you stop after any level, everything you have written still
+works.
 
 | Level | You learn | You build | Page |
 | --- | --- | --- | --- |
@@ -110,5 +111,4 @@ Then start at [level 1](level-1.md).
   each construct means, [`docs/grammar.md`](../grammar.md) for how it
   is written.
 - Every element, prop, service, type, function and token, with its
-  doc: [`docs/reference/`](../reference/README.md), generated from the
-  schemas by `strand-dev reference`.
+  doc: [`docs/reference/`](../reference/README.md).

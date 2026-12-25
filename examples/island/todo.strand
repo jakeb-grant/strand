@@ -1,16 +1,16 @@
-// todo.strand: Todo, the things to get done, in a window of its own. A task has tags,
-// each in a colour of the palette, a priority, a date it is due and a repeat, steps
-// under it and notes beside it. Checked off, it waits a few seconds (Space again takes
-// it back), then goes to the Archive with when it was done; `x` archives one undone, as
-// dropped. A repeating one is archived for that time and comes straight back with its
-// next date. The views: Today (overdue and due today), Upcoming (everything with a
-// date, soonest first), All, one for each tag, and the Archive. All and a tag's view
-// keep the order given them (Alt+↑ ↓); Today and Upcoming sort by date, then priority.
+// todo.strand: a to-do list in a window of its own. A task has tags, each in a colour of the
+// palette, a priority, a due date and a repeat, steps under it and notes beside it. A task
+// you check off goes to the Archive after 4 seconds (Space again before that takes it back);
+// `x` archives one that isn't done, marked as dropped. A repeating task you check off is
+// archived as done and comes back with its next date. The views: Today (overdue and due
+// today), Upcoming (everything with a date, soonest first), All, one for each tag, and the
+// Archive. All and a tag's view keep the order given them (Alt+↑ ↓); Today and Upcoming sort
+// by date, then priority.
 //
-// The tasks and tags are ~/.local/share/todo/todo.toml, the archive archive.toml beside
-// it: plain TOML, edited by hand as well, the window following a save. A task written
-// there needs only its title (it is given an id). The date words and the add line's
-// shorthand are in todo/words.strand.
+// The tasks and tags are in ~/.local/share/todo/todo.toml, the archive in archive.toml
+// beside it. Both are plain TOML you can edit by hand, and the window updates when you save.
+// A task written there needs only its title (it is given an id). The date words and the add
+// line's shorthand are in todo/words.strand.
 // Open it from the launcher's Todo row, the island's checklist (shown while something is
 // due), or a key bound to: strand toggle todo.open
 
@@ -18,7 +18,7 @@ export state open = false
 
 // --- the files ---------------------------------------------------------------------
 
-// the first of each is what a task written by hand without it gets
+// the first name in each is what a task in todo.toml gets when it leaves that field out
 enum Pri { normal, high, low }
 enum Every { never, daily, weekly, monthly, yearly }
 enum Hue { red, orange, yellow, green, cyan, blue, magenta }
@@ -40,8 +40,8 @@ let no_words: [text] = []
 let no_task = Task(id: -1, title: "", tags: no_words, pri: normal, due: "", every: never, added: "", done: "",
   dropped: false, notes: no_words, steps: no_steps)
 
-// A task with one thing changed: each writes every field (Strand has no copy with a
-// field changed)
+// Each returns a copy of a task with one thing changed. Strand can't copy a record with one
+// field changed, so they list every field: one you add to Task has to go in all of them
 fn with_id(t: Task, x: int) -> Task {
   Task(id: x, title: t.title, tags: t.tags, pri: t.pri, due: t.due, every: t.every, added: t.added, done: t.done, dropped: t.dropped, notes: t.notes, steps: t.steps)
 }
@@ -391,7 +391,8 @@ window Todo {
         book.tasks = book.tasks.map(x => x.id != cid ? x : with_done(x, x.done == "" ? clock.format("%F %H:%M") : "", false))
       }
     }
-    // --- Del: a step at once; a task, or one archived, only pressed twice; a tag's empty view, the tag
+    // --- Del: a step goes at once, a task or an archived one on the second press; in the
+    // empty view of a tag, the tag goes
     if c == "delete" {
       if cur_task == null && tag_view != "" && filter == "" {
         book.tags = book.tags.filter(g => g.name != tag_view)
@@ -560,7 +561,7 @@ window Todo {
           Cap in_archive ? "/" : "a"
         }
       }
-      // the list, the selection a wash of the accent gliding under it, as Upkeep's
+      // the list; the gradient under it marks the selection, as in the launcher
       stack { grow: 1; height: 0; clip: true
         stack { height: row_h; clip: true
           y: (results.selected_index ?? 0) * row_h - results.scroll_y
@@ -812,7 +813,7 @@ component TodoPane(t: Task?) {
   }
 }
 
-// the keys there are where the selection is, each a click too; and what the window has to say
+// the keys that work on what is selected, each clickable, and under them the window's messages
 component TodoFoot {
   col { shrink: 0; pad: 4, 8, 8; gap: 4
     row { gap: 4; wrap: true; align: center

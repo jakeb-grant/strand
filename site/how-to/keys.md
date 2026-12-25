@@ -1,7 +1,8 @@
 # Keyboard shortcuts
 
 A surface that has the keyboard hears every key, and your config says what
-each key means. Write the keys a handler is for, and those keys are its:
+each key means. Name a key in an `on key` handler, and only that handler
+gets it:
 
 ```strand file=launcher.strand
 // launcher.strand: Ctrl+K opens the search field, Escape steps back
@@ -50,7 +51,7 @@ Any handler of an element may sit in a `when`, `on click` too.
 |---|---|
 | `"ctrl+n"`, `"ctrl+shift+p"` | Modifiers `ctrl`, `shift`, `alt`, `super`, before the key. They are exact: `"n"` is not Ctrl+N |
 | `"a"`, `"shift+a"` | A letter, in any case. `"a"` is not Shift+A |
-| `"?"`, `"1"` | Any other single character: what the key types, however it took Shift to type it. Write `"!"`, not `"shift+1"` |
+| `"?"`, `"1"` | Any other single character: the one the key types, with or without Shift. Write `"!"`, not `"shift+1"` |
 | `"esc"`, `"enter"`, `"tab"`, `"space"` | Short names, with `up`, `down`, `left`, `right`, `pgup`, `pgdn`, `backspace`, `del` |
 | `"Page_Down"`, `"F5"`, `"XF86AudioMute"` | A key's own name, in any case |
 
@@ -115,8 +116,8 @@ panel Picker {
 }
 ```
 
-They go to the row the keys would: scrolled into view, a row not mounted yet
-included. `select(i)` past either end stops at that end. On an empty list they
+They go to the row the keys would and scroll it into view, however far down the
+list it is. `select(i)` past either end stops at that end. On an empty list they
 do nothing. `results.selected_index` is the selected row's place, from 0, or
 null with none. `wrap: true` takes the arrows, `next()` and `prev()` round from
 one end to the other.
@@ -125,14 +126,16 @@ To start somewhere other than the first row, name the row with
 `selected_index:` on the list: `selected_index: names.index_of(n => n ==
 current)` opens on `current`. A row that has not arrived yet is waited for, so
 a list whose rows come in after it opens lands on its row with no handler. The
-selection follows the value until someone moves it. `results.selected_index`
-reads the start from the first frame, so a preview read from it shows the
-start's row, not the one selected before. The one exception is a `nav:` list
-whose surface gets the keyboard back after someone moved it: it goes back to
-its start as the keyboard enters, and `results.selected_index` reads that a
-frame later, as it reads a key. When the selected row leaves and others stay,
-as when a notification is cleared, the selection stays at its place, on the row
-that takes it.
+selection follows the value until someone moves it.
+
+A preview that reads `results.selected_index` shows the start's row from the
+first frame, not the row selected before. There is one exception. When someone
+has moved the selection of a `nav:` list and its surface later gets the keyboard
+back, the list returns to its start, and `results.selected_index` follows a frame
+later.
+
+When the selected row leaves and others stay, as when a notification is cleared,
+the selection stays at its place, on the row that takes it.
 
 ## A strip or a grid
 
@@ -206,14 +209,14 @@ act again while Return is held runs a timer.
 A `slider` or `segmented` without `<->` shows its value and leaves its arrow, Page,
 Home and End keys alone.
 
-The mouse is not the keyboard here. A pointer's click runs `on activate` only on a
+A pointer's click runs `on activate` only on a
 `list`'s row; anywhere else it runs `on click`. So a `button` with only an
 `on activate` answers Return and ignores the mouse. Give a button `on click`, and
 both reach it.
 
 A press on a button focuses it, but not away from a field or a list: a button
 beside a search box runs and the typing stays in the box. An element you wrote
-`focus:` on takes focus from a press whatever has it.
+`focus:` on takes focus when pressed, even from a field or a list.
 
 ## Moving focus with the arrows
 
@@ -272,8 +275,9 @@ panel Log {
 `scroll_to(y)` and `scroll_by(dy)` spring as a wheel does, and stop at the ends.
 On one that runs along x, they go along x; on `axis: both`, write
 `scroll_to(x: 40)` or `scroll_by(dx: 40)`. `scroll_y` and `scroll_x` follow what
-is drawn, and reading them wakes nothing while it stands still. `node.reveal()`
-on any element scrolls whatever is around it, as little as it takes, at once.
+is drawn, and reading them does not wake the shell while nothing scrolls.
+`node.reveal()` works on any element: it scrolls each `scroll` and `list` around
+it only as far as needed to show it, at once rather than with a spring.
 Focus moving onto something in a `scroll` by a key or from code does the same; a
 press doesn't, so what you pressed stays under the pointer.
 
@@ -282,7 +286,7 @@ press doesn't, so what you pressed stays under the pointer.
 A focused `input` types what your keyboard composes. On a layout such as `de`,
 `fr` or `us(intl)`, a dead key and then `e` types `é`, and a Compose key works the
 same way, from xkb's table for your locale and your `~/.XCompose`. There is nothing
-to turn on, and with no table keys type what they type.
+to turn on. Without a table for your locale, each key types its own character.
 
 The keys of a sequence type nothing until the last one. A handler still hears each
 by its real name, `dead_acute`, `Multi_key` or `e`, so your claims match as ever,

@@ -2,13 +2,13 @@
 
 # Services
 
-A service is a live value: read it and the shell updates when it changes (spec.md, section 8.1). It starts the first time a program reads it and stops a few seconds after nothing does. A field marked `rw` can be written (assignment, `<->`, `strand set`); an `action` is called only from a handler; `on name.event(…)` handles an event. The records they hand out are in [types.md](types.md).
+A service is a live value: read it and the shell updates when it changes ([spec.md, section 8.1](../spec.md#81-three-kinds-of-value)). It starts the first time your config reads it and stops a few seconds after nothing does. A field marked `rw` can be written (assignment, `<->`, `strand set`); an `action` is called only from a handler; `on name.event(…)` handles an event. The records they hand out are in [types.md](types.md).
 
 ## Every service
 
 | Field | Type | |
 | --- | --- | --- |
-| `ready` | `bool` | A run of the service is up and has answered: false before its first report, while its source is gone (a declared `from dbus` service's daemon, the compositor or its output manager for `outputs`), and while no run is up (failed and backing off, or stopped); a builtin D-Bus service whose daemon goes stays ready and shows what it reads again, as a change. It turns true one flush after the service's first values, as a change, so `on change svc.x, svc.ready` runs once the values are real (spec.md 8.4). It means *reported*, not *settled*. Unlike `available` or `present`, which say whether a backend or device exists and are part of the report, every service has it, the config's own included. The ones the shell fills itself, with no run (`screens`, `clock`, `calendar`), are ready from the start, so `on change screens.ready` never runs. Read-only. |
+| `ready` | `bool` | The service is running and has reported its first values. It turns true just after those values arrive, so `on change svc.x, svc.ready` runs once they are real. It is false before that, while the service has failed or stopped, and while its source is gone (the daemon of a `from dbus` service you declare; for `outputs`, the compositor or its output manager). A builtin D-Bus service whose daemon goes stays ready, and its fields change to what it reads then. The values may still change soon after: a dock's monitors appear one by one. Every service has `ready`, your own included; `available` and `present` say whether a backend or device exists. `screens`, `clock` and `calendar` are ready from the start, so `on change screens.ready` never runs. Read-only. |
 
 ## `apps`
 
@@ -19,11 +19,11 @@ live.
 
 | Field | Type | |
 | --- | --- | --- |
-| `all` | `[App]` | Every installed app, keyed by `id`, by name. |
+| `all` | `[App]` | Every installed app, keyed by `id`, sorted by name. |
 
 | Method | |
 | --- | --- |
-| `fn search(query: text) -> Async<[Hit]>` | Fuzzy match of each word of `query` (nucleo, with none of its operators: `!`, `^`, `$` and `'` are plain characters) against the apps' names, then their keywords and generic names, plus frecency (how often and how lately each was launched); best first. An empty query lists every app, the most used first. Runs only when asked: `let hits = apps.search(query)` keeps its last result while searching. |
+| `fn search(query: text) -> Async<[Hit]>` | Fuzzy match of each word of `query` (`!`, `^`, `$` and `'` are plain characters, not operators) against the apps' names, then their keywords and generic names, plus frecency (how often and how lately each was launched); best first. An empty query lists every app, the most used first. Runs only when asked: `let hits = apps.search(query)` keeps its last result while searching. |
 
 ## `audio`
 
@@ -42,7 +42,7 @@ one's own (`audio.levels`).
 
 | Method | |
 | --- | --- |
-| `fn levels(device: AudioDevice, bars: int = 16) -> [float]` | `device`'s sound now, as `bars` levels from low to high pitch, each 0 to 1 (zeros while it is quiet), for a visualiser of one's own (`let v = audio.levels(audio.sink, 32)`, drawn by a `canvas`); `audio.levels(audio.source, 1)[0]` is a microphone's level. Its meter runs while a reader of `audio` is visible and something evaluates `levels` for that device; one no evaluation has asked for within a second stops. `bars` is at most 512. |
+| `fn levels(device: AudioDevice, bars: int = 16) -> [float]` | `device`'s sound now, as `bars` levels from low to high pitch, each 0 to 1 (zeros while it is quiet), for a visualiser of one's own (`let v = audio.levels(audio.sink, 32)`, drawn by a `canvas`); `audio.levels(audio.source, 1)[0]` is a microphone's level. Its meter runs while a reader of `audio` is visible and something evaluates `levels` for that device, and stops a second after the last time it did. `bars` is at most 512. |
 
 ## `auth`
 
@@ -137,7 +137,7 @@ labwc): the selection, a value copied from a handler, and the history.
 | `available` | `bool` | The compositor offers data control: false without it, when `history` stays as it was and `copy` fails with `clipboard.failed` (an `input` still copies and pastes). |
 | `text` | `text` | The selection's text, or "" when it holds none (empty, an image, or a password manager's secret, which is never read). |
 | `holds_image` | `bool` | The selection is an image; once recorded, its file is `history[0].image`. |
-| `history` | `[ClipboardEntry]` | What was copied, newest first, each once: texts and images, the newest 100 within 64 MiB, kept across restarts. Recorded while a program reads it anywhere (see spec.md 8.1); a copy its program marks as a secret, as password managers do, never enters it. |
+| `history` | `[ClipboardEntry]` | What was copied, newest first, each once: texts and images, the newest 100 within 64 MiB, kept across restarts. A config that reads it anywhere, in a closed popup too, records every copy while the shell runs; one that never reads it records none. A copy its program marks as a secret, as password managers do, never enters it. |
 
 | Method | |
 | --- | --- |
@@ -165,9 +165,8 @@ read changes.
 ## `cpu`
 
 Processor load, sampled once a second while a reader is visible.
-While none is but a `graph` keeps history of it, it samples at the
-coarser of that and a twentieth of the graph's `history` (at least
-2 s); otherwise not at all.
+While none is, it is sampled only for a `graph` that keeps history of
+it: every twentieth of the graph's `history`, and at least 2 s apart.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -178,9 +177,9 @@ coarser of that and a twentieth of the graph's `history` (at least
 ## `disk`
 
 Disk usage of the mounted filesystems (`statvfs`), read every 10 s
-while a reader is visible. While none is but a `graph` keeps history
-of it, it reads at the coarser of that and a twentieth of the
-graph's `history`; otherwise not at all.
+while a reader is visible. While none is, it is read only for a `graph`
+that keeps history of it: every twentieth of the graph's `history`, and
+at least 10 s apart.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -228,7 +227,7 @@ starts, Strand exits so greetd can run it.
 | Method | |
 | --- | --- |
 | `action login(user: text)` | Starts logging `user` in (a login already under way is dropped): greetd then asks its questions through `prompt`. While `start` waits for greetd's answer it waits too, and does nothing once greetd has taken the session. |
-| `action submit(answer: text)` | Answers `prompt` with `answer`: `input { type: password; text: <-> pw; on activate { greetd.submit(pw); pw = "" } }`. One typed after `login(user)` before greetd asks answers its first question when that one is secret (not `echo`), and is dropped when it is visible; one typed while an answer is checked, or after a text PAM showed, is dropped. Pass a password to nothing else: the config is trusted code, and a declared action's arguments can be read by every user in the process list. Only a greetd that root (or Strand's own user) serves is answered. |
+| `action submit(answer: text)` | Answers `prompt` with `answer`: `input { type: password; text: <-> pw; on activate { greetd.submit(pw); pw = "" } }`. An answer sent after `login(user)` but before greetd asks is kept for its first question, and dropped if that question is a visible one (`echo`). An answer sent while another is checked, or after a text PAM showed, is dropped. Pass a password to nothing else: the config is trusted code, and a declared action's arguments can be read by every user in the process list. Only a greetd that root (or Strand's own user) serves is answered. |
 | `action start(command: [text])` | Starts `command` as the user's session (`["sway"]`) once the login succeeds: called with the last answer, it waits for greetd to accept it; a login that fails drops it. Strand then exits. Each word is one word, as given (`["sh", "-c", "sway > log"]` for a shell line); greetd runs it after the user's `~/.profile`. |
 | `action cancel()` | Drops the login under way. While `start` waits for greetd's answer it waits too, and does nothing once greetd has taken the session. |
 
@@ -275,13 +274,12 @@ while a visible reader shows them, the layouts from the compositor
 
 ## `media`
 
-The active media player, over MPRIS: every `org.mpris.MediaPlayer2.*`
-on the session bus, the one playing (the latest to start) chosen, else
-the latest to pause, unless one was picked with `p.select()`, which
-holds until that player leaves or another starts playing; `players`
-lists them all. Its position is carried forward from the
-player's last report at its rate, never asked for again (no polling),
-and only while a visible reader shows it.
+The active media player, over MPRIS (`org.mpris.MediaPlayer2.*` on the
+session bus). It is the player that started playing last or, when none
+plays, the one that paused last. `p.select()` picks another, until that
+player leaves or another starts playing; `players` lists them all. The
+position moves on without polling the player, and only while something
+visible shows it.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -305,7 +303,7 @@ and only while a visible reader shows it.
 | `can_volume` | `bool` | Writing `volume` changes it (`Volume`, as `can_shuffle`). |
 | `can_raise` | `bool` | `media.raise()` brings the active player forward: its MPRIS `CanRaise` (a player that does not say counts as able). False when no player runs. |
 | `can_seek_by` | `bool` | `media.seek(by)` seeks the active player: its MPRIS `CanSeek` (as `can_next`), whether or not the track's length is known, so a skip button that works on a stream is `if media.can_seek_by { … }`. Unlike `can_seek` (writing `position`), it needs no length. False when no player runs. |
-| `icon` | `text?` | An icon name for the active player's app. Found as a window's `icon` is, the app named by the player's MPRIS `DesktopEntry` (else by its bus name: `vlc` for `org.mpris.MediaPlayer2.vlc.instance42`) in place of an app id: its desktop entry's icon, else that name (lowercased when only that is in the icon theme), else the name as it is, which the theme lacks. Null when no player runs. Never null while one runs, so a fallback chooses: `image media.icon` keeps the theme's icon for an app with no entry and shows nothing for one neither knows; `image media.app?.icon ?? "audio-x-generic"` always shows one, the generic one whenever no entry matches, even where the theme has the app's name. |
+| `icon` | `text?` | An icon name for the active player's app, or null when no player runs. The app is the one the player's MPRIS `DesktopEntry` names, else its bus name (`vlc` for `org.mpris.MediaPlayer2.vlc.instance42`). The icon is that of the app's desktop entry. With no entry it is the name itself (lowercased when only that is in the icon theme), which the theme may not have. `image media.icon` shows nothing when it does not. `image media.app?.icon ?? "audio-x-generic"` always shows an icon: the generic one whenever no entry matches, even where the theme has one for the name. |
 | `app` | `App?` | The installed app the active player belongs to, found as `icon`'s entry is: `media.app?.name`. Null when no player runs or no entry matches. |
 | `players` | `[Player]` | Every player running, keyed by its bus name (`for p in media.players key p.id { … }`): a switcher, a card per player. The one `media.*` follows is `active`; `p.select()` picks another. Read only while a visible reader reads it; its playing players' times tick once a second then. |
 
@@ -320,9 +318,8 @@ and only while a visible reader shows it.
 ## `memory`
 
 Memory use, sampled once a second while a reader is visible. While
-none is but a `graph` keeps history of it, it samples at the coarser
-of that and a twentieth of the graph's `history` (at least 2 s);
-otherwise not at all.
+none is, it is sampled only for a `graph` that keeps history of it:
+every twentieth of the graph's `history`, and at least 2 s apart.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -340,7 +337,7 @@ otherwise not at all.
 The network, followed live: from NetworkManager, or from iwd
 (`net.connman.iwd`) where NetworkManager does not run. Either one
 starting or stopping switches to the other. `network.disconnect()`
-leaves the Wi-Fi network joined, and `network.scan()` scans for
+disconnects from the Wi-Fi network, and `network.scan()` scans for
 networks now.
 
 | Field | Type | |
@@ -357,15 +354,15 @@ networks now.
 | `frequency` | `int?` | The joined Wi-Fi network's frequency in MHz (2412, 5180, 5955): below 3000 is the 2.4 GHz band, 5150 to 5895 the 5 GHz band, from 5925 the 6 GHz band. Null while no Wi-Fi network is joined, or when iwd does not say. |
 | `security` | `WifiSecurity?` | How the joined Wi-Fi network is secured; null while none is joined. |
 | `address` | `text?` | The connection's IP address, as text without a prefix: its IPv4 address, else its global IPv6 address. Null while not connected. Over NetworkManager this is the default-route connection's interface (wired too); over iwd it is the Wi-Fi interface. Read from the kernel, and followed only while a visible reader reads it. |
-| `rx` | `float` | Bytes a second received through the machine's network hardware (every interface backed by a device: Ethernet, Wi-Fi, a modem; not loopback, bridges, VPN tunnels or containers' links), from the kernel's counters whichever daemon runs: `graph network.rx { range: auto }`. Sampled once a second while a visible reader reads it or `tx`; while none does but a `graph` keeps history of the service, at the coarser of that and a twentieth of the graph's `history` (at least 2 s); otherwise not at all. 0 until the first second has passed. |
+| `rx` | `float` | Bytes a second received through the machine's network hardware (every interface backed by a device: Ethernet, Wi-Fi, a modem; not loopback, bridges, VPN tunnels or containers' links), from the kernel's counters whichever daemon runs: `graph network.rx { range: auto }`. Sampled once a second while a visible reader reads it or `tx`. While none does, it is sampled only for a `graph` that keeps history of the service: every twentieth of the graph's `history`, and at least 2 s apart. 0 until the first second has passed. |
 | `tx` | `float` | Bytes a second sent, as `rx` counts them. |
 | `scanning` | `bool` | A Wi-Fi scan runs: one `scan()` asked, or the scan a network menu asks when it opens; over iwd, iwd's own scans too. |
 | `kind` | `ConnectionKind?` | The kind of the connection carrying the traffic, so a bar picks its icon: `match network.kind { wifi => …, ethernet => …, vpn => …, wireguard => …, _ => … }` (the `_` arm for null and `other`). A VPN or WireGuard tunnel holding the default route counts first, since traffic goes through it; else the connection that holds it (NetworkManager's primary connection). Null while not connected. Over iwd, `wifi` while a network is joined. |
-| `connections` | `[Connection]` | The connections saved in NetworkManager, keyed by `id`, by name: a VPN toggle (`for c in network.connections.filter(c => c.kind == vpn) key c.id { … }`), a wired profile, Wi-Fi networks joined before. Read, and followed as they are added, changed or removed, only while a visible reader reads them. NetworkManager's loopback profile is left out. Over iwd, which knows only Wi-Fi networks, it is empty. |
+| `connections` | `[Connection]` | The connections saved in NetworkManager, keyed by `id` and sorted by name: a VPN toggle (`for c in network.connections.filter(c => c.kind == vpn) key c.id { … }`), a wired profile, Wi-Fi networks joined before. Read, and followed as they are added, changed or removed, only while a visible reader reads them. NetworkManager's loopback profile is left out. Over iwd, which knows only Wi-Fi networks, it is empty. |
 
 | Method | |
 | --- | --- |
-| `action disconnect()` | Leaves the Wi-Fi network joined, or stops the one being joined; the daemon then joins nothing on its own until a network is joined again. A join it stops is no failure; if the disconnect itself fails, that join goes on and is reported as any join is. A `disconnect()` while one is in flight (a double click) is dropped. Without a network joined or being joined it fails. A failure is `network.failed`. |
+| `action disconnect()` | Disconnects from the Wi-Fi network, or stops joining one; the daemon then joins nothing on its own until a network is joined again. A join it stops is no failure; if the disconnect itself fails, that join goes on and is reported as any join is. A `disconnect()` while one is in flight (a double click) is dropped. Without a network joined or being joined it fails. A failure is `network.failed`. |
 | `action scan()` | Scans for Wi-Fi networks now (a refresh button): `scanning` while it runs, `access_points` read again when it ends. A scan the daemon is already running, or has just run, is not asked again and is no failure. With the radio off, or a Wi-Fi device that cannot scan (its hardware switch off, not ready), it fails, as `network.failed("", error)`. |
 | `action join(ssid: text, password: text = "")` | Joins the Wi-Fi network named `ssid`, which need not be in `access_points`: a hidden network, which does not say its name, so a menu gives a field for it. With a `password` (its WPA key) it is joined as a WPA personal network and the password saved; with none (`""`) it is joined open, or with what the daemon has saved for it. Over NetworkManager the connection saved for it is used when there is one (a `password` given is saved in it first), else a new one is added, marked hidden; over iwd it is `ConnectHiddenNetwork`. It is `network.connecting` while it is joined, as `ap.connect()` is; a failure (not found, a wrong password, a timeout) is `network.failed(ssid, error)`. |
 
@@ -376,7 +373,8 @@ networks now.
 ## `notifications`
 
 The notification server: the shell owns the freedesktop notification
-name, and says so clearly if another daemon (dunst, mako) has it.
+name. If another daemon (dunst, mako) has it, a notice names that daemon
+and how to stop it, and the shell takes the name once it is free.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -392,7 +390,7 @@ name, and says so clearly if another daemon (dunst, mako) has it.
 
 | Event | |
 | --- | --- |
-| `on notifications.received(n: Notification)` | A notification arrived. Events are lossless queues: `on notifications.received(n) { … }`. |
+| `on notifications.received(n: Notification)` | A notification arrived: `on notifications.received(n) { … }`. It runs for every one, in order. |
 
 ## `outputs`
 
@@ -440,7 +438,7 @@ the service's copy of it is wiped once sent. A panel shows it:
 
 | Method | |
 | --- | --- |
-| `action respond(answer: text)` | Answers `request.prompt` with `answer` (the password): `input { type: password; text: <-> pw; on activate { polkit.respond(pw); pw = "" } }`. Ignored while one is being checked, while `request` is null between two requests, and when the request shown has not asked yet (another request shows, or another user was chosen, since the answer was typed). An answer typed before the dialog closed is never given to the next request; what is typed after it opened again is the new request's, so clear the input in `on show` and when you `choose` another user. After a refusal an answer typed before the check asks again waits for that question, and only a secret one (not `echo`) takes it. Pass a password to nothing else: the config is trusted code, and a declared action's arguments can be read by every user in the process list. |
+| `action respond(answer: text)` | Answers `request.prompt` with `answer` (the password): `input { type: password; text: <-> pw; on activate { polkit.respond(pw); pw = "" } }`. Ignored while one is being checked, while `request` is null between two requests, and when the request shown has not asked yet (another request shows, or another user was chosen, since the answer was typed). An answer typed before the dialog closed is never given to the next request; what is typed after it opened again is the new request's, so clear the input in `on show` and when you `choose` another user. After a refusal, an answer sent before the check asks again waits for its next question, and is used only if that is a secret one (not `echo`). Pass a password to nothing else: the config is trusted code, and a declared action's arguments can be read by every user in the process list. |
 | `action cancel()` | Dismisses `request`: the program is told it was refused, and the next request, if any, shows. Ignored while `request` is null. |
 | `action choose(user: text)` | Asks for `user`'s password instead (one of `request.users`). |
 
@@ -455,7 +453,7 @@ manager (TLP, auto-cpufreq) keeps it stopped.
 
 | Field | Type | |
 | --- | --- | --- |
-| `profile` | `PowerProfile rw` | The active profile: `power.profile = power_saver` in a handler, or `strand set power.profile performance`. Writable: the daemon is asked to switch (its `ActiveProfile`). A profile it does not offer (`profiles`), or a write while it is not `available`, leaves the profile as it was. A daemon that settles on another profile within two seconds of a write it took is asked once more, then followed, so a key or tool switching in those two seconds is undone once; a hold another program takes then is followed. `balanced` while no daemon answers. |
+| `profile` | `PowerProfile rw` | The active profile: `power.profile = power_saver` in a handler, or `strand set power.profile performance`. Writable: the daemon is asked to switch (its `ActiveProfile`). A profile it does not offer (`profiles`), or a write while it is not `available`, leaves the profile as it was. If the daemon settles on another profile within two seconds of a write it took, it is asked once more, and its answer then stands. So a key or tool that switches in those two seconds is undone once, but a hold another program takes in them is not undone. `balanced` while no daemon answers. |
 | `profiles` | `[PowerProfile]` | The profiles the machine offers, in the daemon's order: `for p in power.profiles key p { … }`. `performance` is listed only where a driver supports it. Empty while no daemon answers. |
 | `available` | `bool` | power-profiles-daemon answers. False without it, or without a system bus, so a menu can hide what cannot work. |
 | `degraded` | `text?` | Why `performance` is held back, as the daemon names it (`lap-detected`, `high-operating-temperature`); null when it is not. |
@@ -513,7 +511,7 @@ followed live, and the machine's host name, kernel and uptime.
 | `hostname` | `text` | The machine's host name. |
 | `kernel` | `text` | The running kernel's release, as `uname -r` gives it: `6.11.2-arch1-1`. |
 | `uptime` | `duration` | Time since boot (suspend included), to the minute: `dur(system.uptime)` reads `3 h 12 min`. It changes once a minute, and only while a visible reader shows it. |
-| `replay` | `bool rw` | The glitch-report recording is on: Strand keeps the last minute or so of what drove the shell in memory for `strand report`. Writable; false empties it at once, and the choice is kept across restarts. |
+| `replay` | `bool rw` | The glitch-report recording is on: Strand keeps the last minute or so of input and service changes in memory, for `strand report` to save. Writable; false empties it at once, and the choice is kept across restarts. |
 
 ## `tray`
 

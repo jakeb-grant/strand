@@ -248,10 +248,10 @@ pub struct Network {
     /// loopback, bridges, VPN tunnels or containers' links), from the
     /// kernel's counters whichever daemon runs: `graph network.rx {
     /// range: auto }`. Sampled once a second while a visible reader reads
-    /// it or `tx`; while none does but a `graph` keeps history of the
-    /// service, at the coarser of that and a twentieth of the graph's
-    /// `history` (at least 2 s); otherwise not at all. 0 until the first
-    /// second has passed.
+    /// it or `tx`. While none does, it is sampled only for a `graph` that
+    /// keeps history of the service: every twentieth of the graph's
+    /// `history`, and at least 2 s apart. 0 until the first second has
+    /// passed.
     #[store(stream)]
     pub rx: f64,
     /// Bytes a second sent, as `rx` counts them.
@@ -269,8 +269,8 @@ pub struct Network {
     /// Null while not connected. Over iwd, `wifi` while a network is
     /// joined.
     pub kind: Option<ConnectionKind>,
-    /// The connections saved in NetworkManager, keyed by `id`, by name: a
-    /// VPN toggle (`for c in network.connections.filter(c => c.kind ==
+    /// The connections saved in NetworkManager, keyed by `id` and sorted by
+    /// name: a VPN toggle (`for c in network.connections.filter(c => c.kind ==
     /// vpn) key c.id { … }`), a wired profile, Wi-Fi networks joined
     /// before. Read, and followed as they are added, changed or removed,
     /// only while a visible reader reads them. NetworkManager's loopback

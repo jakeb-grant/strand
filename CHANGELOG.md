@@ -1,9 +1,8 @@
 # Changelog
 
-What changed for someone who uses Strand, newest first. A config that
-ran on one release and needs editing for the next is listed under
-**Changed, and may need an edit**. The language may still change before
-1.0.
+Newest first. A change that can stop a config from working as it did on
+the release before is listed under **Changed, and may need an edit**.
+The language may still change before 1.0.
 
 ## Unreleased
 
@@ -69,14 +68,17 @@ Services and commands:
   are spaces. A polkit answer may be 510 bytes, one fewer than before.
 - `polkit.request.echo` and `greetd.echo` are false whenever the prompt
   is empty.
-- A lock the compositor refuses writes its `open:` state `false`. It
-  stayed `true` before, which is what kept the next request from being
-  made.
-- An action's notice, a call's `.error` and a `file`'s `run` notice hold
-  the headline and the reason, no longer the headline alone.
-- Output that starts with `<` and parses as XML is read as XML.
-- A document may be 4 MiB (it was 1 MiB), and one over that is refused
-  whole instead of being read cut short.
+- When the compositor refuses a lock, the lock's `open:` state is set
+  back to `false`. It stayed `true` before, and the next request to lock
+  did nothing.
+- An action's notice, a call's `.error` and a `file`'s `run` notice give
+  the reason a command failed after the part that says it did
+  (`` `pacman` failed (exit status: 1) ``). They held that part alone.
+- A file, or a command's output, that starts with `<` and parses as XML
+  is read as XML.
+- A file or a command's output that a service or an action reads may be
+  4 MiB (it was 1 MiB), and one over that is refused whole instead of
+  being read cut short.
 - A polled file removed after it was read sets its fields null.
 - `remove_key` of a key the list does not hold does nothing. It was a
   handler error.
@@ -120,7 +122,8 @@ Services:
 
 - `power`: the power profile, from power-profiles-daemon.
 - `drives`: removable drives, with `mount()`, `unmount()` and `eject()`.
-- `ready` on every service, builtin, plugin and declared.
+- `ready` on every service, builtin, plugin and declared: true once the
+  service has answered.
 - `bluetooth.request`: Strand as the pairing agent, so a pairing dialog
   is an ordinary panel.
 - `audio`: a device's profiles, and moving a stream to another device.
@@ -166,7 +169,8 @@ Tools:
 - `strand check` reports a settings file's problems at its line.
 - The language server knows dictionaries, an action's output and a
   settings file's problems.
-- A report records an action's lines and runs, and a replay plays them.
+- `strand report` records the runs of actions and the lines they print,
+  and `strand replay` plays them back.
 
 ### Fixed
 
@@ -180,16 +184,18 @@ Tools:
   another's `screen`.
 - A save made by deleting and creating the file could blank the shell.
 - `audio.levels` could stall the whole PipeWire session.
-- Warm GPU memory fell from 293 MiB to 129 MiB.
+- Strand holds less GPU memory once it draws on the GPU: 126 MiB, down
+  from 286 MiB, measured on an Intel GPU.
 - Still GIF and WebP images kept their decoders: 40 large thumbnails
   could hold 1.3 GB.
 - `hover` and the cursor follow content that moves under a still
   pointer.
-- A lock taken with no monitor, as when the lid closes before sleep,
-  came back as the built-in field for the whole session.
+- A session locked while no monitor was on, as when the lid closes
+  before sleep, came back with Strand's built-in password field in place
+  of your lock screen, until you unlocked.
 - A lock with a large blur froze or flickered.
-- `rec.stop()` reached its program only when it was killed four seconds
-  later.
+- Stopping an action (`rec.stop()` for an action named `rec`) did nothing
+  to its program until it was killed four seconds later.
 - Desktop entries with shell-style quoting launched with broken
   arguments.
 - A panel made again while it is open (its `keyboard` turned
@@ -199,7 +205,7 @@ Tools:
   (`on click { menu = !menu }`). The press closed the panel as a click
   away, and the click then opened it again.
 - A handler that moved a closed panel to another monitor and opened it
-  logged a scene error, and `strand-eval` refused the change.
+  logged an error.
 - Tooltips take their text colour from the palette (`$inverse_fg`). It
   was always white, which could not be read in a dark palette.
 - An `input` whose placeholder is wider than its box shows the start of
@@ -208,8 +214,9 @@ Tools:
 
 ### Security
 
-- The lock re-engages after a refusal, and after the compositor ends a
-  lock twice. Every later request did nothing and only the log said so.
+- The session can be locked again after the compositor refuses a lock, or
+  ends one twice. Before, every later request did nothing and only the
+  log said so.
 - A saved report copies a file your config draws, or takes its palette
   from, only when it is a picture. A notification could name any file
   as its image, and a report then held a copy of it.
@@ -240,9 +247,9 @@ Tools:
 - polkit: an answer typed for one request could be given to the next
   one's helper. `polkit.request` is now null between two requests, and
   nothing answers the next one meanwhile.
-- The lock fails closed in more cases: the compositor ending it as it
-  plays its way out, a stalled GPU thread, a fault repeated in a later
-  lock session.
+- The session stays locked in more cases: when the compositor ends the
+  lock during its closing animation, when the GPU thread stalls, and when
+  a fault repeats in a later lock session.
 - A key claim that would take typed keys on or around a password input
   is a load error.
 - Notifications: another program could take over an app's notification

@@ -15,11 +15,10 @@ record AccessPoint key ssid {
   /// being joined or being left (`network.connecting`,
   /// `network.disconnecting`).
   active: bool
-  /// It is saved: NetworkManager has a connection for it (its
-  /// `802-11-wireless` SSID this one's), or iwd knows it (its
-  /// `KnownNetwork`). `connect()` then joins it without a password, so a
-  /// network menu asks for one only where this is false: `if ap.secure
-  /// && !ap.known { … }`.
+  /// It is saved: NetworkManager has a connection with its SSID, or iwd
+  /// has it as a `KnownNetwork`. `connect()` then joins it without a
+  /// password, so a network menu asks for one only where this is false:
+  /// `if ap.secure && !ap.known { … }`.
   known: bool
   /// Joins it: with its saved connection if there is one, else a new one
   /// (for a `secure` network NetworkManager asks its secret agent for the
@@ -35,9 +34,9 @@ record AccessPoint key ssid {
   action connect_with(password: text)
   /// Forgets it: its saved settings and password go (NetworkManager's
   /// connections for its SSID are deleted; iwd forgets its known
-  /// network), and `known` turns false. Forgetting the network joined
-  /// leaves it (the daemon does). A network that is not `known`, or a
-  /// forget the daemon refuses, fails: `network.failed(ssid, error)`.
+  /// network), and `known` turns false. Forgetting the network you are
+  /// connected to also disconnects from it. A network that is not `known`,
+  /// or a forget the daemon refuses, fails: `network.failed(ssid, error)`.
   action forget()
 }
 
@@ -67,7 +66,7 @@ record Connection key id {
 /// The network, followed live: from NetworkManager, or from iwd
 /// (`net.connman.iwd`) where NetworkManager does not run. Either one
 /// starting or stopping switches to the other. `network.disconnect()`
-/// leaves the Wi-Fi network joined, and `network.scan()` scans for
+/// disconnects from the Wi-Fi network, and `network.scan()` scans for
 /// networks now.
 service network {
   /// A network connection is up. Over iwd, which knows only Wi-Fi: the
@@ -115,10 +114,10 @@ service network {
   /// loopback, bridges, VPN tunnels or containers' links), from the
   /// kernel's counters whichever daemon runs: `graph network.rx {
   /// range: auto }`. Sampled once a second while a visible reader reads
-  /// it or `tx`; while none does but a `graph` keeps history of the
-  /// service, at the coarser of that and a twentieth of the graph's
-  /// `history` (at least 2 s); otherwise not at all. 0 until the first
-  /// second has passed.
+  /// it or `tx`. While none does, it is sampled only for a `graph` that
+  /// keeps history of the service: every twentieth of the graph's
+  /// `history`, and at least 2 s apart. 0 until the first second has
+  /// passed.
   rx: float
   /// Bytes a second sent, as `rx` counts them.
   tx: float
@@ -134,15 +133,15 @@ service network {
   /// Null while not connected. Over iwd, `wifi` while a network is
   /// joined.
   kind: ConnectionKind?
-  /// The connections saved in NetworkManager, keyed by `id`, by name: a
-  /// VPN toggle (`for c in network.connections.filter(c => c.kind ==
+  /// The connections saved in NetworkManager, keyed by `id` and sorted by
+  /// name: a VPN toggle (`for c in network.connections.filter(c => c.kind ==
   /// vpn) key c.id { … }`), a wired profile, Wi-Fi networks joined
   /// before. Read, and followed as they are added, changed or removed,
   /// only while a visible reader reads them. NetworkManager's loopback
   /// profile is left out. Over iwd, which knows only Wi-Fi networks,
   /// it is empty.
   connections: [Connection]
-  /// Leaves the Wi-Fi network joined, or stops the one being joined; the
+  /// Disconnects from the Wi-Fi network, or stops joining one; the
   /// daemon then joins nothing on its own until a network is joined again.
   /// A join it stops is no failure; if the disconnect itself fails, that
   /// join goes on and is reported as any join is. A `disconnect()` while

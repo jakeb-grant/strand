@@ -46,9 +46,7 @@ bar Top {
 }
 ```
 
-Here is the bar with the power profile given as `balanced` and `calc`
-answered as qalc would answer it. "2 + 2" is typed, then Record is
-clicked:
+Here "2 + 2" is typed and `calc` answers, then Record is clicked:
 
 ```example dbus
 ```
@@ -58,8 +56,8 @@ clicked:
 `service ppd from dbus system "net.hadess.PowerProfiles" { … }` is the
 power profiles daemon on the system bus.
 Strand's built-in `power` service already reads and sets the profile
-(`power.profile`); `ppd` is declared here for `HoldProfile`, which
-`power` does not do, and as the smallest daemon to show.
+(`power.profile`), so you need `ppd` only for `HoldProfile`, which
+`power` does not do.
 
 - **`profile: text rw = ActiveProfile`** is its `ActiveProfile`
   property, read as `ppd.profile` and followed live. `rw` makes it
@@ -70,19 +68,17 @@ Strand's built-in `power` service already reads and sets the profile
   build", "strand")`; each parameter is one argument of the method.
   The call does not hold the service up, and its answer is waited for
   however long the daemon takes.
-- **Its name reads as its run**, as a declared action's does.
-  `ppd.hold.running` is true while a call waits for its answer, and
-  when the daemon refuses one, `ppd.hold.error` is its error name and
-  message, as a daemon gives them (bolt, for one, refuses an
-  `EnrollDevice` of a device it has with
+- **Its name without a call is its state.** `ppd.hold.running` is true
+  while a call waits for its answer. When the daemon refuses one,
+  `ppd.hold.error` is its error name and message (bolt, asked for an
+  `EnrollDevice` of a device it has, gives
   `org.freedesktop.bolt.Error.Exists: device already stored`), so the
-  shell can say why: `text
-  ppd.hold.error ?? ""`. A new call clears it, as does an answer
-  without an error. When the call could not be made at all (the
-  daemon is not on the bus, or the service could not reach the bus),
-  `.error` says so; when the service stopped while a call still
-  waited, it says the answer never came. A method call cannot be taken back, so this run has
-  no `stop()`.
+  shell can say why: `text ppd.hold.error ?? ""`. A new call clears it,
+  as does an answer without an error. `.error` also says when the call
+  could not be made at all (the daemon is not on the bus, or the service
+  could not reach the bus), and when the service stopped before the
+  answer came. A method call cannot be taken back, so there is no
+  `ppd.hold.stop()`.
 - **It is checked against the object's introspection**, like its
   properties: a misspelt method or property is an error with a
   did-you-mean, and so is a wrong number of arguments. When Strand
@@ -141,9 +137,9 @@ handler runs it.
   program cannot start, or exits with an error, Strand logs it,
   `strand watch` shows a notice, and `rec.error` says why, so the shell
   can show it too. `rec.code` is the status it ended with, `ok 0, N`
-  lists the statuses that are no failure ([Exit statuses that mean
-  none](exit-statuses.md)), and `rec.lines` is what it printed, as a
-  terminal shows it ([Running a long job and following it](long-job.md)).
+  lists the statuses that are no failure ([Exit statuses that
+  are not failures](exit-statuses.md)), and `rec.lines` is what it
+  printed, as a terminal shows it ([Running a long job and following it](long-job.md)).
 
 ## An action that gives back a value
 
@@ -160,20 +156,24 @@ an `Async<text>`, as `apps.search(query)` is:
 
 A `text` result is what the program printed, trimmed. A number, a
 `bool`, a colour, an enum or a `Date` is read from the printed text; a
-record `type` of your own or a list is read from JSON or XML, a list
-also from plain text, a line an item (`-> [text]` over `pacman -Qdtq`
-is one package each), and a record also from `key=value` lines. A result cannot be a dictionary yet
-(`check::dict_service`). In a handler, `let r = await calc(q)` waits
-for it. An XML document's root is one element, so `-> [Entry]` over an
-Atom feed reads the `<feed>` itself as one entry; declare `type Feed {
-entry: [Entry] }` and `-> Feed` instead.
+record `type` of your own or a list is read from JSON or XML. A list can
+also come from plain text, one item per line (`-> [text]` over
+`pacman -Qdtq` gives one item per package), and a record from
+`key=value` lines. A result cannot be a dictionary yet
+(`check::dict_service`).
+
+An XML document's root is one element, so `-> [Entry]` over an Atom feed
+reads the `<feed>` itself as one entry. Declare
+`type Feed { entry: [Entry] }` and `-> Feed` instead.
+
+In a handler, `let r = await calc(q)` waits for the result.
 
 ## An action you can stop
 
-An action's name also reads as its run. `rec.running` is true while
-its command runs, and `rec.stop()` in a handler stops it as Ctrl-C in
-a terminal would (`SIGINT`, then `SIGTERM` and `SIGKILL` if the program
-will not end), so a recorder finishes its file. One button starts and
+Without a call, an action's name is its state: `rec.running` is true
+while its command runs, and `rec.stop()` in a handler stops it as Ctrl-C
+in a terminal would (`SIGINT`, then `SIGTERM` and `SIGKILL` if the
+program will not end), so a recorder finishes its file. One button starts and
 stops it, with no pid file.
 
 ## From a terminal
@@ -186,5 +186,6 @@ strand call notifications.clear
 ```
 
 For a service no declaration can describe, a plugin can add one: a
-binary built from Strand's Rust library, git-only and marked unstable.
+binary you build from Strand's Rust library. The library is available
+only from the git repository, and any commit may change it.
 The guide's [plugins page](../../docs/guide/plugins.md) shows how.

@@ -154,9 +154,10 @@ pub struct Clipboard {
     /// `history[0].image`.
     pub holds_image: bool,
     /// What was copied, newest first, each once: texts and images, the newest
-    /// 100 within 64 MiB, kept across restarts. Recorded while a program
-    /// reads it anywhere (see spec.md 8.1); a copy its program marks as a
-    /// secret, as password managers do, never enters it.
+    /// 100 within 64 MiB, kept across restarts. A config that reads it
+    /// anywhere, in a closed popup too, records every copy while the shell
+    /// runs; one that never reads it records none. A copy its program marks
+    /// as a secret, as password managers do, never enters it.
     #[store(keyed, stream)]
     pub history: Vec<ClipboardEntry>,
     /// An action failed (no data control, an image file gone):

@@ -81,7 +81,8 @@ record Notification key id {
 }
 
 /// The notification server: the shell owns the freedesktop notification
-/// name, and says so clearly if another daemon (dunst, mako) has it.
+/// name. If another daemon (dunst, mako) has it, a notice names that daemon
+/// and how to stop it, and the shell takes the name once it is free.
 service notifications {
   /// The notifications to show now; each leaves when it expires or is
   /// dismissed.
@@ -107,7 +108,7 @@ service notifications {
   remember: bool rw
   /// Dismisses every notification.
   action clear()
-  /// A notification arrived. Events are lossless queues:
-  /// `on notifications.received(n) { … }`.
+  /// A notification arrived: `on notifications.received(n) { … }`. It runs
+  /// for every one, in order.
   event received(n: Notification)
 }

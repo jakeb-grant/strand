@@ -592,9 +592,7 @@ fn fold(cx: &Cx) -> Vec<Finding> {
             // judged; one of fixed size never changes. Only unmounting is
             // judged: what a parent sized by its content is laid at the
             // frame a slot mounts from zero is the content-sized growth
-            // rule's (it takes its size at rest at once and its slot
-            // springs into it: docs/internal/decisions.md, a question left to the
-            // owner), not the fold's.
+            // rule's (docs/internal/decisions.md growth), not the fold's.
             let own = Motions::SIZE_SPRING | Motions::EXIT | Motions::KEYFRAMES | Motions::TIME;
             let went = folding.iter().all(|(k, _)| tl.row(b, k).is_none());
             if went

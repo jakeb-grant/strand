@@ -5,13 +5,13 @@ You learn: `on change … after`, `after … while`, `persist`, `export`,
 `on show`, `id:`, `@reset`, lambdas (`n => …`), `await` and the `lock`
 and `window` surfaces.
 You build: an on-screen display for volume and brightness, a
-notification stack, an app launcher, a lock screen, the dialog a
-program opens when it needs your password (with, for those who want
-one, a login screen in the same language) and a settings window.
+notification stack, an app launcher, a lock screen, the dialog that asks
+for your password when a program needs it, and a settings window. There
+is an optional login screen too.
 
 Your bar is always there. Everything on this page appears when
 something happens (a key, a notification, a locked session) and goes
-away again, but the last: a window, which stays until you close it.
+away again, except the settings window, which stays until you close it.
 Each build is a file of its own beside the five from
 level 3; none of them changes the bar.
 
@@ -68,7 +68,7 @@ value, and it never goes below 0.
 monitor all the time. An `osd` is on the focused monitor, above
 everything, and clicks go through it to whatever is underneath. It
 shows while `open:` is true. Its `enter` pose works as it does on a
-node, and the compositor animates it, so the fade costs no repaint.
+node.
 
 **`enum Kind { volume, brightness }` declares your own set of
 choices.** `state kind = volume` starts as one of them. Wherever Strand
@@ -221,12 +221,11 @@ left off when the pointer leaves. A critical notification never counts
 down at all. `T` is the sender's timeout, or six seconds when it gave
 none. `n.expire()` ends the popup, as a timeout should.
 
-Once means once: after its body has run, the timer is done for as long
-as the card is on screen, and `cond` turning false and true again does
-not start it over. So it is not a grace delay. To do something each
-time a condition ends, a little after it ends (close a hover popup
-200 ms after the pointer leaves it, unless the pointer comes back), use
-`on change … after` and check the condition in the body:
+After its body has run, the timer is done for as long as the card is on
+screen: `cond` turning false and true again does not start it over. To
+do something each time a condition ends, a little after it ends (close a
+hover popup 200 ms after the pointer leaves it, unless the pointer comes
+back), use `on change … after` and check the condition in the body:
 
 ```
 on change card.hover after 200ms { if !card.hover { open = false } }
@@ -255,9 +254,9 @@ default to `true`. If you never turned do-not-disturb on or off, the
 new default simply applies. If you did, Strand keeps your value, and the
 reload overlay says it kept it. To throw your value away and start
 from the new default, put `@reset` in front of the declaration,
-`@reset export state dnd = true persist`, and save: that cell, and
-only that cell, starts over. Then take `@reset` out again: while it is
-there, every save (of any file) resets the cell again.
+`@reset export state dnd = true persist`, and save: that value, and
+only that value, starts over. Then take `@reset` out again: while it is
+there, every save (of any file) resets the value again.
 
 ### Clear them all, one by one
 
@@ -315,9 +314,9 @@ A card can show more of what the sender says: `meter n.progress ?? 0`
 for a download's progress (0 to 1), `n.category` (`email.arrived`) to
 pick an icon, and, when `n.can_reply` is true (a chat app), an `input`
 whose `on activate { n.reply(draft) }` sends the reply back to the app.
-`n.can_activate` says whether the sender gave a default action: on a
-card without one, `n.activate()` can only close it, and on a resident
-one does nothing.
+`n.can_activate` says whether the sender gave a default action. Without
+one, `n.activate()` only closes the card, or does nothing if the sender
+marked the notification resident (it stays after its actions are used).
 
 **`await` waits inside a handler.** `sleep(80ms)` returns an `Async`
 (next section) that finishes after 80 ms, and `await` pauses the
@@ -411,8 +410,8 @@ actions (a new window, a private one), each with a `name` to show and
 but it only builds the rows you can see, so a thousand apps cost no
 more than ten. It also has a selection: arrow keys move it, `selected`
 is true on the selected row, and Return fires that row's
-`on activate`. A click on a row selects it and fires it too. That is a
-list's own: anywhere else a click runs `on click`, and `on activate`
+`on activate`. A click on a row selects it and fires it too. Only a list
+does that: anywhere else a click runs `on click`, and `on activate`
 answers only the keyboard, so a `button` the mouse should press needs
 `on click`.
 
@@ -506,14 +505,14 @@ lock (`ext-session-lock`), so while it is up nothing else on your
 desktop takes input, and if Strand itself stops, the session stays
 locked. A config has at most one `lock`, and it needs no name.
 
-Locked is how it stays until Strand runs again: with Strand gone
-there is no password field to type into. So a session that uses `lock`
-starts Strand from something that starts it again when it dies, such
-as a systemd user unit with `Restart=on-failure` (docs/architecture.md,
-"Supervisor", has one, and a test kills Strand under it while locked).
-The new Strand finds the session locked and shows a built-in password
-field. On Hyprland, also turn on its `misc:allow_session_lock_restore`
-option, which lets a new locker take over a session whose locker died.
+With Strand gone there is no password field to type into until it runs
+again. So start Strand from something that starts it again when it dies,
+such as a systemd user unit with `Restart=on-failure`. There is one to
+copy in [Running a
+shell](../../site/start/running.md#if-your-config-locks-the-screen). The
+new Strand finds the session locked and shows a built-in password field.
+On Hyprland, also turn on its `misc:allow_session_lock_restore` option,
+which lets a new locker take over a session whose locker died.
 
 - It is shown while `open:` is true. `strand set lock.locked true`
   locks, and a successful unlock writes `false` back through `<->`. So
@@ -531,31 +530,28 @@ option, which lets a new locker take over a session whose locker died.
   otherwise count as a failed attempt.
 - `auth.message` is what PAM last told you, as it says it: "Place your
   finger on the fingerprint reader" when your PAM stack has a
-  fingerprint reader, which then unlocks with no password at all. A
-  lock that might meet one shows it:
+  fingerprint reader, which then unlocks with no password at all. If
+  your machine has one, show the message in your lock:
   `if auth.message != "" { text auth.message }`.
 - It shows on every monitor, like a bar, with `screen` in scope on
-  each, and on a monitor you plug in while locked too. Its `state` is
-  one for all of them: there is one password field however many
-  monitors show it, and your keys go to whichever monitor the
-  compositor gives them, so the dots you type show everywhere; when
-  the compositor moves the keys to another monitor, they carry on in
-  the field.
+  each, and on a monitor you plug in while locked too. All of them share
+  the lock's `state`, so there is one password however many monitors
+  show the field. What you type shows on every monitor, and you can
+  carry on typing when the compositor moves the keyboard to another one.
   Because that `state` is shared, it cannot start from `screen` (`state
   w = screen.width` in a lock is an error); read `screen` in props or a
-  `let` instead: `let big = screen.width > 2000`. Its timers and `on
-  change` handlers are the lock's too, so they run once, not once per
-  monitor: the `every 400ms` above steps the dots one at a time however
-  many monitors you have, and so it cannot read `screen` either. An
-  element's own handlers, such as the field's `on activate`, run on the
-  monitor where they happen. Each monitor's lock is a surface of its
-  own, about 7 MB on a 1280×720 monitor.
+  `let` instead: `let big = screen.width > 2000`. The lock's timers and
+  `on change` handlers run once, not once per monitor, so they cannot
+  read `screen` either: the `every 400ms` above steps the dots one at a
+  time however many monitors you have. An element's own handlers, such as
+  the field's `on activate`, run on the monitor where they happen. Each
+  monitor's lock is a surface of its own, about 7 MB on a 1280×720
+  monitor.
   `screens: focused` puts it on the focused monitor only, with a plain
   background in the lock's colour on the others.
-- Which layer, where and how it takes the keyboard are the session
-  lock's to decide: above everything, filling the monitor, always.
-  Setting `layer`, `anchor` or `keyboard` on a `lock` is a warning that
-  says so.
+- A `lock` is always above everything, fills the monitor and has the
+  keyboard. Setting `layer`, `anchor` or `keyboard` on one is a warning
+  that says so.
 - **It fails closed.** If anything in your lock faults, a built-in
   password field appears in its place, so you can always unlock. A
   fault on one monitor only leaves that monitor plain and the others
@@ -640,20 +636,19 @@ bar line below if you add it) and Strand is no agent.
   only the program.
 - `polkit.respond(answer)` answers. The password goes to polkit's own
   helper, `polkit-agent-helper-1`, which checks it and tells polkit;
-  Strand never checks it itself, and wipes it once sent. When a
-  request ends (answered, cancelled, or the program gave up on it),
-  `polkit.request` is `null` before the next one shows, so the dialog
-  closes and opens again, and `on show { answer = "" }` clears what was
-  typed: an answer typed before the dialog closed is never given to the
-  next request, and what you type after it opened again is the new
-  request's. An answer sent while no request shows, or before the new
-  one asks, is dropped. Pass the password
-  to nothing else: your config sees what is typed into it, and a
-  declared action's arguments can be read by every user in the process
-  list. `strand check` warns when a password reaches something that
-  shows, keeps or sends it (a `text`, an exported or persisted state,
-  a command, another service), however many `let`s and components it
-  passes through; `answer.len` and `answer != ""` are fine to show.
+  Strand never checks it itself, and wipes it once sent. An answer sent
+  while no request shows, or before the request has asked, is dropped.
+  When a request ends (answered, cancelled, or the program gave up on
+  it), `polkit.request` is `null` before the next one shows, so the
+  dialog closes and opens again. `on show { answer = "" }` then clears
+  the field, so what you typed for one request never goes to the next.
+  Pass the password to nothing else: your config sees what is typed into
+  it, and the arguments of a command it runs (level 5's `action`) can be
+  read by every user in the process list. `strand check` warns when a
+  password reaches something that shows, keeps or sends it (a `text`, an
+  exported or persisted state, a command, another service), however many
+  `let`s and components it passes through; `answer.len` and
+  `answer != ""` are fine to show.
 - `polkit.cancel()` refuses, and the program is told so.
 - `polkit.busy` is true while an answer is checked, and `polkit.failed`
   once one was refused.
@@ -668,16 +663,18 @@ bar line below if you add it) and Strand is no agent.
 
 **Only one agent per session.** A desktop that ships its own agent
 (GNOME's, KDE's, `polkit-gnome` started from your compositor's config)
-keeps it: Strand does not fight it. `polkit.available` is then false
-and `polkit.error` says another agent serves this session (it also says
-why when polkit's helper is not installed or Strand runs outside a
-login session); once that agent goes, Strand takes over. A bar can say so:
+keeps it. `polkit.available` is then false and `polkit.error` says
+another agent serves this session (it also says why when polkit's helper
+is not installed or Strand runs outside a login session); once that
+agent goes, Strand takes over. A bar can say so:
 `if !polkit.available { text polkit.error }`.
 
-Like the lock's `auth`, nothing of `polkit` is kept in a glitch report:
-while the dialog shows nothing is recorded and `strand report` refuses
-to save one. `strand call` refuses its actions: a password is typed
-into the dialog, never sent from a terminal.
+`strand report` saves a recording of what the shell just did, for
+[reporting a glitch](../../site/tools/reporting.md). While this dialog
+or the lock shows, nothing is recorded and `strand report` refuses to
+save one. `strand call`, which runs an action from a terminal, refuses
+`polkit`'s: a password is typed into the dialog, never sent from a
+terminal.
 
 ### A login screen
 
@@ -744,9 +741,10 @@ you.
   `greetd.prompt` (`greetd.echo` when the answer may be shown) and
   PAM's other texts as `greetd.message`.
 - `greetd.submit(answer)` answers. A wrong one sets `greetd.failed`
-  and `greetd.error`, and the same user is asked again. Typed before
-  greetd asks, it answers the first question only when that one is
-  secret. As with the dialog, pass the answer to nothing else.
+  and `greetd.error`, and the same user is asked again. An answer sent
+  before greetd has asked goes to its first question if that asks for a
+  secret, such as a password, and is dropped if not. As with the dialog,
+  pass the answer to nothing else.
 - `greetd.start(["sway"])` is the session to start, each text one word.
   Called right after the answer, it waits for the login to succeed;
   greetd then starts it, and `strand run` exits so it can.
@@ -821,26 +819,26 @@ part of the shell.
   `open:` at all, `strand check` warns that the close would do nothing.
   Escape and clicking another window leave it open.
 - The compositor decides where it goes and how large it is. `width:
-  360` is the size it asks for (its content's while unset, as a
-  panel's), `min_width` and `max_width` the sizes it takes; tiled or
-  maximised, it is laid out at the size it is given. So `screens`,
-  `layer`, `anchor`, `margin` and `keyboard` (and the panel's `attach`
-  and `scrim`) are errors on a window: those are the compositor's.
+  360` is the width it asks for; without it, a window asks for the size
+  of its content, as a panel does. `min_width` and `max_width` are the
+  narrowest and widest it can be. Tiled or maximised, it is laid out at
+  the size the compositor gives it. The props that place a panel
+  (`screens`, `layer`, `anchor`, `margin`, `keyboard`, `attach` and
+  `scrim`) are errors on a window.
 - `title:` is the name your task bar and window switcher show. Its app
   id, which compositor window rules match, is `strand-Settings`
   (`app_id:` changes it).
-- The compositor draws its title bar and borders where it offers to.
-  One that does not leaves them to the window, and `w.decorated` (on
-  its `id:`, as `popout.open` is a popup's at level 3) is false: the
-  `if` draws a title and a Close button then. `w.focused`,
-  `w.maximized`, `w.fullscreen` and `w.tiled` follow the compositor
-  too. `w.maximize()`, `w.minimize()` and `w.fullscreen()` ask it from
-  any handler. `w.move()` and `w.resize(edge)` start a drag from the
-  press, so call them while the button is still down, from `on change
-  bar.pressed` as the title bar above does, not from `on click`, which
-  runs at the release, when the compositor no longer takes them. With
-  those, a title bar of your own does what a compositor's does
-  (`decorations: none` asks for that always).
+- Some compositors draw a window's title bar and borders, and others
+  leave them to the window. `w` is the name the window's `id:` gives it,
+  and `w.decorated` is false when they are left to you: the `if` then
+  draws a title and a Close button. `decorations: none` asks the
+  compositor to leave them to you always. `w.focused`, `w.maximized`,
+  `w.fullscreen` and `w.tiled` follow the compositor too.
+  `w.maximize()`, `w.minimize()` and `w.fullscreen()` ask it from any
+  handler. `w.move()` and `w.resize(edge)` start a drag, which the
+  compositor accepts only while the button is still down. Call them from
+  `on change bar.pressed`, as the title bar above does, not from `on
+  click`, which runs at the release.
 
 **Panel or window?** A panel belongs to the shell: it sits on a layer
 over or under every window, where you anchor it, on the monitors you

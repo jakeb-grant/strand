@@ -1,7 +1,6 @@
 # Troubleshooting
 
-Each section starts from what you see and says what to do. When a
-problem is not here, run the shell with more logging (see
+If your problem is not here, run the shell with more logging (see
 [Logs](#where-the-logs-go)) and save a
 [glitch report](../tools/reporting.md).
 
@@ -36,11 +35,10 @@ or the glibc it needs.
   variable names a directory to look in. Set one, or give the
   directory.
 
-## A config that does not check
+## A config with errors
 
 A mistake in a file is found before it runs. `strand check` prints each
-problem with its file, its line and, when it can, a fix. This one is
-computed by the same check when this site is built:
+problem with its file, its line and, when it can, a fix:
 
 ```strand-check
 bar Top {
@@ -49,16 +47,15 @@ bar Top {
 }
 ```
 
-While the shell runs, a saved file that does not check is held back:
-its last good version keeps running, `strand watch` lists it under
-"held back", and the overlay below shows the problem. Fix it and save
-again.
+While the shell runs, a saved file with errors is held back: its last
+good version keeps running, `strand watch` lists it under "held back",
+and the overlay below shows the problem. Fix it and save again.
 
-## A dictionary that does not check
+## Errors in a dictionary
 
 A [dictionary](../concepts/language.md#dictionaries) keeps one value
-per key, and most of its mistakes come from another language's habits.
-This one is computed when the site is built:
+per key. It is written with brackets, not with braces as in Python or
+JavaScript:
 
 ```strand-check
 state last_win: {int: text} = []
@@ -69,11 +66,12 @@ Each error and its fix:
 - **`syntax::dict_braces`**, "dictionaries use brackets: `[k: v]`"
   (or "`[K: V]`" for a type): a dictionary and its type are written in
   brackets, `[1: "web"]` and `[int: text]`, and an empty one is `[]`.
-  Braces hold a block. On one line, the fix rewrites the braces when
-  they can only be a dictionary (quoted or number keys, one `K: V`). A
-  JS object with name keys, `{app: "a", label: "b"}`, or a TS object
-  type, `{x: int, y: int}`, may be a record: build one by its type's
-  name, `Pin(app: "a", label: "b")`, declared `type Pin { … }`.
+  Braces hold a block. When the braces are on one line and can only
+  mean a dictionary (quoted or number keys, or a type with one `K: V`),
+  the error offers a fix that rewrites them. A JS object with name keys,
+  `{app: "a", label: "b"}`, or a TS object type, `{x: int, y: int}`, may
+  be a record: build one by its type's name,
+  `Pin(app: "a", label: "b")`, declared `type Pin { … }`.
 - **`syntax::dict_item`**, "every item of a dictionary is `key:
   value`": `[1: "a", 2]` mixes entries with a list's items. Give every
   item a value, or none for a list. `[:]` is the same code, "an empty
@@ -175,9 +173,9 @@ remove an entry"): a handler removes one with `m.remove(k)`.
 
 A file's exports are read as `file.name`, so a file named like a
 [built-in service](../concepts/services.md) cannot export anything:
-`power.open` would mean the service. A config that loaded before an
-upgrade can meet this when the upgrade adds a service of that name;
-`power` and `drives` are new, so a `power.strand` or `drives.strand`
+`power.open` would mean the service. An upgrade of Strand can cause this
+by adding a service with the name of one of your files. `power` and
+`drives` were added after 0.1.0, so a `power.strand` or `drives.strand`
 that exports a state or a function no longer loads:
 
 ```text
@@ -227,9 +225,9 @@ running. `strand watch` prints the error as a `fault:` line with where
 it happened. The next reload of a fixed config takes the outline away.
 
 A handler that fails, such as an `await` of an action that exits
-non-zero, freezes nothing. That click's run ends with the error,
-`strand watch` prints it as a `fault:` line, and every handler,
-that one included, runs again at its next event. A handler that fails
+non-zero, freezes nothing. It stops at the error, which `strand watch`
+prints as a `fault:` line, and every handler, that one included, runs
+again at its next event. A handler that fails
 the same way again, such as an `every` timer on each tick, is printed
 once, until a run of it completes. A `strand watch` you start later
 still sees it: it prints the `fault:` line again at the handler's next
@@ -250,8 +248,8 @@ failing run.
 - **"no `strand-auth` helper is installed".** The lock checks passwords
   in a separate helper, `strand-auth`, and Strand finds none. For a
   config with a `lock`, `strand run` says so at start, or when a reload
-  adds the `lock`, and `strand check` reports an error, since such a
-  lock could not be unlocked but from a TTY. Both name the directory to
+  adds the `lock`, and `strand check` reports an error: you could
+  unlock such a lock only from a TTY. Both name the directory to
   put the helper in, beside `strand`. The
   [install script](../start/install.md) puts it there; if you built
   Strand yourself, [Install](../start/install.md#build-it) shows how to
@@ -275,11 +273,14 @@ of one. See [Strand and your compositor](../concepts/compositors.md).
 
 ## A panel jumps or twitches as it settles
 
-A compositor that animates a surface's moves and resizes shows each one.
-Strand asks for none once a surface is on screen
-([Strand and your compositor](../concepts/compositors.md#what-strand-does-about-it)),
-so a jump that is still there is worth a report: `strand report` saves
-one, with the compositor and its protocols ([Reporting a
+Some compositors animate a surface each time it moves or resizes. On
+Hyprland, the rule `strand compositor-rules` prints turns that off for
+Strand's surfaces ([Strand and your
+compositor](../concepts/compositors.md#hyprland)). A panel can also be
+written so that it does not resize as it opens and closes: see [A panel
+the size of what it
+holds](../concepts/surfaces.md#a-panel-the-size-of-what-it-holds). If it
+still jumps, save a report ([Reporting a
 glitch](../tools/reporting.md)).
 
 ## Blur shows a tint instead

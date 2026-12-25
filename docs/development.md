@@ -231,14 +231,14 @@ fixed path, a port, a wall-clock window) wants a directory of the test's own or
 a test group in `.config/nextest.toml`. A test that asserts a quiet window keeps
 its shell's config in `strand_test_support::dir::own_dir`, because the watcher
 watches each of its ancestors for children going. `scripts/container/nextest-filters.sh`
-fails on a filter that matches no test, and on a retry that reaches a budget, a
-pixel reference, or a test whose source, with the modules it includes, holds a
-timing gate or a count of wakes or of work done unread, read by the test's name,
-its comments and messages and a quiet window asserted zero. A
+fails on a filter that matches no test. It also fails on a retry that reaches a
+budget, a pixel reference, or a test whose source, with the modules it includes,
+holds a timing gate or a count of wakes or of work done unread. It finds those by
+the test's name, its comments and messages, and a quiet window asserted zero. A
 test that passes only on its retry is named FLAKY in the log and in the job's
 summary. A test over 60 s is named SLOW as it runs, and one over 40 min ends in a
 TIMEOUT that names it, 15 min for the tests with a retry. CI runs six at a time
-on its four vCPUs (`-j 6`, measured in decisions.md robustness), the laptop one
+on its four vCPUs (`-j 6`, measured in decisions.md robustness), a local run one
 per core.
 
 CI runs these on every push, with headless sway, grim and DejaVu fonts
@@ -253,13 +253,14 @@ gate), `site` (the site built and its media checked), `wasm` (the live
 examples in a browser), `compositors`, `lock-vm` and `package` (the release
 archive built, installed and started). On `main`, `deploy` and `release`
 wait for all of them, and `nightly` runs on the schedule. They wait
-through one job, `checks`: on a push to `main`, `prior` looks for a green
+through one job, `checks`. On a push to `main`, `prior` looks for a green
 run of the same commit pushed to another branch, and each check job that
-passed there (a lock VM its path filter emptied does not count) is skipped
-on `main`, unless a cache input (the lockfile, a manifest, the image, the
-workflow or the setup action) changed since `main`'s previous head;
-`package` and `wasm`, which build what is published, always run, and any
-error or doubt in the lookup runs everything. `checks` passes a skipped job
+passed there is skipped on `main`. A `lock-vm` that its path filter emptied
+does not count as passed, and `package` and `wasm`, which build what is
+published, always run. Nothing is skipped when a cache input (the lockfile,
+a manifest, the image, the workflow or the setup action) changed since
+`main`'s previous head, or on any error or doubt in the lookup. `checks`
+passes a skipped job
 only with that proof (`scripts/container/prior-run.sh`, `checks-gate.sh`;
 decisions.md audit-main-rerun). On other pushes `prior` only prints what it
 would skip.
@@ -299,7 +300,7 @@ UPower, NetworkManager, BlueZ, logind and notification daemon and small zbus moc
 private `dbus-daemon`, and a private PipeWire with WirePlumber and a null
 sink (`STRAND_REQUIRE_DBUS=1` and `STRAND_REQUIRE_PIPEWIRE=1` make a
 missing tool fail instead of skip; locally `STRAND_DBUSMOCK_PYTHON`
-names an interpreter that imports `dbusmock`). M3's exit gates have
+names an interpreter that imports `dbusmock`). Three more suites have
 steps of their own: `cargo test -p strand --test reloads` (100 live
 reloads, no reconnects), `cargo test --release -p strand --test
 services` (the real services idle) and `cargo test --release -p strand
@@ -309,9 +310,10 @@ shell on the real services). The `compositors` job runs
 labwc in an Arch Linux container (`scripts/compositor-matrix-ci.sh`): on
 every push in the image of `scripts/container/Dockerfile.matrix`, pinned by
 digest to a dated archive snapshot, and nightly against `archlinux:latest`, so
-a new compositor release turns the night red and no push. The same night fails
-once the pin is over 30 days old; `scripts/container/matrix-pin.sh refresh`
-moves it, after which `matrix.sh` and a push prove it.
+a new compositor release can fail a nightly run but never a push. The nightly
+run also fails once the pin is over 30 days old: move it with
+`scripts/container/matrix-pin.sh refresh`, then test it with `matrix.sh` and a
+push.
 `scripts/container/matrix.sh` runs it locally (Hyprland only where it
 gets a KMS card), and `scripts/container/hyprland-nested.sh <command>` runs
 a command against a real Hyprland nested in a headless labwc, with only the
@@ -326,23 +328,23 @@ The nightly `stress` job runs the tests over and over with no retry and the
 CPU deliberately short, for three hours, through nextest's stress mode:
 mostly the tests that talk to a compositor or a bus and the ones
 `decisions.md` records failing under load, and the whole workspace one block
-in four. Its job summary names each test that failed, with its rate; the night
-is red when one failed three times, or twice and twice on one of the seven
-nights before, or once by a crash or a timeout, and a failure short of that is
-a warning. It runs
+in four. Its job summary names each test that failed, with its rate. The night
+is red when a test failed three times, or twice when it had also failed twice
+on one of the seven nights before, or once by a crash or a timeout. A failure
+short of that is a warning. It runs
 here as `scripts/container/run.sh scripts/container/stress.sh`
 (`STRAND_STRESS_MINUTES`, 30 by default; `STRAND_STRESS_TIER=record` for one
 tier; `STRAND_STRESS_SEED` replays a night's choices). It holds up no push. A
-job that runs only at night (`stress`, `nightly`, `lock-vm`, the compositors on
-today's packages, `validation`, and `eval-matrix.yml`'s matrix and mutants) has
-nothing else to go red on, so a red night, or one whose image never published,
-opens or comments on one issue: `gh issue list --label nightly-red`, closed by hand once
-triaged.
+failure in a nightly run (`stress`, `nightly`, `lock-vm`, the
+compositors on today's packages, `validation`, and `eval-matrix.yml`'s matrix
+and mutants) shows on no push, so a red night, or one whose image never
+published, opens or comments on one issue (`gh issue list --label
+nightly-red`). Close it by hand once triaged.
 
 The nightly `validation` job runs the GPU tests under Khronos's validation
 layer on lavapipe, and a validation error fails the run:
 `scripts/container/run.sh scripts/container/validation.sh`, a couple of minutes.
-It proves first that a bad call fails it. The layer is in the image but off the
+It first runs a test that makes a bad call, to prove that one fails. The layer is in the image but off the
 loader's search path, so no other test loads it; `strand-gpu::validation` fails if
 one does. Memory and wall-clock gates don't run in it, and a pixel comparison
 doesn't hold in a process that has the layer. To suppress something, add the exact
@@ -370,7 +372,7 @@ for users, and the site documents all but `STRAND_NO_CACHE`, which only gives
 up the last-good fallback.
 
 | Variable | Read by | What it does |
-| --- | --- |
+| --- | --- | --- |
 | `STRAND_LOG` | `strand` | A level and topics, comma-separated; default `warn` |
 | `STRAND_SOCKET` | `strand`, `strand-dev` | The shell's socket, absolute; no program the shell starts inherits it |
 | `STRAND_STATE_DIR` | `strand` | The shell's state directory, absolute; no program the shell starts inherits it |
@@ -382,7 +384,7 @@ The rest are for tests and development. All but the last four are read at
 run time, also by a release build:
 
 | Variable | Read by | What it does |
-| --- | --- |
+| --- | --- | --- |
 | `STRAND_MOCK` | `strand run` | `desktop` or `acceptance`: a mock desktop in place of the real services, with a focused input's caret held steady for screenshots |
 | `STRAND_MOCK_SCREEN` | `strand run` | With a mock, the output its first four workspaces are on; default `HEADLESS-1` |
 | `STRAND_MOCK_APPS` | `strand run` | With a mock, how many apps are installed, at most 100,000; default three |

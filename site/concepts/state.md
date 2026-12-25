@@ -123,15 +123,16 @@ are `Async`.
 
 - `on change a, b { … }` runs when a watched value changes. It never
   runs for the first value, nor for a value a reload writes, so an OSD
-  does not flash at boot or on save. A `state` fed only by `on change`
-  so holds its starting value until the first real change; to show the
-  value from the start, read it with a `let`.
+  does not flash at boot or on save. So a `state` that
+  only an `on change` writes keeps its starting value until the first
+  real change; to show the value from the start, read it with a `let`.
 - Every service has `ready`, true once it has answered. Name it in the
   handler and the handler also runs when the service's first values are
   in, and again after it restarts:
   `on change outputs.all, outputs.ready after 1500ms { if outputs.ready { … } }`.
   `ready` says the service has reported, not that its values have
-  settled, so a handler that keeps something in step debounces.
+  settled, so this handler also waits until nothing has changed for
+  1.5 s (`after 1500ms`).
 - `on change a after 1.2s { … }` runs once, 1.2 s after the last change.
 - When a watched path moves to another item, its new value is the new
   baseline and `on change` does not run: `on change
@@ -139,9 +140,9 @@ are `Async`.
   first. Watch the item's key too and it runs on each new one:
   `on change clipboard.history.first?.id, clipboard.history.first?.text`.
 - A closed panel's handlers wait, and run once for what they missed
-  when it opens. A change made in the tick that opens it is seen too:
+  when it opens. A change made together with the opening counts too:
   a key that sets `view` and opens the launcher runs the launcher's own
-  `on change view`, the first time too.
+  `on change view`, even the first time it opens.
 - `after 6s while !hover { … }` runs once, after its condition has held
   for six seconds in all; `every 1s { … }` runs every second.
 - An event such as `on notifications.received(n)` is never merged:

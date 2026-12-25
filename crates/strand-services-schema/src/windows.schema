@@ -28,10 +28,11 @@ record Window key id {
   /// name): `win.app?.categories`. Null when no entry matches.
   app: App?
   /// Its place and size on its screen, logical pixels from the screen's
-  /// top-left corner, from the compositor's IPC: a tiled niri window
-  /// (which scrolls with its column) and the standard protocols have
-  /// none. Hyprland tells no move of a floating window, so there it is
-  /// as of the window's last other change.
+  /// top-left corner, from the compositor's IPC. Null for a tiled niri
+  /// window (which scrolls with its column) and where only the standard
+  /// protocols list the windows. Hyprland does not report a floating window
+  /// being moved, so there it is out of date until something else about
+  /// the window changes.
   rect: Rect?
   /// Raises and focuses it.
   action focus()
@@ -45,7 +46,7 @@ record Window key id {
   /// fullscreen.
   action fullscreen()
   /// `win.move_to(ws)` moves it to workspace `ws`, the focus staying
-  /// where it is (on the compositors' IPC: Hyprland, sway, niri).
+  /// where it is. Only on Hyprland, sway and niri.
   action move_to(ws: Workspace)
 }
 

@@ -1,19 +1,18 @@
-// launcher.strand: grows out of the island, on the focused monitor. One box, one
-// list. Type to search everything; `=` starts a sum; Alt and a letter jumps to a
-// part of it; Esc goes back a step, then closes. Everything is a row, so everything
-// has the same keys.
+// launcher.strand: the launcher, which opens out of the island on the focused monitor.
+// Type to search apps, pages, workspaces and commands; `=` starts a sum; Alt and a letter
+// opens a page (the letters are in `pages` below); Esc goes back a step, then closes.
 //
 // Bind in the compositor:  strand toggle launcher.open
-// and for a page directly: strand toggle launcher.<page>_key (the island's symbols
-// flip the same ones). A Bluetooth device asking for a PIN or a code to confirm opens
-// it on the Bluetooth page, the question in place of the search.
+// and for a page directly: strand toggle launcher.<page>_key (the `_key` names are the
+// states below). A Bluetooth device asking for a PIN or a code to confirm opens it on the
+// Bluetooth page, with the question in place of the search.
 //
-// Five pages live in launcher/ (themes, spaces, notes, clips and volumes, the Drives
-// page): their lists, rows and panes, read here as themes.found_themes and so on. They
-// read the launcher as launcher.view, query, sel and the rest exported below. The
-// pages whose keys this panel handles most, and Wi-Fi and Bluetooth, whose password
-// and PIN are never exported, stay here. The rows, keycaps and pane titles every
-// window shares are in ui.strand.
+// Where each page is: launcher/ has Themes and Wallpapers (themes), Workspaces (spaces),
+// Notifications (notes), Clipboard (clips) and Drives (volumes). They read this file's
+// exports, such as launcher.query, and are read here as themes.found_themes and so on.
+// Apps, Wi-Fi, Bluetooth, Sound, Power, Tray and Media are in this file. Keep Wi-Fi and
+// Bluetooth here, so that the password and the PIN are never exported. The rows, keycaps and
+// pane titles are in ui.strand.
 
 // sums want qalc (libqalculate); without it `=` has no answer
 permit exec "qalc", "xdg-open"
@@ -46,7 +45,7 @@ type Page { view: View; name: text; glyph: text; letter: text }
 export state view: View = home
 export state query = ""
 state armed = ""                // the power command that needs one more Enter
-state lock_next = false         // Lock chosen: it locks once the launcher has closed, so the lock's still is without it
+state lock_next = false         // Lock chosen: it locks once the launcher is off the screen
 export state problem = ""              // the last thing that failed, shown in the hint row
 state asking = ""               // the Wi-Fi network whose password is being typed
 state secret = ""               // that password, only ever sent to the network
@@ -171,9 +170,8 @@ let media_at = found_players.index_of(m => m.item.active) ?? 0
 let show_pvol = media.can_volume && found_players.len > 0 && query == ""
 let on_pvol = view == media_list && !is_sum && show_pvol && sel == found_players.len
 let seek_step = 15s              // Shift and an arrow, or the card's buttons
-// a page with a preview of the selected row beside its list
-// (a pane only where the selected row holds more than the row can show, and it's
-// judged before acting on it; elsewhere the rows carry it)
+// the pages with a preview of the selected row beside the list. To give one to another page,
+// add its view here and its pane under `if has_pane` below
 let has_pane = !is_sum && (view == spaces || view == media_list || view == wall_list || view == theme_list || view == clips || view == notes)
 export let sel = results_at
 let found_rec = [Command(id: "rec", name: "Record screen", glyph: "screen_record")].fuzzy(query, c => c.name)
@@ -241,7 +239,7 @@ on network.failed(ssid, error) {
     asking = ssid; secret = ""; hidden = !network.access_points.any(a => a.ssid == ssid)
   }
 }
-// a page left: its search, its question and what it said go; a tray menu open on it closes
+// leaving a page clears its search, its question and its messages, and closes a tray menu
 on change view {
   query = ""; armed = ""; problem = ""; notice = ""
   asking = ""; secret = ""; naming = false; hidden_name = ""
@@ -388,7 +386,7 @@ panel Launcher {
     col { id: card; clip: true
       width: (wide ? (has_pane ? pane_box_w : box_w) : closed_w) ~ widen
       height: (dropped ? box_h : closed_h) ~ (dropped ? drop : roll_up)
-      // Lock: the box fades as it folds, so the island is itself again when the lock grows out of it.
+      // Lock: the box fades as it folds, so the lock screen grows out of a clear island
       opacity: (lock_next ? 0 : 1) ~ fold
       bg: $surface_lowest; border: 1, $fg.alpha(0.09)
       radius: corner; corners: squircle
@@ -467,10 +465,9 @@ panel Launcher {
 
       row { height: rows * row_h; shrink: 0
         stack { width: has_pane ? list_w : box_w; height: rows * row_h; shrink: 0; clip: true
-          // the selection: a wash of the accent from the left edge, a glowing rail the
-          // row's height on it, and a faint sheen drifting slowly across the wash;
-          // one piece under the rows, gliding from one to the next, so the sheen
-          // carries on through every move
+          // the selection: a gradient of the accent from the left edge, a bright line at that
+          // edge, and a faint highlight that drifts across. It is one element under the rows,
+          // which moves to the selected one
           stack { width: has_pane ? list_w : box_w; height: row_h; clip: true
             y: (results.selected_index ?? 0) * row_h - results.scroll_y
             opacity: results.selected_index == null ? 0 : 1
@@ -686,8 +683,7 @@ fn asked_does(k: BluetoothRequestKind?) -> text {
   k == service ? "allow" : k == display ? "" : "pair"
 }
 
-// one part's letter in the hint row, after its icon (its row's at home): Alt
-// and it, or a click, goes there
+// a page's letter in the hint row, after its icon: Alt and the letter, or a click, opens it
 component Jump(letter: text, glyph: text, to: View) {
   row { id: j; gap: 4; shrink: 0; align: center; cursor: pointer
     on click { view = to }
@@ -883,10 +879,10 @@ component MuteRow {
   }
 }
 
-// the microphone in use, as the output above
-// (asleep, a headset in its music mode: WirePlumber puts it in call mode, which
-// wakes the microphone and lowers what it plays to call quality, while an app
-// records from it, and back two seconds after; the wave here doesn't count)
+// The microphone in use, with the same keys as the output above. The microphone of a
+// Bluetooth headset is asleep while the headset is in its music mode. WirePlumber puts it in
+// call mode while an app records from it, which lowers what it plays to call quality, and
+// back two seconds after. The wave here doesn't wake it.
 component MicRow {
   Row { id: r
     on activate { audio.source.muted = !audio.source.muted }
@@ -972,7 +968,7 @@ component AppIcon(icon: text, glyph: text) {
   if icon != "" { image icon { size: 18; shrink: 0; margin: 0, 1 } } else { Glyph glyph }
 }
 
-// where a program's sound goes, quiet, giving way first
+// where a program's sound goes, in faint text; it is the first to be cut short
 component Where(t: text) {
   text t { color: $fg.alpha(0.45); grow: 1; shrink: 1; ellipsis: end; font: sans 13px 400 }
 }
@@ -983,8 +979,8 @@ fn dev_glyph(d: AudioDevice, or: text) -> text {
     : d.description.contains("HDMI") || d.description.contains("DisplayPort") ? "tv" : or
 }
 
-// Lock goes once the launcher has closed; the others ask for Enter again within three seconds, the
-// time left draining under the ask
+// Lock runs once the launcher has closed. The others need a second Enter within three
+// seconds; a shrinking bar shows the time left
 component PowerRow(m: Match<Command>) {
   let asks = armed == m.item.id
   Row {
@@ -1071,7 +1067,7 @@ component TrayRow(m: Match<TrayItem>) {
     on activate { m.item.activate(); tray_leave = m.item.id }
     AppIcon m.item.icon { glyph: "widgets" }
     text m.item.title { color: $fg; marks: m.ranges; mark_color: $accent; shrink: 0 }
-    // its tooltip past the title it repeats
+    // its tooltip, without the line that repeats the title
     Where (m.item.tooltip ?? "").split("\n").filter(l => l.trim() != m.item.title).join(" · ")
     if m.item.status == "NeedsAttention" { box { width: 7; height: 7; radius: full; shrink: 0; bg: $orange } }
     if m.item.menu.items.len > 0 { text "›" { color: $fg.alpha(0.5); shrink: 0 } }

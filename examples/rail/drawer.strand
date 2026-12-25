@@ -1,7 +1,7 @@
 // drawer.strand: what slides out from behind the rail, a page at a time (the pages
 // are in pages/). Pointing at something on the rail opens its page for as long as the
 // pointer stays; a click or a key keeps it open and gives it the keyboard:
-//   Tab and Shift+Tab   the next page and the last (Alt+1 to 6 for one of them)
+//   Tab and Shift+Tab   the next page and the previous one (Alt+1 to 6 for one of them)
 //   Up and Down         the rows
 //   Left and Right      the level or choice on the row
 //   Enter               does it      Esc   puts the drawer away
@@ -16,14 +16,14 @@ export state at = ""                     // the monitor it is on
 export state look: int? = null           // the workspace shown, by id; null the one in use
 export state go: Page? = null            // a page to open or shut, for a key: `strand set drawer.go sound`
 type Press { page: Page; at: text; n: int }
-export state press: Press? = null        // a door clicked
+export state press: Press? = null        // a status symbol clicked (a Door in status.strand)
 export state over_rail = false
-export state hush = false                // a click on the rail's map isn't a look: no peek till the pointer leaves
+export state hush = false                // the map was clicked: no peek until the pointer leaves
 state over_drawer = false
 
 export let wanted = open || peek
 state up = false                         // the surface; Esc and a click away write false
-state just: Page? = null                 // the page that the press now held has shut
+state just: Page? = null                 // the page this click just closed, not to be reopened
 
 on change wanted { up = wanted }
 on change up { if !up { if open { just = page }; open = false; peek = false } }
@@ -33,7 +33,7 @@ on change peek { if !peek && !open { look = null } }
 on change over_rail, over_drawer after 260ms { if !over_rail && !over_drawer { peek = false } }
 on change go { if go != null { if open && page == go { open = false } else { page = go ?? page; open = true }; go = null } }
 on change press {
-  // a click on the door of the page showing shuts it, on another turns to it
+  // a click on the symbol of the page showing closes the drawer, on another changes the page
   if press != null && !(just == press?.page) { page = press?.page ?? page; at = press?.at ?? at; look = null; open = true }
   just = null
 }

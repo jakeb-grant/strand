@@ -1,6 +1,6 @@
-// sound.strand: the drawer's page for sound: how loud, where to, each program that
-// plays, and the microphone. Left and Right change the level on the row, Enter mutes
-// it or picks the device.
+// sound.strand: the drawer's page for sound: the volume, the output it plays on, each
+// program that plays, and the microphone. Left and Right change the level on the row,
+// Enter mutes it or picks the device.
 
 let playing = audio.streams.filter(s => s.direction == output)
 let outs = audio.sinks.len > 1 ? audio.sinks.sort_by(d => d.id) : []

@@ -88,7 +88,7 @@ fn main() -> std::process::ExitCode {
 
 - The schema is what `strand check`, hovers and completion see. Every
   entry needs a `///` doc: `--write-schemas` (below) refuses a schema
-  with a hover-less name.
+  in which one is missing.
 - The service name is lower case: letters, digits and `_`. A builtin's
   name (`battery`, `clock`, …) is refused.
 - `run` starts when a config first reads `hello` and stops 5 s after
@@ -96,11 +96,11 @@ fn main() -> std::process::ExitCode {
   keeps its history (below). `cx.ready()` says the
   first read is in. Add `thread` to `#[service(…)]` for a body that
   blocks; it then gets a thread of its own.
-- A registration the builder cannot serve (a bad or taken name, a
-  schema that does not apply, or one that declares more than its own
+- A registration the builder cannot serve stops every command with a
+  message, before anything runs. That is a bad or taken name, a schema
+  with an error in it, or a schema that declares more than its own
   service: another service, an element, function, value, method or
-  token; the records and enums its service uses are its own) stops
-  every command with a message, before anything runs.
+  token. It may declare the records and enums its service uses.
 - `Msg` is `#[non_exhaustive]`: match it with a `_ => {}` arm, as
   above, so a message a later Strand adds does not break your build.
 
@@ -120,16 +120,15 @@ means for you depends on how your service gets its values:
   step at the moment it came.
 - **It samples on a clock** (reads `/proc` or runs a command every
   second): tick with `strand_services::Ticker`. `Ticker::new(&cx,
-  every)` ticks every `every` while a reader is visible, at the kept
-  period (`cx.period(every)`: the coarser of `every` and the period
-  Strand asks for) while hidden and kept, and never otherwise; call
-  `tick.follow(&cx)` after each message, and when it returns `true`
-  (it ticks again after not ticking) take a fresh baseline if you take
-  differences, as `cpu` does. A body that asks `cx.period` says it
-  samples on a clock, so its hidden samples are drawn as lines from the
-  one before across the period they could have changed in. A loop of
-  your own instead of a `Ticker` should sleep for `cx.period(every)`
-  (`None`: wait for the next message).
+  every)` ticks every `every` while a reader is visible. While hidden
+  and kept it ticks at the longer of `every` and the period Strand asks
+  for, and otherwise not at all. Call `tick.follow(&cx)` after each
+  message. When it returns `true`, it ticks again after a pause: if you
+  take differences, as `cpu` does, take a fresh baseline then. In a loop
+  of your own instead of a `Ticker`, sleep for `cx.period(every)`, which
+  gives the same periods (`None`: wait for the next message). Both tell
+  Strand that your service samples on a clock, so a graph joins the
+  samples taken while hidden with lines instead of steps.
 - **It runs a stream only while watched** (`#[store(stream)]`,
   `cx.watched(field)`): a hidden stream stays off, kept or not, and a
   graph of it holds the last value it had.

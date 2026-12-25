@@ -1,12 +1,9 @@
 # Whole shells to copy
 
-Four shells, each complete enough to use all day. They look nothing alike
-and share no code: each is a folder of `.strand` files in the repository's
+Four complete shells to run, copy and change. Each is a folder of
+`.strand` files in the repository's
 [`examples/`](https://github.com/jakeb-grant/strand/tree/main/examples),
-to run as it is, copy and change.
-
-Every clip on this page is the shell itself, drawn by Strand from those
-files with invented apps, networks and messages.
+and they share no code, so you can take any one of them by itself.
 
 ## Try one
 
@@ -15,37 +12,39 @@ git clone --depth 1 https://github.com/jakeb-grant/strand
 strand run strand/examples/island
 ```
 
-Quit the bar, wallpaper and notification programs you have running first.
-Two bars both take their room, one wallpaper hides the other, and only
-one program can receive notifications. Ctrl-C ends the shell.
+Quit any bar, wallpaper or notification program you have running first.
+Otherwise you will see two bars, one wallpaper will hide the other, and
+only one program can receive notifications. Press Ctrl-C to end the
+shell.
 
-The shells follow the newest build of Strand, so an older release may not
-know a word they use. `strand check strand/examples/island` says so before
-you start, and [the edge channel](start/install.md#releases-and-edge) has
-the newest build.
+The shells are written for the newest build of Strand and may use
+features the latest release does not have yet. If
+`strand check strand/examples/island` reports errors, install the newest
+build from [the edge channel](start/install.md#releases-and-edge).
 
-To keep one, copy its folder to `~/.config/strand`. Every `.strand` file
-in there is part of one shell, so the folder should hold nothing else.
-[Running a shell](start/running.md) says how to start it with your
-session and bind its keys.
+To keep a shell, copy its folder to `~/.config/strand`. Strand loads every
+`.strand` file in that folder as one shell, so move any config you already
+have there somewhere else first. [Running a shell](start/running.md) shows
+how to start it with your session and bind its keys.
 
-A shell names its fonts at the top of its main file, and the tables below
-list them. With one missing the shell still runs, in your system's own
-font. Material Symbols Rounded is the one to install first: it draws the
-icons, and without it their names are written over the text beside them.
+The tables below list the fonts each shell uses. If one is missing the
+shell still runs, with your system's default font in its place. Install
+Material Symbols Rounded before you try any of them: it draws the icons,
+and without it you see their names, such as `volume_up`, on top of the
+text beside them.
 
 ## Island
 
 <video class="clip" src="assets/gallery/island.mp4" poster="assets/gallery/island.jpg" controls loop muted playsinline preload="none" aria-label="A small dark island at the top of the screen. Its highlight moves between workspaces, a volume bar takes its place for a moment, a notification grows out of it, then a launcher does: a search, the workspaces drawn small, the Wi-Fi networks, and a page of themes that recolours everything as the selection moves"></video>
 
-A small island at the top of each monitor. The launcher, a notification,
-an admin password and the lock screen all grow out of it and shrink back
-into it. The launcher is the whole control panel, one list with a page
-for each thing: apps, workspaces, Wi-Fi, Bluetooth, sound, notifications,
-clipboard history, drives, the tray, media, themes and wallpapers, each a
-key away. There is also a to-do window with tags, dates and repeats.
+A small island at the top of each monitor shows the workspaces, the
+system's status and the clock. The launcher, notifications, the admin
+password prompt and the lock screen all open out of it.
 
-This is a shell in daily use, less the parts that only fit one machine.
+The launcher also holds the settings. It has pages for apps, workspaces,
+Wi-Fi, Bluetooth, sound, notifications, clipboard history, drives, the
+tray, media, themes and wallpapers, and Alt with a letter jumps to one.
+There is a to-do window too, with tags, due dates and repeating tasks.
 
 |  |  |
 |---|---|
@@ -58,40 +57,40 @@ This is a shell in daily use, less the parts that only fit one machine.
 
 <video class="clip" src="assets/gallery/desktop.mp4" poster="assets/gallery/desktop.jpg" controls loop muted playsinline preload="none" aria-label="A desktop with a bar along the top and a dock at the bottom, over drawn green hills. The pointer opens a grid of apps and starts one, then the control centre: the volume is dragged and a Wi-Fi network joined with its password. Two notifications arrive, the notification list and calendar open under the clock, and the Style page turns everything dark, then violet"></video>
 
-A whole desktop for the mouse: a bar with the workspaces, the focused
-window and the tray, a dock that keeps the apps you pin and drag, a grid
-of apps with search, a control centre with pages for Wi-Fi, Bluetooth,
-sound, style and power, and the notifications beside a calendar. It has
-the parts that stop you too: the lock screen, the password an app asks
-for to change the system, and the code of a Bluetooth device that is
-pairing.
+A traditional desktop, made for the mouse. The bar has the workspaces, the
+focused window, the clock and the tray. The clock opens your notifications
+beside a calendar, and the status icons open a control centre with pages
+for Wi-Fi, Bluetooth, sound, style and power. The dock holds the apps you
+pin, which you can drag into order, and there is an app grid with search.
+A lock screen, an admin password dialog and a Bluetooth pairing dialog are
+included.
 
-The wallpaper and every colour come from one accent, which the Style page
-changes. The dock and the Style page write to `dock.toml` and
-`settings.toml`, and both files can be edited by hand.
+The wallpaper and the colours are all made from one accent colour, which
+you pick on the Style page. Your choices are saved in `dock.toml` and
+`settings.toml`, and you can edit both files by hand.
 
 |  |  |
 |---|---|
 | Files | [`examples/desktop`](https://github.com/jakeb-grant/strand/tree/main/examples/desktop) |
 | Open the app grid | `strand toggle launcher.open` |
 | Fonts | Adwaita Sans, Adwaita Mono, Material Symbols Rounded |
-| Uses, if installed | nothing |
 
 ## Rail
 
 <video class="clip" src="assets/gallery/rail.mp4" poster="assets/gallery/rail.jpg" controls loop muted playsinline preload="none" aria-label="A slim dark rail down the left edge of the screen, with the workspaces as stops on a line and the windows of the one in use under it. A drawer slides out from behind it and turns through its pages: windows, media, network, sound and system. A command palette finds a workspace by name, the rail turns light, two notifications slide out beside the bell, and the rail fills from the bottom as the volume rises"></video>
 
-A slim rail down one edge and nothing else until you ask, made for a
-compositor whose windows scroll sideways, such as niri. The workspaces
-are stops on a line, and the one you are on opens into a strip of its
-windows. Point at anything on the rail and a drawer slides out for as
-long as you look; click it, or press a key, and the drawer stays and
-takes the keyboard. A command palette finds apps, windows, workspaces and
-actions.
+A slim rail down one side of the screen, made for compositors whose
+windows scroll sideways, such as niri. It lists the workspaces, with a
+small map of the windows on the current one. Point at an item on the rail
+and a drawer with its details slides out until you move away. Click the
+item instead, or bind a key to the command below, and the drawer stays
+open for you to use from the keyboard. A command palette finds apps,
+windows, workspaces and actions.
 
-It has no lock screen. Its Lock asks the session to lock, which reaches
-any locker that listens to logind, or a `lock` you add to the folder.
-[Level 4 of the guide](../docs/guide/level-4.md) builds one.
+It has no lock screen. Its Lock command asks logind to lock the session,
+so it needs a locker that responds to that, such as one started by
+swayidle or hypridle, or a `lock` of your own in the folder.
+[Level 4 of the guide](../docs/guide/level-4.md) shows how to write one.
 
 |  |  |
 |---|---|
@@ -99,23 +98,24 @@ any locker that listens to logind, or a `lock` you add to the folder.
 | Open the palette | `strand toggle rail.palette` |
 | Open the drawer | `strand toggle drawer.open` |
 | Fonts | Adwaita Sans, Material Symbols Rounded |
-| Uses, if installed | nothing |
 
 ## Pocket
 
 <video class="clip" src="assets/gallery/pocket.mp4" poster="assets/gallery/pocket.jpg" controls loop muted playsinline preload="none" aria-label="A flat, square shell over a drawn sun and hills. The bar along the bottom fills up to show the volume, a menu opens above it and finds an app as its name is typed, the volume is dragged, the Wi-Fi networks take the apps' place, two notifications slide in, and the whole desktop turns from light to dark"></video>
 
-One file of 339 lines: a bar, a menu that finds apps and holds the quick
-settings and Wi-Fi, notifications, the tray, and a wallpaper drawn from
-your accent colour. The volume and brightness keys fill the bar itself.
-Every colour comes from one line of its settings, and it turns light and
-dark with your system. It is the one to read first if you want to write
-your own. It has no lock screen;
-[level 4 of the guide](../docs/guide/level-4.md) builds one.
+A whole shell in one file of 339 lines, and the best one to read first if
+you want to write your own. It has a bar, notifications, the tray, a
+wallpaper drawn in your accent colour, and a menu with app search, quick
+settings and Wi-Fi. When you change the volume or brightness, the bar
+itself fills up to show the level. You choose the accent colour at the top
+of the file and the other colours are made from it, in light or dark to
+match your system.
+
+It has no lock screen.
+[Level 4 of the guide](../docs/guide/level-4.md) shows how to write one.
 
 |  |  |
 |---|---|
 | Files | [`examples/pocket`](https://github.com/jakeb-grant/strand/tree/main/examples/pocket) |
 | Open the menu | `strand toggle shell.menu` |
 | Fonts | Adwaita Sans, Material Symbols Rounded |
-| Uses, if installed | nothing |

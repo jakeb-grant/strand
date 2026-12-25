@@ -11,11 +11,11 @@ follows.
 
 ![The shell the guide builds, in use: the workspace changes, the launcher filters its list, the control centre opens and the volume moves, the accent colour changes and everything follows, a notification arrives](docs/images/shell.gif)
 
-That is the shell the [guide](https://strand.jacobgrant.dev/guide/index.html)
-builds, drawn by Strand from the guide's own files.
-[The gallery](https://strand.jacobgrant.dev/gallery.html) has whole
-shells to copy, from [`examples/`](examples). The first bar takes eight
-lines:
+That is the shell you build in the
+[guide](https://strand.jacobgrant.dev/guide/index.html).
+[The gallery](https://strand.jacobgrant.dev/gallery.html) has four
+complete shells to copy, from [`examples/`](examples). A first bar takes
+eight lines:
 
 ```
 bar Top {
@@ -37,28 +37,28 @@ That file is a bar on every monitor, themed and animated. It wakes only
 when something it shows changes: the minute, the focused window's title,
 the battery.
 
-- **Changes move on springs.** Change a value and its prop moves there.
-  Spring curves are theme tokens you can retune.
+- **Changes move on springs.** When a value changes, whatever it controls
+  animates to the new one. The spring curves are part of the theme, so you
+  can retune them.
 - **Save, and the shell follows.** What you changed animates to its new
   value, and the rest keeps its state: an open popup, or the text typed
   into a launcher.
 - **Checked before it runs.** Every name, field and type is known before
-  the shell starts. A save that does not check leaves the last good
-  shell running, and the check says what is wrong and where.
-- **Runs where you do.** Strand runs on sway, Hyprland, niri and labwc,
-  and every build is tested on all four.
+  the shell starts. A save with errors leaves the last good version
+  running, and the check says what is wrong and where.
+- **Not tied to one compositor.** Strand runs on sway, Hyprland, niri and
+  labwc, and every build is tested on all four.
 
 ## What Strand is for
 
-Strand is for the shell you use all day. It puts function first: a
-bar that tells you what you need, a launcher, notifications and a lock
-screen, each doing its job and then getting out of the way. Its
-builtin services cover the desktop (windows and workspaces, audio,
-network, Bluetooth, notifications, the tray, media, power, drives, the
-clipboard and more), and a config can declare a service of its own
-over D-Bus, a file or a command. The aim is a shell that does anything
-you would reasonably ask of one, and stays pleasant to look at for
-eight hours.
+Strand is for building the shell you use all day, with function ahead of
+visual effects. The aim is that you can make a shell do anything you
+would reasonably want from one.
+
+Its builtin services cover windows and workspaces, audio, network,
+Bluetooth, notifications, the tray, media, power, drives, the clipboard
+and more. For anything else, a config can declare a service of its own
+over D-Bus, a file or a command.
 
 ## Install
 

@@ -55,10 +55,10 @@ points at another picture, and every colour springs to its palette:
 
 ## How it works
 
-- **`material(image: …)`** builds a palette from a picture. It
-  quantises a 128 px downscale of the image away from the logic thread,
-  and caches the result by the file's content, so the same picture is
-  not quantised twice.
+- **`material(image: …)`** builds a palette from a picture. It works
+  from a copy scaled down to 128 px, on a thread of its own so the shell
+  does not wait, and caches the result by the file's content, so the
+  same picture is not worked out twice.
 - **It is an `Async`.** Reading the picture takes a moment, so its
   value is not there at first. `?? material(seed: …)` is the palette to
   use until it is. While a new picture is read the old palette holds,

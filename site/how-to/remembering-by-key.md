@@ -38,8 +38,8 @@ bar Workspaces {
 ```
 
 - **`[int: text]`** holds a window id (a `text`) for each workspace
-  number (an `int`). It starts empty, `[]`, and the type says what kind
-  of empty.
+  number (an `int`). It starts empty: `[]` is also how an empty list is
+  written, so the declared type is what makes it a dictionary.
 - **`last_win[at] = …`** adds the entry for that workspace, or replaces
   it. Assigning is for handlers, as with any `state`. The window that
   has focus when the shell starts is remembered once it is focused
@@ -145,8 +145,8 @@ bar Taskbar {
   focused since the shell started counts as 0 and goes last, and so
   does the one focused at the start until it is focused again, since
   `on change` takes that first focus as its starting point.
-- **The filter bounds it** by the windows that are open, as the
-  workspaces' was bounded by the workspaces.
+- **The filter** drops windows that have closed, as the first example
+  drops workspaces that no longer exist.
 
 Keys can be `int`, `text`, `path`, `bool` or an enum of your own. An
 enum key is written bare, so a table of how long each kind of
@@ -201,5 +201,5 @@ braces, and the empty one is `[]` with its type declared:
 There is no `get`, `set` or `has`: `m[k]` reads, `m[k] = v` writes,
 `m[k] != null` asks, and `m.remove(k)` forgets. A `for` walks
 `m.entries`, each with its `key` and `value`. The
-[troubleshooting page](../help/troubleshooting.md#a-dictionary-that-does-not-check)
+[troubleshooting page](../help/troubleshooting.md#errors-in-a-dictionary)
 lists each mistake with its fix.

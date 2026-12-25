@@ -52,8 +52,9 @@ bar Top {
   null comes from `from`, which is also what you get if the file goes
   away.
 - A role you give brings the roles worked out from it, so `$accent`'s
-  `$on_accent` and containers stay in step, and the contrast guard
-  applies as to any palette.
+  `$on_accent` and containers stay in step. As with any palette, text
+  keeps a contrast of at least 3:1 with its background while the colours
+  change ([how a swap animates](../concepts/theming.md#how-a-swap-animates)).
 - When the file changes, it is a swap like any other: every `$` token
   springs to its new value, with no spring to write yourself.
 

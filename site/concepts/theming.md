@@ -142,7 +142,9 @@ use palette palette(
   it out as it does for an import, and with no colours at all the result
   is null: follow it with `??`.
 - A role you give brings the roles worked out from it, so a new `accent`
-  gets a readable `on_accent`. The contrast guard applies as to any palette.
+  gets a readable `on_accent`. As with any palette, text keeps a contrast
+  of at least 3:1 against its background
+  ([How a swap animates](#how-a-swap-animates)).
 - `dark` says light or dark. Left out, it is `from`'s, or else read from
   the surface you gave.
 - When the colours change it is a swap like any other. If the file above
@@ -173,8 +175,9 @@ Choosing another palette, a desktop setting changing, a new wallpaper,
 
 Here a bar switches from Catppuccin Latte to Mocha and back. The
 surface, the text, the accent dot and the muted text, which is derived
-from `$fg`, move to the new palette together; the pictures for light and dark mode
-are the same, since an imported scheme is light or dark by itself.
+from `$fg`, move to the new palette together. An imported scheme is light
+or dark by itself, so this bar does not follow the desktop's light or
+dark setting.
 
 ```example swap
 ```
@@ -188,12 +191,14 @@ than flashing the default colours first.
 `file "~/.cache/strand/accent.txt" { text: $accent }` keeps a file in
 step with the theme, and `strand export json`, `strand export base24`
 and `strand export --template` write the palette for other programs.
-Strand ships no per-app themes; the guide's
+The guide's
 [level 5](../../docs/guide/level-5.md#2-your-colours-for-other-programs)
-shows both. A `text:` that reads only the theme is a template, with
-`$surface.light()` and the colour channels; one that also reads a
-setting or a service is an ordinary expression, and the file follows
-those as well ([another app's config file](../how-to/config-for-another-app.md)).
+shows both. Strand ships no themes for particular apps.
+
+A `text:` that reads only the theme can use `$surface.light()`, the
+colour that token has in light mode, and a colour's channels. One that
+also reads a setting or a service cannot, but the file then follows those
+as well ([another app's config file](../how-to/config-for-another-app.md)).
 
 ## Trying a colour
 

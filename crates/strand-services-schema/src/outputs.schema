@@ -17,17 +17,16 @@ record Output key name {
   /// Its connector name, such as `DP-1`: the same as `Screen.name` while
   /// it is on.
   name: text
-  /// The monitor's identity: make, model and description (without the
-  /// connector some compositors append; a make or model it does not give
-  /// is `Unknown`, as `wl_output` says; a description it does not give
-  /// is left out, so `Unknown | Unknown`), with ` #2`, ` #3` for
-  /// identical ones, numbered by their connectors' names (`DP-2` before
-  /// `DP-10`), on or off. The same as `Screen.id` while it is on, and
-  /// kept when it moves to another port: what a saved layout names a
-  /// monitor by. It depends only on which monitors are connected, so it
-  /// is the same after a restart and applying a layout renames none; an
-  /// identical monitor plugged in on a port named before another's, or
-  /// unplugged, renumbers that one.
+  /// The monitor's identity: make, model and description, with ` #2`,
+  /// ` #3` for identical ones. Use it to name a monitor in a saved layout:
+  /// it is the same as `Screen.id` while the monitor is on, and stays the
+  /// same on another port, after a restart and when a layout is applied.
+  /// Identical monitors, on or off, are numbered by their connectors' names
+  /// (`DP-2` before `DP-10`), so plugging one in on a port named before
+  /// another's, or unplugging one, can renumber the others. A make or model
+  /// the monitor does not give is `Unknown`, and a description it does not
+  /// give is left out (`Unknown | Unknown`). The connector name some
+  /// compositors append to the description is not included.
   id: text
   /// A readable description of it.
   description: text

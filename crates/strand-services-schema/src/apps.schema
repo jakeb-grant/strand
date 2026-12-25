@@ -54,10 +54,10 @@ record Hit key app.id {
 /// `Hidden`, `OnlyShowIn`/`NotShowIn` and `TryExec` honoured), watched
 /// live.
 service apps {
-  /// Every installed app, keyed by `id`, by name.
+  /// Every installed app, keyed by `id`, sorted by name.
   all: [App]
-  /// Fuzzy match of each word of `query` (nucleo, with none of its
-  /// operators: `!`, `^`, `$` and `'` are plain characters) against the apps' names, then their
+  /// Fuzzy match of each word of `query` (`!`, `^`, `$` and `'` are plain
+  /// characters, not operators) against the apps' names, then their
   /// keywords and generic names, plus frecency (how often and how lately
   /// each was launched); best first. An empty query lists every app, the
   /// most used first. Runs only when asked: `let hits =

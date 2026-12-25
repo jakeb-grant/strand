@@ -5,7 +5,7 @@
 // power.strand. A tile whose hardware is missing isn't drawn.
 
 export state open = false
-export state awake = false       // keeps the screen on (the bar holds it)
+export state awake = false       // keeps the screen on (bar.strand's inhibit_idle reads it)
 enum View { main, wifi, bluetooth, sound, style, power }
 export state view = View.main
 

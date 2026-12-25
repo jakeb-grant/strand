@@ -21,7 +21,10 @@ const COMMANDS: &[(&str, &str)] = &[
     ("check", "check the config without running it [dir | file]"),
     ("fmt", "format .strand files in place [--check] [paths]"),
     ("watch", "stream reload events, faults and notices (--json)"),
-    ("reload", "rescan now (--hard drops non-persisted state)"),
+    (
+        "reload",
+        "reload the config now (--hard also drops state that is not persisted)",
+    ),
     (
         "get",
         "read an exported value, a settings field or a token ('$accent') (--json)",
@@ -35,7 +38,10 @@ const COMMANDS: &[(&str, &str)] = &[
         "call",
         "invoke a service action (strand call notifications.clear) (--json)",
     ),
-    ("clear", "drop a runtime overlay (strand clear '$accent')"),
+    (
+        "clear",
+        "drop what strand set put over a token or a read-only settings file (strand clear '$accent')",
+    ),
     (
         "new",
         "write a starter shell into [dir] (default $XDG_CONFIG_HOME/strand; refuses a non-empty dir)",
@@ -46,7 +52,7 @@ const COMMANDS: &[(&str, &str)] = &[
     ),
     (
         "compositor-rules",
-        "print Hyprland layer rules: no layer animations, blur",
+        "print Hyprland layer rules for Strand's surfaces: its layer animations off, and blur behind those that ask for it",
     ),
     (
         "report",
@@ -54,7 +60,7 @@ const COMMANDS: &[(&str, &str)] = &[
     ),
     (
         "replay",
-        "replay a glitch report [report-dir] (default: the newest) in the evaluation sandbox and open its viewer (--no-open); needs strand-eval next to strand",
+        "replay a glitch report [report-dir] (default: the newest) and open its viewer, unless --no-open is given; needs strand-eval next to strand or on PATH",
     ),
 ];
 

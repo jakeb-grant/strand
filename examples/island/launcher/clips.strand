@@ -1,7 +1,6 @@
-// clips.strand: the launcher's Clipboard page (Alt+C), drawn in the launcher
-// (launcher.strand): what was copied, newest first, the one selected whole beside
-// the list. The launcher reads what is here as clips.found_clips and
-// clips.picked_clip.
+// clips.strand: the launcher's Clipboard page (Alt+C): what was copied, newest first, with a
+// preview of the selected entry beside the list. launcher.strand draws the page, and reads
+// clips.found_clips and clips.picked_clip.
 
 let mono = island.mono
 
@@ -40,7 +39,7 @@ component ClipPane(e: ClipboardEntry?) {
       }
       Detail join(" · ", num((e?.text ?? "").len, 0) + " characters",
         num((e?.text ?? "").split("\n").len, 0) + " lines", "copied " + copied_at(e?.time))
-      row { gap: 8; Do "Enter" { what: "copy" } }
+      row { gap: 8; Do "Enter" { what: "copy"; on click { e?.copy(); launcher.open = false } } }
     }
   }
 }

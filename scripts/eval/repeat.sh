@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The scenario gate and the effect matrix run N times in one job, for the
-# cross-machine stability criterion (docs/eval.md, "Stability"): every run
+# cross-machine stability criterion (docs/eval.md, "Matrix"): every run
 # must pass on its own (each scenario and cell matching its approved
 # reference, so a run whose recording differs from it fails as CHANGED),
 # and every run's scenarios and matrix cells must leave the same trace

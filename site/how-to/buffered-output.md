@@ -9,7 +9,7 @@ a terminal, and Strand reads programs through pipes.
 ## The files
 
 ```strand file=feeds.strand
-// feeds.strand: commands that print as they go, each told to
+// feeds.strand: commands made to print each line as it ends
 permit exec "pacman", "python3", "grep", "journalctl"
 
 // A C program: `stdbuf -oL -eL` makes it print each line as it ends.
@@ -49,10 +49,10 @@ the program ends. That is what C's stdio, Python, grep, sed, awk
 and jq do. A program that prints a few lines a minute into a pipe can
 then show nothing for an hour.
 
-Strand gives commands no terminal on purpose: a terminal would make
-what a program prints a screen to draw rather than lines, mix stdout
-and stderr into one, end the command when Strand exits, and make
-programs ask questions no one can answer.
+Strand gives commands no terminal on purpose. On a terminal a program
+may draw a screen instead of printing lines, its stdout and stderr
+arrive mixed into one stream, it ends when Strand exits, and it may ask
+questions no one can answer.
 
 ## The remedies
 
@@ -75,16 +75,23 @@ anyway.
 
 `permit exec "pacman"` allows `["stdbuf", "-oL", "pacman", …]` and
 `["env", "LC_ALL=C", "pacman", …]`: `strand check` checks the program
-after them. It does so only when `stdbuf` is followed by nothing but
-`-i`, `-o` and `-e` options (`-oL`, `-o L`, `--output=L`), and `env`
-by nothing but `NAME=value` items, each written out, in either order.
-The variables `env` may set there are the ones that cannot change
-which program runs or what it loads: `LANG`, `LANGUAGE`, `LC_…`, `TZ`,
-`TERM`, `NO_COLOR`, `COLUMNS` and `PYTHONUNBUFFERED`. `stdbuf` and
-`env` are written as those bare words (or `/usr/bin/…`): a program at
-another path that shares the name is checked as itself.
-Anything else (`env -i pacman`, a parameter where the program would
-be) stops it, and the program checked is `stdbuf` or `env` itself, so
-`permit exec "env"` would allow any program after it. `strand check`
-names the item that stopped it, so you can drop that item (or move it
-into a helper) instead of permitting the wrapper.
+after them. It does so when:
+
+- every item before the program is written out, not a parameter;
+- `stdbuf` is followed only by `-i`, `-o` and `-e` options (`-oL`,
+  `-o L`, `--output=L`);
+- `env` is followed only by `NAME=value` items, for the variables that
+  cannot change which program runs or what it loads: `LANG`,
+  `LANGUAGE`, `LC_…`, `TZ`, `TERM`, `NO_COLOR`, `COLUMNS` and
+  `PYTHONUNBUFFERED`;
+- `stdbuf` and `env` are written as those bare words, or as
+  `/usr/bin/…` or `/bin/…`. A program at another path that shares the
+  name is checked as itself.
+
+One command can use both, in either order.
+
+With anything else there (`env -i pacman`, a parameter where the
+program would be), the program checked is `stdbuf` or `env` itself.
+Do not permit the wrapper to get past that: `permit exec "env"` would
+allow any program after it. `strand check` names the item that stopped
+it, so you can drop that item or move it into a helper.

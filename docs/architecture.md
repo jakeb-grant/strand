@@ -3,6 +3,9 @@
 How the design in `design.md` maps onto crates, threads and interfaces. This
 file fixes boundaries; each crate is free inside its own boundary.
 
+A name in parentheses, such as (lock-int), is a track of
+`internal/decisions.md`, which records why that part is the way it is.
+
 ## Threads
 
 | Thread | Crates | Owns | Never does |
@@ -2660,7 +2663,7 @@ Interface (main thread; `SurfaceManager<H>` owns the calloop
   protocol (`session_lock_supported()` false) an open spec gets
   `LockError::Unsupported` and the host hears `Finished`. Session-lock
   tests run only in the lock VM (`scripts/lockvm/scenarios/`).
-  (lock-gpu, OWNER RULING) A content surface is drawn by the GPU thread
+  (lock-gpu) A content surface is drawn by the GPU thread
   like a panel's once render promotes it, never read back
   ("Surface hand-off" below). `State::renew_lock_content(surface) ->
   Option<SurfaceId>` gives up on the GPU for one: the old surface is
@@ -2949,8 +2952,7 @@ for a lock's content surface, renewed instead of taken back (below).
   scale (a commit of the old size after the ack would be a protocol
   error), and acks a configure at its size at once. The binary
   (`GpuHost`) renews every lock surface the thread holds when the thread
-  answers nothing for `LOCK_GPU_BOUND` (2 s since lock-4k; 500 ms
-  before) while a lock surface's
+  answers nothing for `LOCK_GPU_BOUND` (2 s, lock-4k) while a lock surface's
   `Attach` or frame waits on it: each request is timed from its sending
   or the thread's last reply of any kind, whichever is later, since the
   thread works through its requests in order (the bound times the
@@ -3117,8 +3119,7 @@ name it is `strand_services::Data` (`src/data.rs`), with `ToData` /
 types. A `duration` below zero crosses as `Data::NegDuration` (its
 size): `strand_services::Offset` reads it with its sign, for an action
 that moves by a time (`media.seek(by: -15s)`), and `Duration` reads it
-as zero, as every duration below zero read before the sign crossed
-(decisions.md player-raise-seek).
+as zero (decisions.md player-raise-seek).
 
 (proc-lines, proc-streams, proc-reason; decisions.md) `strand_services::proc`
 reads every program Strand reads (a `from listen` or polled command,
@@ -3130,9 +3131,8 @@ at line boundaries, else stdout's last 1 KiB), `Ring` (an action's
 last 1000 lines, at most 256 KiB) and `Reader` (`poll(2)` over a
 command's stdout and stderr, each line tagged with its stream, with
 backpressure: stdout is not read while more than 4096 lines or 4 MiB
-wait for `line` handlers, stderr always is). It replaces custom.rs's
-`Proc`/`Lines`, exec.rs's capture threads and outputs.rs's
-`run_once`. (proc-keeper) The keeper is the strand binary's own
+wait for `line` handlers, stderr always is).
+(proc-keeper) The keeper is the strand binary's own
 hidden subcommand, `/proc/self/exe __keep`, dispatched first in
 `main`, started on the first command action's run and joined to strand
 by a socketpair: strand sends it a duplicate of each run's pipe read

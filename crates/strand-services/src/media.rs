@@ -286,17 +286,15 @@ pub struct Media {
     /// Unlike `can_seek` (writing `position`), it needs no length. False
     /// when no player runs.
     pub can_seek_by: bool,
-    /// An icon name for the active player's app. Found as a window's `icon`
-    /// is, the app named by the player's MPRIS `DesktopEntry` (else by its
-    /// bus name: `vlc` for `org.mpris.MediaPlayer2.vlc.instance42`) in
-    /// place of an app id: its desktop entry's icon, else that name
-    /// (lowercased when only that is in the icon theme), else the name as
-    /// it is, which the theme lacks. Null when no player runs.
-    /// Never null while one runs, so a fallback chooses: `image media.icon`
-    /// keeps the theme's icon for an app with no entry and shows nothing
-    /// for one neither knows; `image media.app?.icon ?? "audio-x-generic"`
-    /// always shows one, the generic one whenever no entry matches, even
-    /// where the theme has the app's name.
+    /// An icon name for the active player's app, or null when no player
+    /// runs. The app is the one the player's MPRIS `DesktopEntry` names,
+    /// else its bus name (`vlc` for `org.mpris.MediaPlayer2.vlc.instance42`).
+    /// The icon is that of the app's desktop entry. With no entry it is the
+    /// name itself (lowercased when only that is in the icon theme), which
+    /// the theme may not have. `image media.icon` shows nothing when it does
+    /// not. `image media.app?.icon ?? "audio-x-generic"` always shows an
+    /// icon: the generic one whenever no entry matches, even where the theme
+    /// has one for the name.
     pub icon: Option<String>,
     /// The installed app the active player belongs to, found as `icon`'s
     /// entry is: `media.app?.name`. Null when no player runs or no entry

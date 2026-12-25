@@ -42,8 +42,7 @@ desktop is set.
   roles. `$fg.muted` is a softer foreground for secondary text.
 - `$surface.alpha(0.72)` is the surface colour at 72% opacity. A name
   followed by `(` is a method: `alpha`, `mix`, `lighten` and `darken`
-  work on any colour token in a prop. (Level 5's theme templates add a
-  few more that only templates read.)
+  work on any colour token.
 
 Tokens are live. When your desktop switches between light and dark, the
 colours glide to the new palette; nothing reloads. Level 5 shows how to
@@ -54,8 +53,8 @@ every text in it, so no `text` needs its own. `$fg.muted` on the title
 overrides the colour for that one node.
 
 **`blur: 24` asks the compositor to blur what is behind the bar.**
-Strand never captures the screen. Where the compositor cannot blur, the
-bar gets a little more opaque instead, so text stays readable.
+Where the compositor cannot blur, the bar gets a little more opaque
+instead, so text stays readable.
 
 ## Workspace dots
 
@@ -113,9 +112,9 @@ name in the block, and can have defaults: a
 **`for ws in workspaces.on(screen) { … }` makes one `Dot` per
 workspace.** `screen` is the monitor this copy of the bar is on (each
 monitor gets its own), so each bar shows only its own workspaces. There
-is no maximum: a tenth workspace gets a tenth dot. Workspaces bring their
-own key (their id), so when one is added or removed the dots for the
-others are kept, and the new dot is the only one drawn fresh.
+is no maximum: a tenth workspace gets a tenth dot. Strand tells the
+workspaces apart by their id, which is called their key. When one is
+added or removed, the dots of the others stay as they are.
 
 **`when cond { props }` is conditional style.** While `cond` is true,
 its props apply; when it turns false they spring back. Several `when`s
@@ -123,8 +122,9 @@ may set the same prop, and the later one wins, as in CSS: a focused
 workspace that is also occupied is wide and `$accent`.
 
 - `hover` and `pressed` are true while the pointer is over the node, or
-  a button is held on it. `focused` and `selected` are the other two.
-  They always mean the node the `when` is in, here the `box`.
+  a button is held on it. There are two more: `focused`, while the node
+  has the keyboard, and `selected`, for the selected row of a `list`
+  (level 4). Each is about the node the `when` is in, here the `box`.
 - `ws.occupied`, `ws.focused` and `ws.urgent` are fields of the
   workspace, and update live like any service value.
 
@@ -150,17 +150,17 @@ and offers both fixes:
 help: name the file it comes from: `dot.Item` or `menu.Item` (or declare `Item` in this file, which then uses its own)
 ```
 
-Tokens follow the same rules: inside `dot.strand`, `$Item.gap` is the
-dot's `Item`'s token; in `bar.strand` it is `$dot.Item.gap`. A name only
-one file declares, like `Dot`, is used by its bare name everywhere.
+The tokens a component declares for itself (level 5, section 4) follow
+the same rules. Inside `dot.strand`, `$Item.gap` is the `gap` of the
+`Item` declared there; in `bar.strand` you write `$dot.Item.gap`. A name
+only one file declares, like `Dot`, is used by its bare name everywhere.
 
-Adding the second `component Item` is what makes a bare `Item` in
-`bar.strand` an error. While `strand` is running, the reload holds the
-new file back and the bar keeps running the last version that loaded;
-the error in `bar.strand` says what to write, and once it is fixed both
-files load together, each `Item` keeping its state. `strand check` and
-the editor also put a note, not an error, on each declaration of a
-shared name, listing the other files.
+A bare `Item` that worked in `bar.strand` becomes an error when you add
+the second `component Item`. The running bar then keeps the last version
+that loaded, without the new file. Fix `bar.strand` as the error says
+and both files load together, each `Item` keeping its state. `strand
+check` and the editor also put a note, not an error, on each declaration
+of a shared name, listing the other files.
 
 ## The tray
 
@@ -205,11 +205,12 @@ then. Most apps (nm-applet, Discord, Steam) hand their menu to Strand
 instead, and Strand draws nothing until your bar has a `popup` showing
 `item.menu.items` while `item.menu.opened` is true. This bar has no such
 popup, so for those apps a right click does nothing visible yet;
-[level 3](level-3.md) teaches `popup`, and the doc of the tray service's
-`TrayMenu` record gives that menu popup.
+[level 3](level-3.md) teaches `popup`, and
+[`TrayMenu`](../reference/types.md#traymenu) in the reference says how
+to write that one.
 
 ## What you have
 
 A themed bar with live workspace dots and a working tray, on every
-monitor. Next, [level 3](level-3.md) adds things that remember: a clock
-that opens a calendar, and a volume slider.
+monitor. Next, [level 3](level-3.md) adds state and popups: a clock that
+opens a calendar, and a volume slider.

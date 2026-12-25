@@ -41,7 +41,7 @@
 - [Running a long job and following it](how-to/long-job.md)
 - [A download with a progress bar](how-to/download-progress.md)
 - [Output that arrives all at once](how-to/buffered-output.md)
-- [Exit statuses that mean none](how-to/exit-statuses.md)
+- [Exit statuses that are not failures](how-to/exit-statuses.md)
 - [Keyboard shortcuts](how-to/keys.md)
 - [A slider's shape, and a control of your own](how-to/your-own-control.md)
 - [Monitor profiles](how-to/monitor-profiles.md)

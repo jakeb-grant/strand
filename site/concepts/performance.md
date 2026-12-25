@@ -1,8 +1,8 @@
 # Performance
 
-Strand aims to be fast when something moves and to cost nothing when
-nothing does. This page says how it gets there, and how to measure
-your own shell.
+This page covers what Strand does while your shell is idle, how much it
+repaints when something changes, when it draws on the GPU, and how to
+measure your own shell.
 
 <!-- repo-only -->
 It also says which numbers CI checks on every push. Each number here
@@ -32,9 +32,9 @@ burst. The test is
 
 On the CPU, each frame repaints only the area that changed, its
 **damage**. When the clock ticks, Strand repaints the clock's text, not the bar. On the
-demo bar (`strand run --demo`), 2560 px wide at scale 1 and 1.25, a
-minute tick, even one that
-changes every digit and the text's width, repaints at most 2,000 px².
+demo bar (`strand run --demo`), 2560 px wide at scale 1 or 1.25, a new
+minute repaints at most 2,000 px², even when every digit and the text's
+width change.
 
 <!-- repo-only -->
 The test is `a_minute_tick_repaints_at_most_2000_px2` in
@@ -86,11 +86,9 @@ a limit on what your shell may do.
 ## What CI holds
 
 The memory figures are PSS, a process's memory with shared pages split
-among their users, which leaves out the GPU device's own memory. They
-are tripwires that catch a
-change making Strand bigger, never a limit on your shell: a config
-that does more may use more. Each figure warns above its target and
-fails the build above its ceiling, in a release build.
+among their users, which leaves out the GPU device's own memory. Each
+figure warns above its target and fails the build above its ceiling, in a
+release build.
 
 | What | Target | Fails above | Test |
 | --- | --- | --- | --- |
@@ -117,16 +115,17 @@ GitHub's `timing` job holds the speed gates, on an optimised build:
 
 ## Measuring your own shell
 
-`strand report` describes the running shell: the process's PSS, the
+`strand report` describes the running shell: the process's memory (as
+PSS, which splits shared pages among the processes that use them), the
 GPU's status, and for each surface its backend, why it is on the GPU
 and its frame times (p50, p95 and p99 over the frames drawn among its
 last 600 paints).
 
-PSS leaves out the GPU device's own memory, because those pages belong
-to the kernel, though on an integrated GPU they are real RAM. Measured
-on one Intel GPU, the device kept warm holds about 126 MiB, whatever
-your outputs, plus what surfaces drawn on the GPU hold (10 MiB more with
-a bar animating). To read it, run:
+PSS leaves out the memory Strand's GPU device uses, which on an
+integrated GPU is part of your RAM. Measured on one Intel GPU, the device
+holds about 126 MiB whatever your monitors, plus what the surfaces drawn
+on the GPU use (10 MiB more with a bar animating). To see how much yours
+uses, run:
 
 ```sh
 grep -h drm-total-gtt /proc/$(pidof strand)/fdinfo/*

@@ -1,9 +1,9 @@
 # Running a shell
 
-This page is the day-to-day loop: make a shell, start it, edit it while
-it runs, and check it from a terminal. [Level 1 of the
-guide](../../docs/guide/level-1.md) walks through the same loop with
-the hello bar.
+This page covers making a shell, starting it, editing it while it runs
+and checking it from a terminal. [Level 1 of the
+guide](../../docs/guide/level-1.md) takes you through the first steps
+with a small bar and explains each line of it.
 
 ## Where the config lives
 
@@ -26,7 +26,7 @@ loaded.
 strand new
 ```
 
-`strand new` writes one file, `bar.strand`, the guide's hello bar, and
+`strand new` writes one file, `bar.strand`, a small starter bar, and
 prints where it went:
 
 ```text
@@ -51,8 +51,6 @@ writes the `persist` state and settings it has not saved yet. `strand run
 
 If the directory has no `.strand` files yet, the shell starts with
 nothing to show and waits: the first file you save there appears.
-It says so once as it starts, in its log: "… nothing to run yet: no
-.strand file".
 
 ## Save to change it
 
@@ -62,12 +60,12 @@ changed value animates to its new one, and state you did not touch is
 kept, such as an open popup or the text in a launcher. Files saved
 together, as "save all" does, count as one change.
 
-A save that does not check leaves the last good shell running. A
-quarter of a second later an overlay lists the problems, and the fix
-takes it away. [Troubleshooting](../help/troubleshooting.md#the-error-overlay)
+A save with errors leaves the last good version running. A quarter of a
+second later an overlay lists the problems, and it closes once you fix
+them. [Troubleshooting](../help/troubleshooting.md#the-error-overlay)
 says what the overlay does.
 
-Strand keeps the last config that checked in
+Strand keeps a copy of the last config that had no errors in
 `$XDG_CACHE_HOME/strand/last-good` (`~/.cache/strand/last-good` by
 default). A config that is broken when the shell starts runs that last
 good version, with the overlay up. With no last good version yet, only
@@ -114,9 +112,9 @@ not formatted: /home/you/.config/strand/bar.strand
 strand fmt: 2 files, 1 not formatted
 ```
 
-A file with syntax errors is reported and left as it was. A formatted
-file replaces the old one through a rename, so a symlinked file stays
-a link. Your editor's format command uses the same formatter (see
+A file with syntax errors is reported and left as it was. A symlinked
+file stays a link, and the file it points to is formatted. Your editor's
+format command uses the same formatter (see
 [Editor setup](../tools/editor.md)).
 
 ## Watch what it does
@@ -126,10 +124,11 @@ strand watch
 ```
 
 `strand watch` connects to the running shell and prints each event
-until the shell ends: every reload with its time, what kind of edit it
-was, which files it committed or held back and which state it kept,
-reset cells, runtime faults and notices. A save of the hello bar with
-a new height, then a typo in it, looks like this:
+until the shell ends: reloads, state that was reset, runtime errors and
+notices. For a reload it prints how long it took, what kind of edit it
+was, which files it applied (`committed`) or left out because of an error
+(`held back`), and which state it kept. Saving the starter bar with a new
+height, then with a typo, looks like this:
 
 ```text
 reload (20.6 ms): prop
@@ -154,8 +153,8 @@ You rarely need `strand reload`: saving already reloads. It rescans
 the config now and prints that reload's event as `strand watch` does.
 
 `strand reload --hard` also drops every state that is not `persist`
-and makes every surface again. Use it when the shell's state has gone
-somewhere you cannot get back from. While the lock screen is shown, a
+and makes every surface again. Use it when the shell is stuck in a state
+that a normal save does not fix. While the lock screen is shown, a
 hard reload waits until you unlock.
 
 ## Change values from a terminal
@@ -226,10 +225,10 @@ in the session's environment. The compositor finds `strand` on its own
 [install script](install.md) links it. If the shell does not start
 from there, write its full path in place of `strand` in the lines
 below: `~/.local/bin/strand`, or `/home/you/.local/bin/strand` where
-the compositor does not expand `~`. Strand does not grab keys either: your
-compositor keeps them, and a key runs a `strand` command. Every
-compositor works this way; these are the lines for three of them,
-starting the shell and opening the launcher on Super+D.
+the compositor does not expand `~`. Strand does not grab keys:
+whichever compositor you use, you bind a key there to a `strand` command.
+These are the lines for three compositors, to start the shell and open
+the launcher on Super+D.
 
 sway, in `~/.config/sway/config`:
 

@@ -60,9 +60,8 @@ notify-send "Hello" "from Strand"
 
 Here a first notification arrives, a second comes under it, and the
 first is dismissed: it slides out while its height folds, and the card
-below slides up into its place. The example gives the panel a fixed
-`height`, because every frame of a picture here must be one size; in
-your shell the panel grows and shrinks with its cards.
+below slides up into its place. The panel grows and shrinks with its
+cards.
 
 ```example toasts
 ```
