@@ -417,14 +417,15 @@ impl Renderer {
     pub(super) fn reserve_reach(
         &mut self,
         root: NodeId,
-        kind: NodeKind,
+        (kind, covers): (NodeKind, bool),
         positional: Insets,
         any_edge: Insets,
         size: LogicalSize,
     ) -> Insets {
         // (lock-polish) A lock covers its output, which sizes it: its
         // shadows are paint cut at its edge, as past any output's edge.
-        if kind == NodeKind::Lock {
+        // (gallery) So does a panel that covers its monitor.
+        if kind == NodeKind::Lock || covers {
             return Insets::default();
         }
         // (window-edge) Nor does a window the compositor frames.
@@ -884,7 +885,9 @@ impl Renderer {
                 // (lock-polish) The compositor sizes a lock surface to its
                 // output: its content sizes nothing, and no frame waits
                 // for a configure at its content's size, which never comes.
-                _ if spec.kind == NodeKind::Lock => (false, false),
+                // (gallery) Nor does what a panel over its whole monitor
+                // holds.
+                _ if spec.kind == NodeKind::Lock || spec.covers => (false, false),
                 (true, true) => (spec.width.is_none(), false),
                 (true, false) => (false, spec.height.is_none()),
                 _ => (spec.width.is_none(), spec.height.is_none()),
@@ -1026,7 +1029,7 @@ impl Renderer {
             // its layout pass or not at all).
             let measured = asked.is_some();
             let overhang = if measured {
-                self.reserve_reach(id, spec.kind, overhang, any, size)
+                self.reserve_reach(id, (spec.kind, spec.covers), overhang, any, size)
             } else {
                 overhang
             };

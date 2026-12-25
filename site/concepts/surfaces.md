@@ -48,7 +48,11 @@ can match it: `strand-Top` for `bar Top`.
 A bar reserves its edge, so windows are laid out beside it.
 `exclusive:` on a `bar` or `panel` says how much: `true` its
 thickness (a bar's default), a length in px, or `false` for none (a
-panel's default). `attach: top` on a panel or popup grows it out of
+panel's default). A panel is placed in the part of the monitor the bars
+leave free. To cover the whole monitor, bars included, write
+`width: 100%; height: 100%`: on `layer: background` that is a
+[wallpaper](../how-to/remembering-by-key.md#a-wallpaper-for-each-monitor),
+on `layer: overlay` a screen of its own over everything. `attach: top` on a panel or popup grows it out of
 that edge with concave corners.
 
 ## Monitors
