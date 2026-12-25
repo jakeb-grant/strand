@@ -11,7 +11,7 @@ centre, and when the buffer shrinks and the popup is re-centred nothing
 moves on screen. A growth draws the content where it was and glides it to
 its new place (`glide_origin`) by the same share (specs.rs `resize_share`):
 across only, never down and back up. `#mark`, centred in the card's top
-row, stays where it is on screen throughout (docs/decisions.md
+row, stays where it is on screen throughout (docs/internal/decisions.md
 popup-shrink)."""
 screen = { width = 400, scale = 1.5 }
 hz     = 144

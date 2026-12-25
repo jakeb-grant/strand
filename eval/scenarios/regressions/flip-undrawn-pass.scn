@@ -1,5 +1,5 @@
 id     = "flip-undrawn-pass"
-about  = """A finding of round 7's owner-shell triage (docs/decisions.md launcher-flip-pass),
+about  = """A finding of round 7's owner-shell triage (docs/internal/decisions.md launcher-flip-pass),
 rebuilt from neutral shapes (integration-r7 part 2): a change that widens a
 clipped sheet and mounts a tag in its header row before a short counter is
 laid out more than once before a frame draws it (the change's own pass, a

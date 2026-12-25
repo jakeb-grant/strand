@@ -1,5 +1,5 @@
 id     = "held-grow-glide"
-about  = """A finding of round 4 (docs/decisions.md held-glides), kept for growth: a
+about  = """A finding of round 4 (docs/internal/decisions.md held-glides), kept for growth: a
 panel centred at the bottom of the screen shows one of two cards of
 different sizes in a stack (an `if`/`else`), crossfading between them,
 its content-sized box following the arriving card. One swap plays out;

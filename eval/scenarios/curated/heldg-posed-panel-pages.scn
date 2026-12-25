@@ -1,5 +1,5 @@
 id     = "heldg-posed-panel-pages"
-about  = """Held-out set G's false alarms, written small (docs/decisions.md
+about  = """Held-out set G's false alarms, written small (docs/internal/decisions.md
 eval-rules-5): a panel the compositor slides in from 200 px off the right
 edge (`compositor_poses`, `enter { x: 200 }`), closed and opened again
 mid-slide, then paged with a directional `pages` slide, then closed. Its

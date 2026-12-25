@@ -1,5 +1,5 @@
 //! `redraw`: a partial redraw leaves its buffer as a full repaint of the
-//! same frame draws it (docs/eval.md, "Checks"; docs/decisions.md
+//! same frame draws it (docs/eval.md, "Checks"; docs/internal/decisions.md
 //! eval-refs, the `redraw` check).
 //!
 //! The renderer repaints only a frame's damage, widened by the buffer's

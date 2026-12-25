@@ -1,4 +1,4 @@
-# The browser of scripts/eval/viewer-check.sh (docs/decisions.md
+# The browser of scripts/eval/viewer-check.sh (docs/internal/decisions.md
 # eval-viewer-browser): Microsoft's Playwright image, pinned by version
 # and digest, which carries Chromium for Playwright 1.62.0 but not the
 # Python package; that is installed here at the same exact version. The

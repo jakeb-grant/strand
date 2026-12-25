@@ -1255,7 +1255,7 @@ fn a_popup_moves_with_its_parent() {
 /// in the tick it opens) is first configured at its new size, and one
 /// resized once mapped is configured again at it. The fake used to
 /// answer only `repositioned`, so the surface leg saw a tooltip's
-/// first buffer at its first size (docs/decisions.md eval-r3).
+/// first buffer at its first size (docs/internal/decisions.md eval-r3).
 #[test]
 fn a_repositioned_popup_is_configured_at_its_new_size() {
     use strand_scene::{LogicalRect, SurfaceSpec};

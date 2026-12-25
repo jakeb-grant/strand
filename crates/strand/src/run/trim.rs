@@ -23,7 +23,7 @@ pub(super) const TRIM_EVERY: Duration = Duration::from_secs(5);
 /// on the main thread only applies the diff; the paint comes a wake or
 /// three later (the frame callbacks), and what it freed stayed resident
 /// until the next trim: 1-2 MB of the design bar's PSS on a loaded
-/// machine (`docs/decisions.md`, wave4-exitMemory). Each wake of the
+/// machine (`docs/internal/decisions.md`, wave4-exitMemory). Each wake of the
 /// tail pays a collect, none pays a wakeup.
 pub(super) const TRIM_TAIL: Duration = Duration::from_millis(250);
 

@@ -2,7 +2,7 @@
 # eval/ keeps its own Cargo.lock (it is a workspace of its own); every
 # package it shares with the root Cargo.lock must be locked at a version
 # the root locks, so the sandbox builds what the product builds
-# (docs/decisions.md eval-sandbox). Packages only eval/ has are listed.
+# (docs/internal/decisions.md eval-sandbox). Packages only eval/ has are listed.
 #
 # Usage: scripts/eval/check-lock.sh [ROOT_LOCK EVAL_LOCK]
 #        (default: Cargo.lock and eval/Cargo.lock of this checkout)

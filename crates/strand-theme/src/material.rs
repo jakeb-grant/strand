@@ -19,7 +19,7 @@ use crate::role::Role;
 
 /// The pinned Material colour spec.
 pub const SPEC: SpecVersion = SpecVersion::Spec2021;
-/// The spec's name, as recorded in caches and `docs/decisions.md`.
+/// The spec's name, as recorded in caches and `docs/internal/decisions.md`.
 pub const SPEC_NAME: &str = "material-colors 0.5 / spec 2021";
 
 /// The scheme variants (the schema's `Variant` enum, in its order).

@@ -39,7 +39,7 @@ impl MonitorId {
     /// `make`, `model` and `description` joined by `" | "` (pass the
     /// description through [`identity_description`] first). A second
     /// monitor with the same three values gets `" #2"` appended (see
-    /// `docs/decisions.md`). An empty make or model is `Unknown`, as
+    /// `docs/internal/decisions.md`). An empty make or model is `Unknown`, as
     /// wlroots' `wl_output` says it; Hyprland's sends it empty, and the
     /// `outputs` service's `Output.id` writes it `Unknown` on every
     /// compositor (decisions.md output-id, review round 2).

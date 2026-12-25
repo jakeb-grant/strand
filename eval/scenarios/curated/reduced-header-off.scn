@@ -1,5 +1,5 @@
 id     = "reduced-header-off"
-about  = """docs/decisions.md eval-rules-5: a scenario whose header reduces
+about  = """docs/internal/decisions.md eval-rules-5: a scenario whose header reduces
 motion (`reduce_motion = true`) starts reduced and a `reduce-motion off`
 step turns it off (held-out set G's reduced-motion panel had it stay
 reduced). With motion reduced a list swiped by a touchpad follows the

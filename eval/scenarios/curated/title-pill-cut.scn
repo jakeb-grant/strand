@@ -4,7 +4,7 @@ ids): the window pill, a title cut with `ellipsis: end` in a row whose width
 springs, room after it. The title stays visible and inside its box on every
 frame as the pill grows, shrinks and grows again; the room box moves with the
 spring (authored), never past it. The bar has no text: its first layout
-places the open popup (docs/decisions.md popup-boot-wake)."""
+places the open popup (docs/internal/decisions.md popup-boot-wake)."""
 screen = { width = 800, scale = 1.0 }
 
 === shell.strand

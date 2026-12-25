@@ -1,5 +1,5 @@
 id     = "unshaped-enter"
-about  = """A finding of round 6 (docs/decisions.md unshaped-enter): a text whose layout is
+about  = """A finding of round 6 (docs/internal/decisions.md unshaped-enter): a text whose layout is
 not shaped when it mounts takes no room until it arrives (late-text-dip), so the
 size spring of its `enter { width: 0 }` (design.md "Poses": where a node
 animates in from) started on that frame from 0 to 0, and the text arrived at

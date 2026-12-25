@@ -5,7 +5,7 @@ colour uses `$motion.effects`, which a shell's `tokens` block may set): the
 shell's base tokens make `effects` a slower `spring(500, 1)`, and a bar whose
 fill, accent pill and label are themed swaps from a dark palette to a light
 one and back. Each palette root springs along the shell's spring, not the
-design's default (docs/decisions.md eval-rules-3). The box at the start of
+design's default (docs/internal/decisions.md eval-rules-3). The box at the start of
 the row never moves."""
 screen = { width = 320, scale = 1.0 }
 

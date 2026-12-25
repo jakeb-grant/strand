@@ -2,7 +2,7 @@
 //! palette schema (missing roles come from [`Partial::fill`]'s one
 //! derivation table, then the contrast guard).
 //!
-//! Sources (`docs/decisions.md`, wave3-theme):
+//! Sources (`docs/internal/decisions.md`, wave3-theme):
 //!
 //! - `catppuccin:<flavour>` (`mocha`, `macchiato`, `frappe`, `latte`), or
 //!   `catppuccin:<flavour>:<accent>` to pick the accent (default `mauve`).

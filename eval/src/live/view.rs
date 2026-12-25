@@ -4,7 +4,7 @@
 //! model puts it, the frame of the ring being viewed, with the nodes of
 //! that frame's failing findings outlined. The strip is a minimal panel
 //! in the reports' bitmap font, drawn by the sandbox, not by the renderer
-//! under test (docs/decisions.md eval-live).
+//! under test (docs/internal/decisions.md eval-live).
 //!
 //! Everything draws into a premultiplied BGRA buffer (`wl_shm`'s
 //! ARGB8888), so it can be checked offline as well as shown.

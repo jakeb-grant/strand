@@ -3,7 +3,7 @@
 //! Pure, so it is tested without a compositor, and shared by every host
 //! that places surfaces: strand-surface's manager (which re-exports it as
 //! `strand_surface::placement`), eval's driver and the web host
-//! (strand-web), which cannot link Wayland (docs/decisions.md,
+//! (strand-web), which cannot link Wayland (docs/internal/decisions.md,
 //! live-examples).
 
 use crate::{Anchor, Edge, Keyboard, Layer, NodeKind, SurfaceSpec};

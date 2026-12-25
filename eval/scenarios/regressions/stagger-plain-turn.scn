@@ -1,5 +1,5 @@
 id     = "stagger-plain-turn"
-about  = """A finding of the stagger review (docs/decisions.md stagger): a stagger
+about  = """A finding of the stagger review (docs/internal/decisions.md stagger): a stagger
 numbers only the children with an `enter`, mounting into a surface already
 shown as on a surface's first frame. Into a bar already shown, a row with
 `stagger: 40ms` mounts a plain box, three keyed rows with an `enter`, a plain

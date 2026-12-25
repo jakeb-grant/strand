@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # score.sh OUT: scores a proxy session's config (OUT/config, made by
-# prepare.sh) against docs/guide/target-checklist.md: the newcomer
+# prepare.sh) against docs/internal/target-checklist.md: the newcomer
 # test's desk (headless sway, two outputs, STRAND_MOCK=acceptance) runs
 # it, opens the calendar, and reads the inspector's dump
 # (crates/strand/tests/m5/newcomer.rs::agent_proxy_score). Prints each

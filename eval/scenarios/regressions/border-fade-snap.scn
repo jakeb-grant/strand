@@ -1,5 +1,5 @@
 id     = "border-fade-snap"
-about  = """A finding of round 5 (docs/decisions.md border-eps): a border's colour sprang
+about  = """A finding of round 5 (docs/internal/decisions.md border-eps): a border's colour sprang
 under its width's settling tolerance, 0.05 (a pixel's twentieth), so a border
 fading out on `$motion.effects` snapped off from an alpha of 0x08 to 0x0e, a
 step the eye sees, where a fill fading beside it settled by 0.002 (half a step

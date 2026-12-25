@@ -1,2 +1,2 @@
 # Build settings live in Cargo.toml's profiles, one for every agent and CI
-# (docs/decisions.md, wave3-cleanup and ci-speed).
+# (docs/internal/decisions.md, wave3-cleanup and ci-speed).

@@ -4,7 +4,7 @@
 //! Fenwick tree, not quadratic), and a key lookup in a `KeyedVec` is O(1),
 //! not a scan. Correctness lives in `keyed_props.rs`; these fail if the
 //! work regresses to linear key scans or an O(n²) diff, at 2,000 rows (the
-//! benchmark's size, `docs/benchmarks.md`) and 16,000.
+//! benchmark's size, `docs/internal/benchmarks.md`) and 16,000.
 
 use std::cell::Cell;
 use std::hash::{Hash, Hasher};

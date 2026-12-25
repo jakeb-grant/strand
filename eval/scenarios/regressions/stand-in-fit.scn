@@ -1,5 +1,5 @@
 id     = "stand-in-fit"
-about  = """Round 7's stand-in-fit (docs/decisions.md stand-in-fit): a square
+about  = """Round 7's stand-in-fit (docs/internal/decisions.md stand-in-fit): a square
 `fit: cover` art springs to a wide box beside a thin strip of the
 same file, decoded after it. A box springing draws a decode of its
 source at another size until it rests, and that was the newest decode

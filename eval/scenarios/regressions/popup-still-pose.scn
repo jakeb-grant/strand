@@ -1,5 +1,5 @@
 id     = "popup-still-pose"
-about  = """A finding of eval-local's triage (docs/decisions.md eval-local), fixed in
+about  = """A finding of eval-local's triage (docs/internal/decisions.md eval-local), fixed in
 eval-r3: a `trigger: hover` popup whose card has `enter { opacity: 1 }`, a pose at
 the card's own value, so its mirrored exit moves nothing either. The pointer
 opens it and leaves; logic closes it (`pop.open` is false again: `#flag` is back

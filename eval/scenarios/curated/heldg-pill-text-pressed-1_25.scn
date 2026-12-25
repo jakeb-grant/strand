@@ -1,5 +1,5 @@
 id     = "heldg-pill-text-pressed-1_25"
-about  = """Held-out set G's false alarms, written small (docs/decisions.md
+about  = """Held-out set G's false alarms, written small (docs/internal/decisions.md
 eval-rules-5), at scale 1.25: a pill whose width springs from 90 to 150
 while its text changes to a longer one, cut with an ellipsis while the
 pill is narrower (a content change is a step: its width snaps to the new

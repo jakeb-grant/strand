@@ -1,6 +1,6 @@
 id     = "tiles-scale-1_25"
 about  = """Boxes that touch in layout touch on screen at a fractional scale
-(docs/decisions.md wave3-pixels: a box's edges depend only on where they
+(docs/internal/decisions.md wave3-pixels: a box's edges depend only on where they
 fall, so two boxes sharing an edge share its physical pixel): at scale 1.25
 a segmented control of three tiles that `grow` into a 100 px row (33, 34
 and 33 px, flush, no gap) sits on its own background, followed by a row of

@@ -1,5 +1,5 @@
 id     = "shrink-keeps-edge"
-about  = """A finding of round 5 (docs/decisions.md bottom-osd-shrink): a content-sized
+about  = """A finding of round 5 (docs/internal/decisions.md bottom-osd-shrink): a content-sized
 surface held at its larger size while a row leaves is laid out where its
 smaller box will be, and the compositor keeps its anchored edge as it shrinks
 (popup-shrink), so what stays should not move on screen. But the pass in the

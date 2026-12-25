@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The viewer in a real browser (docs/eval.md, "The viewer in a browser";
-# docs/decisions.md eval-viewer-browser): headless Chromium in a pinned
+# docs/internal/decisions.md eval-viewer-browser): headless Chromium in a pinned
 # Playwright image loads each report page from file://, with no network,
 # drives every mode (scripts/eval/viewer_check.py) and fails on any
 # console error, uncaught exception, failed request or broken mode.

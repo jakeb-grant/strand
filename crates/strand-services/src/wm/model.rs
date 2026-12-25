@@ -90,7 +90,7 @@ pub struct Workspace {
     /// window's change (a title) is also an `Update` of its workspace in
     /// the stream. Accepted for now (a handful of windows per workspace);
     /// a store may instead derive this list from `windows.all` by
-    /// `workspace` (docs/decisions.md, wave4-wm).
+    /// `workspace` (docs/internal/decisions.md, wave4-wm).
     pub windows: Vec<Window>,
 }
 

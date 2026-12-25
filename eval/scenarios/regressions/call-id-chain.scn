@@ -1,5 +1,5 @@
 id     = "call-id-chain"
-about  = """A finding of eval-finish's review (docs/decisions.md eval-finish): an `id:`
+about  = """A finding of eval-finish's review (docs/internal/decisions.md eval-finish): an `id:`
 on a component call names its root element (m6-w2-language), and the root
 shares the call's state, so every `id:` in a chain of calls names it, and a
 root's own `id:` does not hide its call's. The knob is a component whose

@@ -231,7 +231,7 @@ impl Forward {
     /// every node). A surface sized to its content resizes whenever its
     /// text changes width (a popup's `pct(cpu.usage)` going from `9%`
     /// to `10%`); nobody measuring it, that wakes logic for nothing
-    /// (`docs/decisions.md`, laptop-trim). A node watched later gets
+    /// (`docs/internal/decisions.md`, laptop-trim). A node watched later gets
     /// its size from the renderer's layout facts at once.
     pub(crate) fn configured(
         &self,
@@ -2953,7 +2953,7 @@ mod tests {
     /// width (a popup's `pct(cpu.usage)` crossing `10%` on a quiet
     /// machine); logic hears of the size only once a binding reads it
     /// (`Prop::Watch`), so a cpu sample wakes it once, not twice
-    /// (`docs/decisions.md`, laptop-trim). Independent of the machine:
+    /// (`docs/internal/decisions.md`, laptop-trim). Independent of the machine:
     /// the widths are the ones `5%` and `13%` take in the test font.
     #[test]
     fn an_unread_surface_size_does_not_wake_logic() {
@@ -3745,7 +3745,7 @@ mod tests {
         );
     }
 
-    /// (caret, docs/decisions.md caret) A focused input's caret blinks on
+    /// (caret, docs/internal/decisions.md caret) A focused input's caret blinks on
     /// the main thread alone: the renderer's own wake runs `update`, the
     /// surface paints a frame per turn (18 over 10.8 s, then none), and
     /// logic hears nothing of it, neither layout facts nor anything else.

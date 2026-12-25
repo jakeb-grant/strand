@@ -1,5 +1,5 @@
 id     = "reopen-enters"
-about  = """A finding of round 7's owner-shell triage (docs/decisions.md launcher-reopen):
+about  = """A finding of round 7's owner-shell triage (docs/internal/decisions.md launcher-reopen):
 a panel's content is frozen while it is hidden, not unmounted (decisions.md
 wave2-vm), so when a sheet that was closed opens again nothing in it is
 created and nothing played its enter pose: the card a sheet holds under

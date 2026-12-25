@@ -34,7 +34,7 @@ its own (`eval/Cargo.toml`), outside the root workspace, so `--workspace`
 builds, `affected` and the shipped binary never see it. It reads
 strand-render through its `eval-hooks` feature, and its surface leg runs
 strand-surface against the fake compositor strand-fake-wayland, which is
-only ever a dev-dependency of the root's crates. docs/decisions.md
+only ever a dev-dependency of the root's crates. docs/internal/decisions.md
 (`eval-sandbox`) records why each part is the way it is.
 
 ## Quick start
@@ -420,7 +420,7 @@ run/). What the shell's main thread does when logic's diff arrives, the
 loop wakes, an input event comes, a surface is attached, configured or
 detached, or a frame is painted is one function per reaction in
 strand-render, `strand_render::host_loop`, and the driver runs the same
-functions (docs/decisions.md eval-host-loop): the order inside each
+functions (docs/internal/decisions.md eval-host-loop): the order inside each
 (observe, apply, settle, the input wake, update, sync, the after-paint
 facts and wakes) is the shell's by construction, and `eval/tests/drift.rs`
 fails if the driver takes one of their steps by hand. After each reaction
@@ -2196,7 +2196,7 @@ raster_px, items, records, layout_passes, layout_nodes, text_pending,
 text_held) and its wall times (flatten_us, text_wait_us, raster_us).
 `bench` reads one or more runs and prints, per scenario, the p50, p95 and
 max (nearest rank) of each, as a markdown table ready for
-docs/benchmarks.md:
+docs/internal/benchmarks.md:
 
 ```text
 scripts/container/run.sh eval bench target/eval/latest --out target/eval/bench.md

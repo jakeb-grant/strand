@@ -24,7 +24,7 @@ struct Daemon {
 /// A private session bus. Skips (returns `None`) when `dbus-daemon` is not
 /// installed, unless `STRAND_REQUIRE_DBUS` is set: there the portal tier
 /// must run, not pass silently. (CI setting it, and installing `dbus`, is
-/// an integration change outside this crate; see docs/decisions.md.)
+/// an integration change outside this crate; see docs/internal/decisions.md.)
 fn daemon() -> Option<Daemon> {
     let dir = tempfile::tempdir().unwrap();
     Some(Daemon {

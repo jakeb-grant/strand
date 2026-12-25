@@ -2,7 +2,7 @@
 
 Rust toolkit for Wayland shells. `docs/design.md` is the source of truth for
 behaviour, syntax and budgets; `docs/architecture.md` fixes the crate
-boundaries and cross-crate interfaces; `docs/features.md` is the feature
+boundaries and cross-crate interfaces; `docs/internal/features.md` is the feature
 checklist every milestone is measured against. If code and those docs
 disagree, the docs win unless you update them in the same commit with a
 reason.
@@ -12,7 +12,7 @@ reason.
 - Stay true to the design doc. Do not invent syntax or drop features; when
   the doc is ambiguous, pick the reading most consistent with its stated
   principles ("does it remove a concept, or add one?") and record the
-  decision in `docs/decisions.md` (one dated paragraph per decision).
+  decision in `docs/internal/decisions.md` (one dated paragraph per decision).
 - Work only inside the crates your task owns. Cross-crate interface changes
   go through `docs/architecture.md`.
 - Add third-party dependencies in the owning crate's `Cargo.toml` with an
@@ -22,11 +22,11 @@ reason.
   (files, Wayland, D-Bus). Tests may unwrap.
 - No `todo!()` in committed code. Unimplemented paths return a typed error.
 - Every feature lands with tests. Rendering lands with offline PNG tests.
-- Tick `docs/features.md` boxes for features you finish, with the test that
+- Tick `docs/internal/features.md` boxes for features you finish, with the test that
   proves them.
 - A citation of `owner-testing.md` ("bug N", "gap N") means the retired file
   as it is at 3c11916b: `git show 3c11916b:docs/owner-testing.md`.
-- `scripts/decisions-index.sh` lists `docs/decisions.md`'s tracks with their
+- `scripts/decisions-index.sh` lists `docs/internal/decisions.md`'s tracks with their
   dates and first lines; grep it to find a track.
 
 ## Checks

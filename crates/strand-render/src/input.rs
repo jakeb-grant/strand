@@ -1174,7 +1174,7 @@ impl Router {
     /// Reads `now` in place of the wall clock (`None`: the wall clock
     /// again): hover delays and grace run on the time of a host that
     /// runs on a virtual clock, the evaluation sandbox's and the web
-    /// host's (docs/decisions.md eval-sandbox, live-examples).
+    /// host's (docs/internal/decisions.md eval-sandbox, live-examples).
     pub fn set_now(&mut self, now: Option<Instant>) {
         self.now = now;
     }

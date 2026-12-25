@@ -1,4 +1,4 @@
-//! A live session (docs/eval.md, "Live sandbox"; docs/decisions.md
+//! A live session (docs/eval.md, "Live sandbox"; docs/internal/decisions.md
 //! eval-live): a scenario written as it runs. What the owner does (a
 //! knob, the pointer on the stage, a step typed in) is a step; the clock
 //! running between two of them is the `rest` or `frames N` that runs the

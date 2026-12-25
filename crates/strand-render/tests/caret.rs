@@ -1,4 +1,4 @@
-//! (caret, docs/decisions.md caret) A focused `input`'s caret blinks as a
+//! (caret, docs/internal/decisions.md caret) A focused `input`'s caret blinks as a
 //! desktop's does: shown 600 ms, hidden 600 ms, shown again at once on a
 //! key, a caret move, a text change or focus gained, and steady after
 //! 10 s without one. The render thread alone redraws it, a turn damages

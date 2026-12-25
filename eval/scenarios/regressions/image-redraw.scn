@@ -1,5 +1,5 @@
 id     = "image-redraw"
-about  = """Round 7's image-redraw (docs/decisions.md image-redraw): a cover
+about  = """Round 7's image-redraw (docs/internal/decisions.md image-redraw): a cover
 image in a rounded clip box whose size springs is drawn from a decode at
 another size, scaled over the box's own fill, beside a thumbnail and an
 icon that spring too. A partial repaint clips to the

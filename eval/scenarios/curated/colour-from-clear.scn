@@ -1,7 +1,7 @@
 id     = "colour-from-clear"
 about  = """Colours that spring from and to transparent (design.md "Springs
 everywhere": `$motion.effects` for colour; colours spring in OKLab with alpha
-premultiplied, docs/decisions.md eval-rules): a chip's fill and border and a
+premultiplied, docs/internal/decisions.md eval-rules): a chip's fill and border and a
 word's text colour spring in from fully transparent black and back out, and
 a swatch beside them springs from blue to yellow and back. A fade keeps its
 colour's hue the whole way (it never passes through a darker, olive one),

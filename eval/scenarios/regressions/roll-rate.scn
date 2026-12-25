@@ -1,5 +1,5 @@
 id     = "roll-rate"
-about  = """A finding of round 4 (docs/decisions.md roll-rate): motion follows time,
+about  = """A finding of round 4 (docs/internal/decisions.md roll-rate): motion follows time,
 not the frame rate (design.md "Testing": the injectable 60 Hz and 144 Hz frame
 clock). A `roll: true` number on the default spring rolled for 233 ms at 60 Hz
 and 174 ms at 144 Hz, while a 300 ms tween rolled 300 ms at both: a spring's

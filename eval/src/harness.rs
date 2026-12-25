@@ -4,7 +4,7 @@
 //! (logic's diff arriving, the loop waking, an input event, a surface
 //! attached, configured or detached, a frame painted) is the shell's own
 //! code, `strand_render::host_loop`, run with the driver's side behind
-//! `LoopHost` and `LoopSync` (docs/decisions.md, eval-host-loop); what is
+//! `LoopHost` and `LoopSync` (docs/internal/decisions.md, eval-host-loop); what is
 //! the driver's own is when they run, and its surfaces.
 //!
 //! After each reaction the loop turns ([`Harness::turn`]): a wake the

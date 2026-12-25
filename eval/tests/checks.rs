@@ -1919,7 +1919,7 @@ fn a_report_round_trips_through_json() {
     assert_eq!(back, r);
 }
 
-// --- what scenarios on the product showed (docs/decisions.md eval-sandbox)
+// --- what scenarios on the product showed (docs/internal/decisions.md eval-sandbox)
 
 /// The box after an exiting one (`exit` mirroring its `enter`): the
 /// ghost holds its slot while it leaves and two boxes mount before it,

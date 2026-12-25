@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The evaluation sandbox stays out of the product (docs/decisions.md
+# The evaluation sandbox stays out of the product (docs/internal/decisions.md
 # eval-sandbox; docs/architecture.md, "Crate graph"):
 #
 #   (a) no Cargo.toml of the root workspace (the root's, crates/**) names
@@ -12,7 +12,7 @@
 #       crates/strand-render/src (the count is printed, so growth shows in
 #       review);
 #   (d) the surface leg's compositor, strand-fake-wayland (its commit log
-#       and vblank mode, docs/decisions.md eval-surface-leg), is only ever
+#       and vblank mode, docs/internal/decisions.md eval-surface-leg), is only ever
 #       a dev-dependency of a root crate: no `[dependencies]` or
 #       `[build-dependencies]` table (target-specific ones included)
 #       names it, so no product build links it.

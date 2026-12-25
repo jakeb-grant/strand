@@ -179,7 +179,7 @@ jobs:
         run: scripts/container/prior-run.sh
 
   # The checks of every push, split into jobs that run side by side (the
-  # single `check` job took about 23 min; docs/decisions.md, laptop-ci).
+  # single `check` job took about 23 min; docs/internal/decisions.md, laptop-ci).
   # Each job starts from .github/actions/setup, and all but `wasm` run their
   # commands in the image, through run.sh as on the laptop.
   # scripts/container/ci.sh runs the same steps in order, in one container.

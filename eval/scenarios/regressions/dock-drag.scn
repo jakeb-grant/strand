@@ -1,5 +1,5 @@
 id     = "dock-drag"
-about  = """Round 7's dock-drag (docs/decisions.md dock-drag): a dock on a 75 Hz
+about  = """Round 7's dock-drag (docs/internal/decisions.md dock-drag): a dock on a 75 Hz
 output whose pins are reordered by dragging (design.md "Input and
 structure": `drag: pin` on the source, `on drop` on the target), the web
 pin wearing a count badge that overhangs the next pin. Two things were

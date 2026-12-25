@@ -1,5 +1,5 @@
 id     = "text-exit-squeeze"
-about  = """A finding of round 5 (docs/decisions.md bar-blank-on-exit): a text whose exit
+about  = """A finding of round 5 (docs/internal/decisions.md bar-blank-on-exit): a text whose exit
 mirrors `enter { opacity: 0; width: 0 }` (design.md "Poses") was laid out at
 each width its exit squeezed it to and wrapped there, letter by letter, into
 a column up to 750 px tall: the split's end grew past the bar and pushed every

@@ -4,7 +4,7 @@
 //! marks and actions; the real service adds nothing the language sees.
 //! No field carries a level: the peak meters are the stream the
 //! `spectrum` element (M4, `spectrum(AudioDevice -> source)`) will drive,
-//! subscribed by its source device (docs/decisions.md, wave4-wm (audio):
+//! subscribed by its source device (docs/internal/decisions.md, wave4-wm (audio):
 //! levels reach the language through the `spectrum` element).
 
 /// See the module docs (the text lives in `strand-services-schema`).

@@ -1,5 +1,5 @@
 //! Font weights against the faces a family has (CSS `font-synthesis-weight`,
-//! docs/decisions.md "wave3-theme (review 3)" and "wave4-core: faux bold
+//! docs/internal/decisions.md "wave3-theme (review 3)" and "wave4-core: faux bold
 //! reviewed"). design.md's `$font.ui` is Inter 500 and `$font.title` Inter
 //! 600; where Inter is missing, the sans that stands in for it usually has
 //! only a 400 and a 700 face. A 500 label draws the 400 face as it is; a

@@ -485,7 +485,7 @@ fn check(case: &Case) -> Result<(), TestCaseError> {
         if !case.writers() {
             // Effects ran at most once, always when an input changed. (A
             // value written and restored within one tick may re-run an
-            // effect; see docs/decisions.md.)
+            // effect; see docs/internal/decisions.md.)
             for (e, reads) in effects.iter().enumerate() {
                 let changed = reads.iter().any(|&i| prev[i] != now[i]);
                 let ran = logs[e].borrow().len() - runs_before[e];

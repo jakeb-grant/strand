@@ -1,6 +1,6 @@
 //! The palette schema: Material 3 system colour roles under Strand's
 //! names, 1:1 (design.md, "Token model: three tiers"; the name table is
-//! `docs/decisions.md`, wave2-check round 2), then the 13 hue roles
+//! `docs/internal/decisions.md`, wave2-check round 2), then the 13 hue roles
 //! (design.md, "Hue roles"; decisions.md m5-tools), which have no
 //! Material 3 name.
 

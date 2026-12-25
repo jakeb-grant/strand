@@ -25,7 +25,7 @@ impl Direction {
     /// The direction of a node with this `media.class`, if it is an audio
     /// device. `Audio/Duplex` counts as a sink only: its playback side is
     /// what a volume control moves, and one node is one item (so a duplex
-    /// node is never `audio.source`; docs/decisions.md, wave4-wm (audio)).
+    /// node is never `audio.source`; docs/internal/decisions.md, wave4-wm (audio)).
     pub fn of_media_class(class: &str) -> Option<Self> {
         match class {
             "Audio/Sink" | "Audio/Duplex" => Some(Self::Sink),

@@ -3,7 +3,7 @@ about  = """A content-sized popup (no width or height of its own) under a bar bu
 whose card's height springs taller and back (`~ spring(500, 0.8)`): the popup's
 surface takes its content's size, growing at once to the taller one so the card
 springs inside it, and held at that size while the card springs shorter, until
-it settles (docs/decisions.md popup-shrink); the card's last row rides its
+it settles (docs/internal/decisions.md popup-shrink); the card's last row rides its
 bottom edge. The rows above it stay still;
 the bar's other button never moves."""
 screen = { width = 320, scale = 1.0 }

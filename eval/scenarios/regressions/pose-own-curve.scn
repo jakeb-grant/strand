@@ -1,5 +1,5 @@
 id     = "pose-own-curve"
-about  = """A finding of round 4 (docs/decisions.md pose-transition): `exit { opacity: 0
+about  = """A finding of round 4 (docs/internal/decisions.md pose-transition): `exit { opacity: 0
 ~ ease(linear, 200ms) }` parsed, and its `~` was never read: the exit faded on
 `$motion.effects`, the prop's default. design.md defines `~` per prop ("Override
 per prop with `~`") and a pose as where a node moves from or to, so a `~` inside

@@ -1421,7 +1421,7 @@ impl BusyRoot {
 }
 
 /// (replayfix) The changes ring's arena as a busy session filled it:
-/// printed for the measurement (docs/decisions.md replayfix), and the
+/// printed for the measurement (docs/internal/decisions.md replayfix), and the
 /// bytes per minute.
 fn arena_use(d: &flight::Dump) -> f64 {
     let written = d.arena_first + d.arena.len() as u64;

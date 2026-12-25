@@ -1,5 +1,5 @@
 id     = "cross-surface-morph"
-about  = """A finding of round 6's held-out set F (docs/decisions.md cross-surface-morph):
+about  = """A finding of round 6's held-out set F (docs/internal/decisions.md cross-surface-morph):
 design.md's "the bar's media pill becomes the media panel", written as a shell
 writes it: a bar pill and the card of a panel written `open: shown` share
 `morph: "media"`. Only a node created on a shown surface entered, so the card,

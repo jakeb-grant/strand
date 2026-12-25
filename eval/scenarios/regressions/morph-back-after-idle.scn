@@ -1,5 +1,5 @@
 id     = "morph-back-after-idle"
-about  = """A finding of round 8 (docs/decisions.md morph-memory): render
+about  = """A finding of round 8 (docs/internal/decisions.md morph-memory): render
 remembers where a `morph` name was drawn, and a box on screen is a partner
 however long ago its surface painted it; but a box whose surface went was dated
 by that surface's last frame. A panel left open and idle (it paints nothing)

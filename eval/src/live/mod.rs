@@ -1,5 +1,5 @@
 //! `strand-eval live <file>` (docs/eval.md, "Live sandbox";
-//! docs/decisions.md eval-live): a config (or a `.scn`) in a window, run
+//! docs/internal/decisions.md eval-live): a config (or a `.scn`) in a window, run
 //! by the sandbox's driver on its virtual clock at a chosen speed, to
 //! build and judge animation and effect interactions by eye.
 //!
