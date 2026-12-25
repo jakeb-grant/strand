@@ -87,17 +87,15 @@ scripts/container/run.sh affected     # the tests of the crates you changed
 
 CI runs the whole suite on the pull request.
 
-## Contributions written with AI
+## Answering for what you submit
 
-Strand is written with heavy use of AI coding tools, under one person's
-design and review, so nothing here forbids them. The rule is about who
-answers for the work:
+Which tools you write with is your business, AI tools included. What
+matters is who answers for the work:
 
-- Say in the pull request that AI was used, and for what.
 - Submit only what you have read, understood and run. A pull request
   whose author cannot explain it is closed.
-- Write issues and comments yourself. Generated text pasted into the
-  tracker unread wastes the one maintainer's time.
+- Write issues and comments yourself. Text pasted into the tracker
+  unread wastes the one maintainer's time.
 
 ## Licence
 
