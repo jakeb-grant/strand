@@ -206,9 +206,16 @@ whole (decisions.md ipc-large-answer, audit-ipc-turn-backlog).
   newest four replaced (`lock::Secrets`, zeroized); values under 4 bytes
   are never matched. A password input is mounted while strand-compiler's
   `Instance::is_password_input` says so: `Secrets` prunes by it after
-  each step, since a `Remove` names only a removed subtree's top. Residual risk: up to four recent passwords outlive
-  the lock in memory and in a core dump (`LimitCORE=0` avoids the
-  latter).
+  each step, since a `Remove` names only a removed subtree's top. Residual risk: a password typed into a config's field is ordinary
+  text in the process while the field holds it (the VM's value, the
+  scene's prop, the inspector's own list), and up to four recent ones
+  outlive the lock in memory. (public-release review) From the first
+  lock or password field shown, strand sets its own soft `RLIMIT_CORE`
+  to 0 (`strand_services::child::core_off`; a program it starts gets
+  the inherited limit back), so a crash leaves no core dump holding
+  them where the limit is honoured: a file pattern, and
+  systemd-coredump. `LimitCORE=0` in the unit covers a crash before
+  that.
 - **Supervisor.** If the process dies while locked, the compositor keeps
   the session locked with no password field until strand starts again;
   strand ships no supervisor, so a session using the lock must run one.
@@ -939,8 +946,8 @@ files 0600):
 | `history.json` | each `graph` history (`Instance::histories`) on the boot clock; always written |
 | `drawn.json` | each surface's nodes as last drawn (`Renderer::drawn_nodes`) |
 | `nodes.json` | origin, id and key of each node the input ring names and each surface root |
-| `frames/<n>-<namespace or popup>.png` | each surface's last frame |
-| `config/`, `files/<absolute path>` | the config and every other file read (2 MiB each, 16 MiB in all; the rest in `missing`) |
+| `frames/<n>-<namespace or popup>.png` | each surface's last frame; (public-release review) none for a surface with a `type: password` input mounted on it, whose `surfaces` entry says `"withheld"` (the field draws a bullet for each character) |
+| `config/`, `files/<absolute path>` | the config and every other file read (2 MiB each, 16 MiB in all; the rest in `missing`); (public-release review) a file an `image`, `svg` or `lottie` names is among them only when it decoded as one, since such a path can be another program's choice (a notification's `image-path`) |
 | `replay/` | written later by `strand replay` or `scripts/report-view.sh` |
 
 The bundle is written as `reports/.<stamp>-<n>.partial` and renamed once
@@ -3553,7 +3560,9 @@ itself.
     conversation open; `LockSignal::wake` (each key and pointer event on
     a shown lock) restarts one stuck on a prompt PAM asked after
     `READER_WAIT` (2 s) (decisions.md m6-lock). The password is a
-    `strand_auth::Password` from arrival, wiped once sent. A success
+    `strand_auth::Password` from arrival at the service, that copy wiped
+    once sent (the copies logic made on its way are ordinary text,
+    "Residual risk" above). A success
     hands the `UnlockToken` to the `auth::UnlockSink` set by
     `auth::configure(AuthConfig { .. })`, which passes it to the
     surface manager's unlock (a conversation with no password in it, a

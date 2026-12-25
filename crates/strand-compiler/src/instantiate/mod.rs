@@ -1960,8 +1960,8 @@ impl Instance {
 
     /// The compositor's report on the session lock (the binary's
     /// `ToLogic::LockState`). At `Unlocking` (or an `Unlocked` with no
-    /// exit before it) the runtime writes each `lock`'s two-way `open`
-    /// false; see `lock.rs`. The change lands with the next tick.
+    /// exit before it), and at a refusal, the runtime writes each
+    /// `lock`'s two-way `open` false; see `lock.rs`. The change lands with the next tick.
     pub fn set_session_lock(&self, state: SessionLock) {
         let Some(track) = self.ctx.lock.borrow().clone() else {
             return;

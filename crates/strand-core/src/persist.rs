@@ -1251,7 +1251,7 @@ fn write_file(
     body.extend_from_slice(value);
     let temp = temp_next_to(dir, file);
     let written = (|| {
-        let mut f = fs::File::create(&temp)?;
+        let mut f = create_private(&temp)?;
         f.write_all(&body)?;
         f.sync_all()?;
         observe.report(file, file, Some(&body));
@@ -1331,6 +1331,21 @@ pub(crate) fn sweep_temps(dir: &Path, only: Option<&str>) {
             let _ = fs::remove_file(e.path());
         }
     }
+}
+
+/// (public-release review) A new file readable only by the user: a
+/// persisted value can be a notification's body or a list of copied
+/// text, and its directory is private only when Strand made it (one
+/// made by hand, or restored from a backup, has the modes it was given).
+fn create_private(path: &Path) -> std::io::Result<fs::File> {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(not(target_family = "wasm"))]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    o.open(path)
 }
 
 /// Create `dir` (and parents) readable only by the user.

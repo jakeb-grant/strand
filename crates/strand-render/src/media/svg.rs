@@ -344,11 +344,13 @@ pub struct SvgSource {
 
 impl SvgSource {
     /// (report) The local file this node draws, if its source is one
-    /// that exists (`Renderer::image_sources`).
+    /// that exists and parsed as an SVG (`Renderer::image_sources`): a
+    /// report copies the file, and a source may be a path another
+    /// program chose, of a file that is no picture.
     pub(crate) fn local_file(&self) -> Option<std::path::PathBuf> {
         let s = self.inner.lock().ok()?;
         let p = crate::image::local_path(&s.source);
-        (!s.source.is_empty() && p.is_file()).then_some(p)
+        (!s.source.is_empty() && s.doc.is_some() && p.is_file()).then_some(p)
     }
 
     /// (M6) Files changed on disk: true if this node's source is one of

@@ -407,31 +407,72 @@ fn entries(
     out
 }
 
+/// (public-release review) How many directory entries one lookup under an
+/// item's `IconThemePath` reads before it gives up: an app's own icon
+/// directory holds a few dozen, and one that holds more than this (`/`,
+/// a home directory) is not searched to its end each time the item's
+/// icon changes.
+const THEME_ENTRIES: usize = 4096;
+
+/// (public-release review) `name` is one file's name, as an icon name is:
+/// not a path (an absolute one would replace the directory it is joined
+/// to, a `..` would leave it).
+fn plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\0']) && name != "." && name != ".."
+}
+
 /// An icon named `name` the app ships under `theme` (its
-/// `IconThemePath`), searched a few levels deep.
+/// `IconThemePath`), searched a few levels deep. (public-release review)
+/// Any program on the session bus names both, so the search stays inside
+/// `theme`: only a plain name is looked for ([`plain_name`]), a
+/// directory that is a symbolic link is not entered (a link out of the
+/// tree, or back up it), and at most [`THEME_ENTRIES`] entries are read.
 fn themed_icon(theme: &Path, name: &str) -> Option<PathBuf> {
-    fn walk(dir: &Path, name: &str, depth: usize) -> Option<PathBuf> {
+    themed_icon_within(theme, name, THEME_ENTRIES)
+}
+
+/// [`themed_icon`], reading at most `entries` directory entries.
+fn themed_icon_within(theme: &Path, name: &str, entries: usize) -> Option<PathBuf> {
+    fn walk(dir: &Path, name: &str, depth: usize, left: &mut usize) -> Option<PathBuf> {
         for ext in ["png", "svg", "xpm"] {
             let p = dir.join(format!("{name}.{ext}"));
             if p.is_file() {
                 return Some(p);
             }
         }
-        if depth == 0 {
+        if depth == 0 || *left == 0 {
             return None;
         }
-        let mut dirs: Vec<PathBuf> = std::fs::read_dir(dir)
-            .ok()?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        for entry in std::fs::read_dir(dir).ok()? {
+            if *left == 0 {
+                break;
+            }
+            *left -= 1;
+            // The entry's own type: a link to a directory is a link.
+            if let Ok(e) = entry
+                && e.file_type().is_ok_and(|t| t.is_dir())
+            {
+                dirs.push(e.path());
+            }
+        }
         dirs.sort();
         // Larger sizes sort later; prefer scalable, then the largest.
         dirs.reverse();
-        dirs.iter().find_map(|d| walk(d, name, depth - 1))
+        dirs.iter().find_map(|d| walk(d, name, depth - 1, left))
     }
-    walk(theme, name, 4)
+    if !plain_name(name) {
+        return None;
+    }
+    let mut left = entries;
+    let found = walk(theme, name, 4, &mut left);
+    if found.is_none() && left == 0 {
+        log::debug!(
+            "tray: {} holds too much to search for the icon {name}",
+            theme.display()
+        );
+    }
+    found
 }
 
 /// The largest pixmap of an `a(iiay)` property, as a PNG file.
@@ -1528,5 +1569,102 @@ mod tests {
         let bytes = zbus::zvariant::to_bytes(ctxt, &p).unwrap();
         let (p, _): (MenuProps, _) = bytes.deserialize().unwrap();
         assert_eq!(shortcut(&p).as_deref(), Some("Control+S"));
+    }
+
+    /// An item's properties as it would answer `GetAll`.
+    fn item(pairs: &[(&str, &str)]) -> ItemProps {
+        let p: std::collections::HashMap<&str, Value<'_>> =
+            pairs.iter().map(|(k, v)| (*k, Value::from(*v))).collect();
+        let ctxt = zbus::zvariant::serialized::Context::new_dbus(zbus::zvariant::LE, 0);
+        let bytes = zbus::zvariant::to_bytes(ctxt, &p).unwrap();
+        let (p, _): (ItemProps, _) = bytes.deserialize().unwrap();
+        p
+    }
+
+    /// (public-release review) Any program on the session bus names an
+    /// item's `IconThemePath` and its icon: the lookup stays inside that
+    /// directory, and a name that is a path is not joined to it.
+    #[test]
+    fn an_items_icon_is_looked_for_only_inside_its_theme_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let theme = dir.path().join("theme");
+        let sized = theme.join("hicolor/22x22/apps");
+        std::fs::create_dir_all(&sized).unwrap();
+        std::fs::write(sized.join("app-tray.png"), b"").unwrap();
+        let shows = |name: &str| {
+            icon(&item(&[
+                ("IconThemePath", theme.to_str().unwrap()),
+                ("IconName", name),
+            ]))
+            .0
+        };
+        // The app's own icon, a few levels deep; a name it does not ship
+        // is left to the icon theme.
+        assert_eq!(
+            themed_icon(&theme, "app-tray"),
+            Some(sized.join("app-tray.png"))
+        );
+        assert_eq!(
+            shows("app-tray"),
+            sized.join("app-tray.png").to_str().unwrap()
+        );
+        assert_eq!(shows("network-wireless"), "network-wireless");
+
+        // A name that is a path: absolute, it would replace the
+        // directory; with `..`, leave it.
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.png"), b"").unwrap();
+        let absolute = outside.join("secret");
+        for name in [
+            absolute.to_str().unwrap(),
+            "../outside/secret",
+            "hicolor/22x22/apps/app-tray",
+            "..",
+            ".",
+            "",
+        ] {
+            assert!(!plain_name(name), "{name:?}");
+            assert_eq!(themed_icon(&theme, name), None, "{name:?}");
+        }
+        // An item whose icon is a file's whole path still shows it, as
+        // given (`image` takes a path).
+        let whole = outside.join("secret.png");
+        assert_eq!(shows(whole.to_str().unwrap()), whole.to_str().unwrap());
+
+        // A directory that is a link is not entered: out of the tree, or
+        // back up it.
+        std::os::unix::fs::symlink(&outside, theme.join("zz-link")).unwrap();
+        assert_eq!(themed_icon(&theme, "secret"), None);
+        std::os::unix::fs::symlink(&theme, sized.join("up")).unwrap();
+        assert_eq!(themed_icon(&theme, "no-such-icon"), None);
+        // An icon that is a link to another is still one (themes name an
+        // icon twice so).
+        std::os::unix::fs::symlink(sized.join("app-tray.png"), sized.join("app-alias.png"))
+            .unwrap();
+        assert_eq!(
+            themed_icon(&theme, "app-alias"),
+            Some(sized.join("app-alias.png"))
+        );
+    }
+
+    /// (public-release review) A theme path that is no icon directory
+    /// (`/`, a home directory) is not read to its end: the lookup stops
+    /// once it has read its count of entries.
+    #[test]
+    fn a_theme_path_is_searched_only_so_far() {
+        let dir = tempfile::tempdir().unwrap();
+        // One entry a level: `a`, `a/b`, `a/b/c`, and the icon in `c`.
+        let deep = dir.path().join("a/b/c");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join("deep.svg"), b"").unwrap();
+        assert_eq!(
+            themed_icon_within(dir.path(), "deep", 3),
+            Some(deep.join("deep.svg"))
+        );
+        // Two entries read (`a`, then `b`): `c` is never listed.
+        assert_eq!(themed_icon_within(dir.path(), "deep", 2), None);
+        assert_eq!(themed_icon_within(dir.path(), "deep", 0), None);
+        assert_eq!(themed_icon(dir.path(), "deep"), Some(deep.join("deep.svg")));
     }
 }

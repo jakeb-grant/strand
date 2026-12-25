@@ -4958,3 +4958,33 @@ fn the_see_through_permits_only_name_value_and_buffer_options() {
         "add `permit exec \"/tmp/env\"` at the top level"
     );
 }
+
+/// (public-release review) A `file`'s `run:` is an expression, and its
+/// program is checked where it is written out: a `permit exec` that
+/// lists programs refuses a `run:` whose program is computed (a state,
+/// a choice between two lists), since no list can name it; a bare
+/// `permit exec`, which allows every program, allows that one too.
+#[test]
+fn a_computed_run_program_needs_a_bare_permit() {
+    let with = |permit: &str, run: &str| {
+        codes(&format!(
+            "{permit}state prog: text = \"true\"\nstate on: bool = true\n\
+             file \"~/.cache/x\" {{ text: \"x\"; run: {run} }}\n"
+        ))
+    };
+    for run in [
+        "[prog, \"-a\"]",
+        "on ? [\"true\"] : [\"false\"]",
+        "[\"env\", prog]",
+    ] {
+        assert_eq!(
+            with("permit exec \"true\"\n", run),
+            ["check::no_permit"],
+            "{run}"
+        );
+        assert!(with("permit exec\n", run).is_empty(), "{run}");
+        assert_eq!(with("", run), ["check::no_permit"], "{run}");
+    }
+    // Written out, the one named is allowed and its arguments are free.
+    assert!(with("permit exec \"true\"\n", "[\"true\", prog]").is_empty());
+}

@@ -268,6 +268,39 @@ to repeat while held, which sway and niri do already), and
 `allow-when-locked=true` in niri. Your compositor's own documentation
 has the rest.
 
+### If your config locks the screen
+
+A config with a `lock` should be started by something that starts
+Strand again when it dies. The compositor keeps a locked session
+locked when its locker goes away, so with Strand gone there is no
+password field until it runs again. A systemd user unit does it:
+
+```ini
+[Unit]
+Description=Strand shell
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/strand run
+Restart=on-failure
+RestartSec=100ms
+RestartSteps=5
+RestartMaxDelaySec=2s
+LimitCORE=0
+
+[Install]
+WantedBy=graphical-session.target
+```
+
+Save it as `~/.config/systemd/user/strand.service`, and have the
+compositor start it with `systemctl --user start strand.service` in
+place of `strand run`. The Strand it starts again finds the session
+locked and shows a built-in password field. On Hyprland, also turn on
+its `misc:allow_session_lock_restore` option, which lets a new locker
+take over a session whose locker died.
+
 The shell connects to the display `WAYLAND_DISPLAY` names, and the
 commands above reach it through a socket in `$XDG_RUNTIME_DIR` named
 for that display (`strand-wayland-1.sock`). Its log then goes wherever

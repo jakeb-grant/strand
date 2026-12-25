@@ -390,8 +390,9 @@ prim!(
 /// A secret answer (`auth.submit`, `polkit.respond`, `greetd.submit`, a
 /// Bluetooth request's `respond`): its text copied once, into a buffer
 /// wiped when dropped, so an action dropped anywhere on its way (a stopped
-/// or backing-off store, an answer to nothing) leaves no copy in freed
-/// memory.
+/// or backing-off store, an answer to nothing) leaves no copy of the
+/// service's own in freed memory. The text it was copied from is the
+/// VM's, ordinary text until the config clears the field.
 impl FromData for strand_auth::Password {
     fn from_data(d: &Data) -> Result<Self, DataError> {
         match d {

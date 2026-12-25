@@ -238,3 +238,33 @@ fn image_sources_name_the_files_drawn() {
     buf.paint_at(&mut r, S, 1, T0 + Duration::from_millis(16));
     assert_eq!(r.image_sources().files(), want, "each once");
 }
+
+/// (public-release review) A source is a path, and a path can come from
+/// another program (a notification's `image-path`): a file that is no
+/// picture is drawn as nothing and is never among the files a report
+/// copies, whichever element was pointed at it.
+#[test]
+fn a_file_that_is_no_picture_is_not_among_the_sources() {
+    let dir = std::env::temp_dir().join(format!("strand-assets-{}-secret", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n";
+    let f = Files {
+        image: dir.join("id_ed25519"),
+        svg: dir.join("id_rsa"),
+        lottie: dir.join("credentials.json"),
+    };
+    std::fs::write(&f.image, key).unwrap();
+    std::fs::write(&f.svg, key).unwrap();
+    std::fs::write(&f.lottie, "{\"token\": \"hunter2\"}").unwrap();
+    let mut r = renderer();
+    let mut buf = scene(&mut r, &f);
+    buf.paint_at(&mut r, S, 1, T0 + Duration::from_millis(16));
+    assert_eq!(r.image_sources().files(), Vec::<PathBuf>::new());
+    // A picture beside them is still named.
+    png(&f.image, [0xff, 0, 0, 0xff]);
+    let mut r = renderer();
+    let mut buf = scene(&mut r, &f);
+    buf.paint_at(&mut r, S, 1, T0 + Duration::from_millis(16));
+    assert_eq!(r.image_sources().files(), vec![f.image.clone()]);
+}

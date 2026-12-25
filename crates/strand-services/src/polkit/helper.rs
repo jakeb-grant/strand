@@ -20,7 +20,7 @@
 //! `\` and `"` as escapes, bytes past ASCII as octal), undone here as
 //! `g_strcompress` does. An answer is one line, read by the helper with
 //! `fgets` into `PAM_MAX_RESP_SIZE` (512) bytes: one with a newline or a
-//! NUL in it, or longer than 511 bytes, cannot be sent whole, so it is
+//! NUL in it, or longer than 510 bytes, cannot be sent whole, so it is
 //! refused ([`answer_line`]), never cut. Strand checks no password
 //! itself: on `SUCCESS` the helper, not Strand, has answered polkit
 //! (`AuthenticationAgentResponse2`).
@@ -50,9 +50,12 @@ pub const HELPER_DIRS: [&str; 5] = [
     "/usr/local/lib/polkit-1",
 ];
 
-/// The longest answer the helper reads whole: `PAM_MAX_RESP_SIZE` (512)
-/// less the newline's place.
-pub const MAX_ANSWER: usize = 511;
+/// The longest answer the helper reads whole with its newline. It reads a
+/// line with `fgets` into `PAM_MAX_RESP_SIZE` (512) bytes, which takes at
+/// most 511 and ends them with a NUL. (public-release review) So 510 and
+/// the newline: a 511-byte answer arrived whole, but its newline stayed
+/// unread and answered the stack's next question with nothing.
+pub const MAX_ANSWER: usize = 510;
 
 /// The longest line the helper's output may hold before it is taken as
 /// broken (a text PAM said is at most `PAM_MAX_MSG_SIZE`, 512 bytes, four
@@ -259,7 +262,7 @@ pub fn refusal(answer: &Password) -> Option<&'static str> {
     if b.contains(&b'\n') || b.contains(&b'\r') || b.contains(&0) {
         return Some("an answer cannot hold a line break or a NUL");
     }
-    (b.len() > MAX_ANSWER).then_some("an answer longer than 511 bytes cannot be checked")
+    (b.len() > MAX_ANSWER).then_some("an answer longer than 510 bytes cannot be checked")
 }
 
 /// `answer` and its newline, in a buffer sized once and wiped when
@@ -521,7 +524,12 @@ mod tests {
             );
         }
         let longest = Password::from("x".repeat(MAX_ANSWER));
-        assert!(answer_line(&longest).is_some());
+        // (public-release review) The helper's `fgets` into
+        // `PAM_MAX_RESP_SIZE` (512) bytes takes 511: the longest answer's
+        // line is read in one call, its newline with it, so none is left
+        // to answer the next question.
+        const PAM_MAX_RESP_SIZE: usize = 512;
+        assert_eq!(answer_line(&longest).unwrap().len(), PAM_MAX_RESP_SIZE - 1);
         let longer = Password::from("x".repeat(MAX_ANSWER + 1));
         assert!(refusal(&longer).is_some());
     }

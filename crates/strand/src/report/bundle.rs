@@ -95,7 +95,18 @@ pub(crate) fn main_bundle(state: &mut State<Host>) -> MainBundle {
         } else {
             info.namespace.clone()
         };
-        let (pixels, repainted) = frame_of(state, e.surface, backend.is_gpu());
+        // (public-release review) A surface with a password field on it
+        // is not pictured: the field draws a bullet for each character
+        // typed, so its picture would tell the password's length. The
+        // lock, the admin password dialog and the login screen refuse
+        // the whole report; this is every other password field (a Wi-Fi
+        // key, a pairing code, a dialog of the config's own).
+        let withheld = holds_password(state.host().renderer.tree(), e.root);
+        let (pixels, repainted) = if withheld {
+            (None, false)
+        } else {
+            frame_of(state, e.surface, backend.is_gpu())
+        };
         if let Some(frame) = state.host_mut().renderer.drawn_nodes(e.surface) {
             drawn.push((e.slot, frame));
         }
@@ -112,6 +123,7 @@ pub(crate) fn main_bundle(state: &mut State<Host>) -> MainBundle {
             "scale": info.scale.as_f64(),
             "frame": pixels.as_ref().map(|_| file.clone()),
             "repainted": repainted,
+            "withheld": withheld.then_some("a password field is on this surface"),
             "window": info.toplevel.as_ref().map(super::window_json),
         }));
         if let Some(pixels) = pixels {
@@ -131,6 +143,30 @@ pub(crate) fn main_bundle(state: &mut State<Host>) -> MainBundle {
         surfaces,
         drawn,
     }
+}
+
+/// A `type: password` input is mounted on the surface whose root is
+/// `root` (a popup nested in it is a surface of its own).
+pub(crate) fn holds_password(tree: &strand_render::SceneTree, root: strand_scene::NodeId) -> bool {
+    use strand_scene::{NodeKind, Prop, PropValue};
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        let Some(node) = tree.get(id) else {
+            continue;
+        };
+        if node.kind == NodeKind::Input
+            && matches!(node.get(Prop::InputType), Some(PropValue::Keyword(k)) if k == "password")
+        {
+            return true;
+        }
+        stack.extend(
+            node.children
+                .iter()
+                .copied()
+                .filter(|c| tree.get(*c).is_some_and(|c| !c.kind.is_surface())),
+        );
+    }
+    false
 }
 
 /// `surface`'s last frame: the committed buffer, or (on the GPU, or with
@@ -841,5 +877,41 @@ mod tests {
              checkout and read /s/reports/2026-10-20_10-00-00/replay/replay.txt. To watch it: \
              strand replay /s/reports/2026-10-20_10-00-00"
         );
+    }
+
+    /// (public-release review) A surface with a `type: password` input
+    /// on it is not pictured; one beside it, or the surface a popup with
+    /// such an input hangs from, is.
+    #[test]
+    fn a_surface_with_a_password_field_is_told_from_one_without() {
+        use strand_scene::{NodeId, NodeKind, Prop, PropValue, SceneDiff};
+        let id = |n| NodeId::new(n, 0);
+        let kind = |k: &str| PropValue::Keyword(k.into());
+        let mut tree = strand_render::SceneTree::new();
+        // A bar with a text input, and a popup hanging from it with a
+        // password input; a panel with a password input in a row.
+        let mut d = SceneDiff::new();
+        d.create(id(1), NodeKind::Bar, None, 0)
+            .create(id(2), NodeKind::Input, Some(id(1)), 0)
+            .set(id(2), Prop::InputType, kind("text"))
+            .create(id(3), NodeKind::Popup, Some(id(1)), 1)
+            .create(id(4), NodeKind::Input, Some(id(3)), 0)
+            .set(id(4), Prop::InputType, kind("password"))
+            .create(id(5), NodeKind::Panel, None, 1)
+            .create(id(6), NodeKind::Row, Some(id(5)), 0)
+            .create(id(7), NodeKind::Input, Some(id(6)), 0)
+            .set(id(7), Prop::InputType, kind("password"));
+        assert!(tree.apply(d).is_empty());
+        assert!(
+            !holds_password(&tree, id(1)),
+            "the popup is its own surface"
+        );
+        assert!(holds_password(&tree, id(3)));
+        assert!(holds_password(&tree, id(5)));
+        // Shown in clear by the config's own choice, it is a text input.
+        let mut d = SceneDiff::new();
+        d.set(id(7), Prop::InputType, kind("text"));
+        assert!(tree.apply(d).is_empty());
+        assert!(!holds_password(&tree, id(5)));
     }
 }

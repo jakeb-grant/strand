@@ -508,11 +508,12 @@ pub struct LottieSource {
 
 impl LottieSource {
     /// (report) The local file this node draws, if its source is one
-    /// that exists (`Renderer::image_sources`).
+    /// that exists and parsed as a Lottie file
+    /// (`Renderer::image_sources`; as an `svg`'s).
     pub(crate) fn local_file(&self) -> Option<std::path::PathBuf> {
         let s = self.inner.lock().ok()?;
         let p = crate::image::local_path(&s.source);
-        (!s.source.is_empty() && p.is_file()).then_some(p)
+        (!s.source.is_empty() && matches!(s.comp, Some(Ok(_))) && p.is_file()).then_some(p)
     }
 
     /// (M6) Files changed on disk: true if this node's source is one of

@@ -130,7 +130,13 @@ impl Shell {
     /// The compositor's report on the session lock.
     pub(super) fn lock_state(&mut self, state: SessionLock) {
         match state {
-            SessionLock::Locked => faults::logic_locked(),
+            SessionLock::Locked => {
+                // (public-release review) A password is typed from here
+                // on, into the config's field or the built-in one: no
+                // core dump holds it.
+                strand_services::child::core_off();
+                faults::logic_locked()
+            }
             SessionLock::Unlocking => faults::logic_unlocking(),
             _ => {}
         }
@@ -305,9 +311,17 @@ impl Secrets {
                     ..
                 } => {
                     if matches!(value, PropValue::Keyword(k) if k == "password") {
+                        // (public-release review) What is typed into it is
+                        // in this process's memory from here on: no core
+                        // dump from now.
+                        strand_services::child::core_off();
                         self.inputs.entry(*id).or_default();
-                    } else {
-                        self.inputs.remove(id);
+                    } else if let Some(Some(old)) = self.inputs.remove(id) {
+                        // (public-release review) Shown in clear by a
+                        // "show password" switch, it is a password
+                        // still: remembered as a removed input's is, so
+                        // a fault that carries it is redacted.
+                        self.remember(old);
                     }
                 }
                 SceneOp::Remove { id, .. } => {
@@ -537,19 +551,39 @@ impl Checker {
                             let _ = told.send(LockMsg::Said(session, m.to_string()));
                         }
                     };
-                    let verdict = match client.as_mut() {
+                    let (verdict, panicked) = guarded(|| match client.as_mut() {
                         Some(c) => c.submit_saying(password, &mut said),
                         None => Verdict::Failed(AuthError::Spawn(io::Error::new(
                             io::ErrorKind::NotFound,
                             "no `strand-auth` helper is installed",
                         ))),
-                    };
+                    });
+                    // A client a panic left half-way is not asked again.
+                    if panicked {
+                        client = None;
+                    }
                     if reply.send(LockMsg::Checked(session, verdict)).is_err() {
                         return;
                     }
                 }
             })?;
         Ok(Checker { tx })
+    }
+}
+
+/// (public-release review) A check's verdict, a failure if the check
+/// panicked, and whether it did: the fallback field waits for a verdict
+/// in "Checking…" and takes no key until one comes, so a check that died
+/// without one would leave a locked session with a field nobody can
+/// type into. Failing keeps it locked and gives the field back.
+fn guarded(check: impl FnOnce() -> Verdict) -> (Verdict, bool) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(check)) {
+        Ok(v) => (v, false),
+        Err(_) => {
+            log::error!("lock: the password check panicked; the password is refused");
+            let why = io::Error::other("the password check failed inside strand");
+            (Verdict::Failed(AuthError::Spawn(why)), true)
+        }
     }
 }
 
@@ -2616,6 +2650,16 @@ mod tests {
         );
     }
 
+    /// (public-release review) A check that panics is a refusal, never
+    /// silence: the fallback field gets a verdict and takes keys again.
+    #[test]
+    fn a_check_that_panics_is_a_refusal() {
+        let (v, panicked) = guarded(|| panic!("a fault in the check"));
+        assert!(panicked && matches!(v, Verdict::Failed(AuthError::Spawn(_))));
+        let (v, panicked) = guarded(|| Verdict::Denied { message: None });
+        assert!(!panicked && matches!(v, Verdict::Denied { .. }));
+    }
+
     /// A password input's value, from logic's diff or the `Router`'s
     /// write, is redacted; another input's is not; a removed input's
     /// value is forgotten.
@@ -2653,6 +2697,30 @@ mod tests {
         assert_eq!(secrets.redact("again"), "<redacted>", "removed, kept");
         assert!(matches!(secrets.redact("x"), std::borrow::Cow::Borrowed(_)));
         assert_eq!(secrets.redact("visible"), "visible");
+    }
+
+    /// (public-release review) A password input switched to plain text
+    /// (a "show password" switch) is a password still: a fault that
+    /// carries its value stays redacted, as a removed input's does.
+    #[test]
+    fn a_password_shown_in_clear_is_still_redacted() {
+        let pw = NodeId::new(1, 0);
+        let mut secrets = Secrets::default();
+        let mut d = SceneDiff::new();
+        d.create(pw, NodeKind::Input, None, 0).set(
+            pw,
+            Prop::InputType,
+            PropValue::Keyword("password".into()),
+        );
+        secrets.see_diff(&d);
+        secrets.see_write(pw, Prop::Text, &PropValue::Text("hunter-two".into()));
+        let mut d = SceneDiff::new();
+        d.set(pw, Prop::InputType, PropValue::Keyword("text".into()));
+        secrets.see_diff(&d);
+        assert_eq!(
+            secrets.redact("no `hunter-two` here"),
+            "no `<redacted>` here"
+        );
     }
 
     /// A password input nested in a container gets no `Remove` of its own
