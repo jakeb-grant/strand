@@ -1,6 +1,6 @@
 //! The retained scene tree the render thread owns, edited by `SceneDiff`s.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use strand_scene::{NodeId, NodeKind, Prop, PropValue, SceneDiff, SceneOp, TokenTable, Transition};
 
@@ -76,6 +76,11 @@ pub struct SceneTree {
     roots: Vec<NodeId>,
     /// Every surface-kind node, nested ones (popups) included.
     surfaces: BTreeSet<NodeId>,
+    /// (public-release) Inputs that were `type: password` at any time
+    /// ([`SceneTree::is_password`]). An id is never used again, so one of
+    /// a node that is gone matches nothing; they are swept as the set
+    /// grows.
+    passwords: HashSet<NodeId>,
     /// Live nodes.
     live: usize,
     /// The global token table: logic's last `SetTokens`, with palette
@@ -335,6 +340,8 @@ impl SceneTree {
                 value,
                 transition,
             } => {
+                let secret = prop == Prop::InputType
+                    && matches!(&value, PropValue::Keyword(k) if k == "password");
                 let node = self.live_mut(id).ok_or(SceneError::UnknownNode(id))?;
                 let pos = node.props.iter().position(|e| e.prop == prop);
                 match (value, pos) {
@@ -351,6 +358,9 @@ impl SceneTree {
                         value,
                         transition,
                     }),
+                }
+                if secret {
+                    self.note_password(id);
                 }
                 Ok(())
             }
@@ -450,6 +460,22 @@ impl SceneTree {
             None => &mut self.roots,
         };
         list.retain(|c| *c != id);
+    }
+
+    fn note_password(&mut self, id: NodeId) {
+        if self.passwords.len() >= 64 {
+            let mut all = std::mem::take(&mut self.passwords);
+            all.retain(|p| self.get(*p).is_some());
+            self.passwords = all;
+        }
+        self.passwords.insert(id);
+    }
+
+    /// (public-release) `id` is an `input` that is `type: password`, or
+    /// was since it was made: a "show password" switch changes how the
+    /// field is drawn and not what is typed into it.
+    pub fn is_password(&self, id: NodeId) -> bool {
+        self.passwords.contains(&id) && self.get(id).is_some_and(|n| n.kind == NodeKind::Input)
     }
 
     fn remove(&mut self, id: NodeId) -> Result<(), SceneError> {

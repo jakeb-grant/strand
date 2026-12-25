@@ -82,6 +82,10 @@ pub(crate) struct LockTrack {
     held: Signal<bool>,
     /// The ignored-write notice was given in this lock session.
     warned: Cell<bool>,
+    /// (public-release) The compositor ended a lock it held and a new
+    /// one was asked for, which happens once per request: strand-surface's
+    /// `asked_again`, followed here from the same reports.
+    asked_again: Cell<bool>,
 }
 
 /// The notice an ignored `open: false` gives, once per lock session.
@@ -94,6 +98,7 @@ impl LockTrack {
             phase: Cell::new(Phase::Unreported),
             held: rt.signal(false),
             warned: Cell::new(false),
+            asked_again: Cell::new(false),
         }
     }
 
@@ -128,6 +133,7 @@ impl LockTrack {
     pub(crate) fn opened(&self) {
         if self.phase.get() == Phase::Ended {
             self.phase.set(Phase::Unreported);
+            self.asked_again.set(false);
         }
     }
 
@@ -157,7 +163,10 @@ impl LockTrack {
         let _ = self.held.set(rt, held);
         match state {
             SessionLock::Unlocking => before != Phase::Leaving,
-            SessionLock::Unlocked => true,
+            SessionLock::Unlocked => {
+                self.asked_again.set(false);
+                true
+            }
             SessionLock::Locked => false,
             // (public-release review) A refusal: the compositor never
             // took this lock (another locker holds the session, its
@@ -167,11 +176,21 @@ impl LockTrack {
             // change and no lock would ever be asked for again, with one
             // warning in the log to say so. Written false, the state that
             // asked says the session is not locked by it, and the next
-            // `true` is a new request. Not after `Locked`: there the
-            // compositor ended a lock it held, the surface manager asks
-            // for a new one at once with the same content, and the next
-            // report (`Locked`, or this refusal) is about that one.
-            SessionLock::Finished => before != Phase::Locked,
+            // `true` is a new request. Not the first time after `Locked`:
+            // there the compositor ended a lock it held, the surface
+            // manager asks for a new one at once with the same content,
+            // and the next report (`Locked`, or this refusal) is about
+            // that one. It asks again once, so a second end is a refusal.
+            // Ended while it left, `open` is false already and a new
+            // lock is asked for all the same.
+            SessionLock::Finished => match before {
+                Phase::Locked => self.asked_again.replace(true),
+                Phase::Leaving => {
+                    self.asked_again.set(true);
+                    true
+                }
+                Phase::Unreported | Phase::Ended => true,
+            },
         }
     }
 }

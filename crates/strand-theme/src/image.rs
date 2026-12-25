@@ -1151,6 +1151,12 @@ impl Quantiser {
         self.index.len()
     }
 
+    /// (public-release) `path` gave a colour: it is a picture this read,
+    /// not only a path it was asked about.
+    pub fn read(&self, path: &Path) -> bool {
+        self.index.get(path).is_some_and(|e| e.good.is_some())
+    }
+
     /// Whether a job is still running.
     pub fn busy(&self) -> bool {
         !self.in_flight.is_empty()

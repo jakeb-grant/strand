@@ -230,6 +230,25 @@ fn a_lock_the_compositor_ended_stays_open_for_the_one_asked_again() {
     let bar = s.scene.of_kind(NodeKind::Bar)[0];
     s.click(bar);
     assert_eq!(s.open(), Some(&PropValue::Bool(true)), "a new request");
+
+    // (public-release) The one asked again was held, and ended too:
+    // strand-surface asks once per request (its
+    // `finished_after_locked_is_answered_and_a_new_lock_is_granted`), so
+    // `locked` turns false here as well, and the next request starts the
+    // count again.
+    let mut s = boot(&shell("lock"));
+    for _ in 0..2 {
+        s.report(SessionLock::Locked);
+        s.report(SessionLock::Finished);
+        assert_eq!(s.locked(), Value::Bool(true), "asked for again");
+        s.report(SessionLock::Locked);
+        s.report(SessionLock::Finished);
+        assert_eq!(s.locked(), Value::Bool(false), "no third lock is asked for");
+        assert!(!s.inst.lock_shown());
+        let bar = s.scene.of_kind(NodeKind::Bar)[0];
+        s.click(bar);
+        assert_eq!(s.open(), Some(&PropValue::Bool(true)), "a new request");
+    }
 }
 
 #[test]
