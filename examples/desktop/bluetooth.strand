@@ -1,0 +1,41 @@
+// bluetooth.strand: the control centre's Bluetooth page: your devices, and
+// what is near and can be paired. The dialog for a pairing code is in
+// dialogs.strand, since a device may ask at any time.
+
+component BluetoothPage {
+  state failed: text? = null       // the device that didn't answer
+  on bluetooth.failed(address, error) { failed = address }
+  col { width: control.inner; gap: $space.3
+    PageTop "Bluetooth" {
+      if bluetooth.scanning && bluetooth.powered { Busy }
+      Switch bluetooth.powered { on click { bluetooth.powered = !bluetooth.powered } }
+    }
+    if !bluetooth.powered { col { height: 200; Nothing "bluetooth_disabled" { what: "Bluetooth is off" } } }
+    else {
+      scroll { max_height: 420
+        col { gap: 2
+          if bluetooth.devices.len > 0 { Heading "Your devices" }
+          for d in bluetooth.devices {
+            col { id: line
+              Line d.name { glyph: device_glyph(d.icon); picked: d.connected
+                said: failed == d.address ? "Didn't answer" : d.connecting ? "Connecting…" : d.disconnecting ? "Disconnecting…"
+                  : d.connected ? join(" · ", "Connected", pct(d.battery)) : ""
+                on click { failed = null; if d.connected { d.disconnect() } else { d.connect() } }
+                if d.connecting || d.disconnecting { Busy }
+                else if line.hover { Round "delete" { tip: "Forget this device"; sized: 26; glyph_size: 17; on click { d.forget() } } }
+              }
+            }
+          }
+          Heading "Nearby"
+          for d in bluetooth.nearby {
+            Line d.name { glyph: device_glyph(d.icon); said: failed == d.address ? "Didn't answer" : d.connecting ? "Pairing…" : "Pair"
+              on click { failed = null; d.pair() }
+              if d.connecting { Busy }
+            }
+          }
+          if bluetooth.nearby.len == 0 { text "Put a device in pairing mode and it shows here" { color: $fg.muted; pad: $space.2, $space.3 } }
+        }
+      }
+    }
+  }
+}

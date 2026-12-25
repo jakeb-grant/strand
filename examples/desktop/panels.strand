@@ -1,0 +1,11 @@
+// panels.strand: where the app grid, the clock's panel and the control centre
+// open, which the bar and the dock both ask for. Nothing to restyle here.
+
+// The monitor whose bar or dock was clicked, and the one they open on: that,
+// or the focused one when a key opened them.
+export state asked: text? = null
+export let monitor: text = asked ?? screens.focused?.name ?? ""
+
+on change control.open, today.open, launcher.open after 600ms {
+  if !control.open && !today.open && !launcher.open { asked = null }
+}

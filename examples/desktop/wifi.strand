@@ -1,0 +1,95 @@
+// wifi.strand: the control centre's Wi-Fi page. A click joins a network that
+// is open or known; one that needs a password asks for it in its own row.
+
+component WifiPage {
+  state picked: text? = null       // the network whose row is open
+  state secret = ""
+  state wrong: text? = null        // the network whose password was refused
+  on network.failed(ssid, error) { wrong = ssid; picked = ssid }
+  on change network.ssid { if network.ssid == picked { picked = null; secret = ""; wrong = null } }
+  every 12s while network.wifi { network.scan() }
+  after 0s while network.wifi { network.scan() }
+
+  col { width: control.inner; gap: $space.3
+    PageTop "Wi-Fi" {
+      if network.scanning && network.wifi { Busy }
+      Switch network.wifi { on click { network.wifi = !network.wifi } }
+    }
+    if !network.wifi { col { height: 200; Nothing "wifi_off" { what: "Wi-Fi is off" } } }
+    else if network.access_points.len == 0 { col { height: 200; Nothing "wifi_find" { what: "Looking for networks…" } } }
+    else {
+      scroll { max_height: 380
+        col { gap: 2
+          for ap in network.access_points.sort_by(a => a.active ? -1 : 1 - a.strength) {
+            let open = picked == ap.ssid
+            let joining = network.connecting == ap.ssid
+            col { radius: $radius.md; clip: true; enter { opacity: 0 }
+              when open { bg: $card }
+              Line ap.ssid { glyph: wifi_glyph(ap.strength); picked: ap.active && !open
+                said: joining ? "Connecting…" : ap.active ? "Connected" : ap.known ? "Saved" : ""
+                on click {
+                  secret = ""; wrong = null
+                  if open { picked = null }
+                  else if ap.active || ap.secure && !ap.known { picked = ap.ssid }
+                  else { picked = null; ap.connect() }
+                }
+                if joining { Busy } else if ap.secure { Sym "lock" { sized: 16; tint: $fg.muted } }
+              }
+              if open {
+                col { pad: $space.1, $space.3, $space.3, $space.3; gap: $space.2
+                  if ap.active {
+                    if network.address != null { text join(" · ", network.address, network.frequency != null ? num((network.frequency ?? 0) / 1000, digits: 1) + " GHz" : null) { font: $font.caption; color: $fg.muted } }
+                    row { gap: $space.2; justify: end
+                      Do "Forget" { on click { ap.forget(); picked = null } }
+                      Do "Disconnect" { on click { network.disconnect(); picked = null } }
+                    }
+                  } else {
+                    row { height: 38; pad: 0, $space.3; radius: $radius.md; align: center; bg: $fg.alpha(0.06)
+                      border: 1, wrong == ap.ssid ? $error : $fg.alpha(0.12)
+                      input { grow: 1; type: password; text: <-> secret; placeholder: "Password"; focus: true
+                        on activate { if secret != "" { wrong = null; ap.connect_with(secret) } }
+                      }
+                    }
+                    if wrong == ap.ssid { text "That password didn't work" { font: $font.caption; color: $error } }
+                    row { gap: $space.2; justify: end
+                      Do "Cancel" { on click { picked = null; secret = "" } }
+                      Do "Connect" { strong: true; ready: secret != ""; on click { if secret != "" { wrong = null; ap.connect_with(secret) } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      Hidden
+    }
+  }
+}
+
+// a network that doesn't show its name
+component Hidden {
+  state open = false
+  state name = ""
+  state secret = ""
+  col { radius: $radius.md; clip: true
+    when open { bg: $card }
+    Line "Other network…" { glyph: "add"; on click { open = !open; name = ""; secret = "" } }
+    if open {
+      col { pad: $space.1, $space.3, $space.3, $space.3; gap: $space.2
+        row { height: 38; pad: 0, $space.3; radius: $radius.md; align: center; bg: $fg.alpha(0.06); border: 1, $fg.alpha(0.12)
+          input { grow: 1; text: <-> name; placeholder: "Name"; focus: true }
+        }
+        row { height: 38; pad: 0, $space.3; radius: $radius.md; align: center; bg: $fg.alpha(0.06); border: 1, $fg.alpha(0.12)
+          input { grow: 1; type: password; text: <-> secret; placeholder: "Password, if it has one"
+            on activate { if name != "" { network.join(name, secret); open = false } }
+          }
+        }
+        row { gap: $space.2; justify: end
+          Do "Cancel" { on click { open = false } }
+          Do "Connect" { strong: true; ready: name != ""; on click { if name != "" { network.join(name, secret); open = false } } }
+        }
+      }
+    }
+  }
+}

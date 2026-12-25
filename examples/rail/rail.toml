@@ -1,0 +1,7 @@
+# The rail's settings. Saving this file changes the shell at once, and
+# `strand set rail.prefs.side right` writes it for you.
+
+side = "left"              # the screen edge the rail is on: "left" or "right"
+look = "auto"              # "auto" follows the desktop's dark setting; "light", "dark"
+accent = "#f2a45c"         # the one colour; every other is worked out from it
+wallpaper = ""             # a picture, such as "~/Pictures/hills.jpg"; "" draws none

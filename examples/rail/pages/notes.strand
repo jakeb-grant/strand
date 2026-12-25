@@ -1,0 +1,44 @@
+// notes.strand: the drawer's page of notifications, the newest first. Enter opens one,
+// Delete clears it, Shift+Delete clears them all, and Left and Right switch do not
+// disturb.
+
+component NotesPage {
+  let waiting = notifications.all.sort_by(n => 0 - n.id)
+  Sheet "Notifications" { sub: notifications.dnd ? "Do not disturb" : waiting.len == 0 ? "All clear" : num(waiting.len, 0) + " waiting"
+    hint: drawer.open && waiting.len > 0 ? "Enter opens, Delete clears, Shift+Delete clears all" : ""
+    on key "left", "right" { notifications.dnd = !notifications.dnd }
+    on key "delete" { for n in waiting.skip(rows.selected_index ?? 0).take(1) { n.dismiss() } }
+    on key "shift+delete" { notifications.clear() }
+    Item "Do not disturb" { glyph: "do_not_disturb_on"; on: notifications.dnd
+      on click { notifications.dnd = !notifications.dnd }
+      Switch notifications.dnd }
+    if waiting.len == 0 { Empty "notifications_none" { line: "Nothing is waiting for you" } }
+    list { id: rows; focus: true; selected_index: 0; grow: waiting.len == 0 ? 0 : 1; width: 100%; gap: 6; wrap: true
+      for n in waiting key n.id {
+        row { id: it; width: 100%; pad: 10, 12; gap: 12; radius: 12; corners: squircle; cursor: pointer
+          bg: (it.hover || (drawer.open && it.selected) ? theme.lift : theme.fill) ~ 90ms
+          exit { opacity: 0; x: 40 }
+          on activate { n.activate(); if n.can_activate { drawer.open = false } }
+          on secondary { n.dismiss() }
+          Sender n { size: 28 }
+          col { grow: 1; shrink: 1; gap: 2
+            row { width: 100%; gap: 8
+              text n.app.name { grow: 1; shrink: 1; ellipsis: end; color: theme.quiet; font: theme.ui 11px 600 }
+              text n.time.format("%H:%M") { color: theme.faint; font: theme.ui 11px 500; shrink: 0 }
+            }
+            text n.summary { ellipsis: end; font: theme.ui 13px 650 }
+            if n.body != "" { text n.body { markup: basic; max_lines: 3; ellipsis: end; color: theme.quiet; font: theme.ui 12px 450 } }
+          }
+        }
+      }
+    }
+  }
+}
+
+// the sender's picture, else its app's icon, else a bell
+component Sender(n: Notification, size: length) {
+  stack { width: size; height: size; shrink: 0; align: center; justify: center
+    if (n.image ?? n.app.icon) != "" { image n.image ?? n.app.icon { size: size; radius: 7 } }
+    else { Symbol "notifications" { color: n.urgency == critical ? $error : $accent } }
+  }
+}

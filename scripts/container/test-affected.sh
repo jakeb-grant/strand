@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests affected.sh's choice of crates on stand-in diffs (AFFECTED_FILES):
 # a crate's file picks that crate, --deep adds its dependents, docs pick
-# the crates whose tests read them, site/ picks strand-site, the root manifest picks every crate
+# the crates whose tests read them, examples/ picks strand-dev, site/ picks strand-site, the root manifest picks every crate
 # and the eval sandbox, eval/ and scripts/eval/ pick the sandbox alone, a
 # strand-render change picks strand-render, checks its eval-hooks build
 # and names the sandbox's command, a file the claims ledger quotes adds
@@ -52,6 +52,7 @@ expect "two crates, a test file among them" \
   $'crates/strand-text/src/lib.rs\ncrates/strand-services/tests/network.rs' "strand-services strand-text"
 expect "docs pick the crates whose tests read them" \
   "docs/spec.md" "strand strand-compiler strand-dev strand-site"
+expect "a shell of the gallery picks the crate that checks it" "examples/pocket/shell.strand" "strand-dev"
 expect "the site's pages pick the site's generator" "site/index.md" "strand-site"
 expect "scripts alone pick nothing" "scripts/container/ci.sh" ""
 expect "a script quoted with a snippet runs the site's build test" "scripts/snippet.sh" "strand-site:build"

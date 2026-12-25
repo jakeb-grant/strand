@@ -29,6 +29,30 @@
     if (near) near.observe(el);
     else load(el);
   }
+  // The gallery's clips play while they are on the screen, unless less
+  // motion is asked for or the reader paused them; their controls work
+  // either way.
+  if ("IntersectionObserver" in window) {
+    var clips = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        var v = e.target;
+        if (e.isIntersecting) {
+          if (!reduced.matches && !v.dataset.held) v.play().catch(function () {});
+        } else if (!v.paused) {
+          v.dataset.away = "1";
+          v.pause();
+        }
+      });
+    }, { threshold: 0.4 });
+    document.querySelectorAll("video.clip").forEach(function (v) {
+      v.addEventListener("pause", function () {
+        if (v.dataset.away) delete v.dataset.away;
+        else v.dataset.held = "1";
+      });
+      v.addEventListener("play", function () { delete v.dataset.held; });
+      clips.observe(v);
+    });
+  }
   // The site's root, from this script's own URL (assets/site.js): it
   // works from disk as from a server.
   var siteRoot = document.currentScript ? new URL("../", document.currentScript.src) : new URL("./", location.href);

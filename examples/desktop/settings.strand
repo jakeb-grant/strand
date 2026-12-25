@@ -1,0 +1,19 @@
+// settings.strand: what you would tune, kept in settings.toml beside this
+// file (each line is explained there). Other files read it as
+// `settings.prefs.accent`; `strand set settings.prefs.look dark` writes it.
+
+enum Look { auto, light, dark }
+
+export state prefs from "settings.toml" {
+  look: Look = auto
+  accent: color? = null
+  accents: [color] = [#4b8b6f, #3f7fb5, #6b70c4, #a45f9f, #c4574f, #c9763a, #a98a2a, #6f7a80]
+  wallpaper: text = ""
+  clock_24h: bool = true
+  dock_icon: int = 44
+  dock_reserve: bool = true
+  toast_seconds: int = 6
+}
+
+// the clock's time as the settings ask for it
+fn time_of(d: Date) -> text { d.format(prefs.clock_24h ? "%H:%M" : "%-I:%M %p") }

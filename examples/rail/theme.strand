@@ -1,0 +1,27 @@
+// theme.strand: colours, type, shape and time, for every file here. The accent and
+// the look come from rail.toml; everything else you might tune is below.
+
+enum Look { auto, light, dark }
+export let is_dark = rail.prefs.look == auto ? system.dark : rail.prefs.look == dark
+
+// greys with a trace of the accent, and the accent itself, darker on a light ground
+use palette palette(
+  from: material(seed: rail.prefs.accent, variant: neutral, dark: is_dark, contrast: system.contrast),
+  accent: is_dark ? rail.prefs.accent : rail.prefs.accent.darken(0.2),
+)
+export let ground = $surface_low                             // the rail, and all that slides out of it
+export let hair   = $fg.alpha(is_dark ? 0.10 : 0.14)         // the lines between them
+export let fill   = $fg.alpha(is_dark ? 0.06 : 0.055)        // a thing to press
+export let lift   = $fg.alpha(is_dark ? 0.11 : 0.10)         // the same, pointed at or selected
+export let quiet  = $fg.alpha(is_dark ? 0.66 : 0.74)         // second lines
+export let faint  = $fg.alpha(is_dark ? 0.48 : 0.62)         // hints
+
+export let ui      = "Adwaita Sans"
+export let symbols = "Material Symbols Rounded"
+
+export let rail_w   = 56
+export let drawer_w = 344
+export let on_left  = rail.prefs.side == left
+
+export let slide_out = spring(420, 0.92)     // the drawer, the palette and the cards
+export let glide     = spring(640, 0.84)     // the stops, the map and the level

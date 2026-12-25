@@ -1,0 +1,144 @@
+// bar.strand: the bar along the top of every monitor. Left, the app grid's
+// button, that monitor's workspaces and the focused window; middle, the clock;
+// right, the tray and the status that opens the control centre. Reorder or
+// drop a part in `bar Bar`; each is a component below or in its own file.
+
+bar Bar {
+  let here = screen.name == panels.monitor   // a button is lit where its panel opened
+  edge: top; height: 38; bg: $strip; color: $fg; font: $font.ui
+  inhibit_idle: control.awake
+  split { pad: 0, $space.2
+    start { align: center; gap: $space.1
+      Chip { tip: "Apps"; lit: launcher.open && here; on click { panels.asked = screen.name; launcher.open = !launcher.open }
+        Sym "apps"
+      }
+      Spaces
+      if screen.focused || screens.all.len == 1 { FocusedWindow }
+    }
+    center {
+      Chip { lit: today.open && here; on click { panels.asked = screen.name; today.open = !today.open }
+        text clock.format(settings.prefs.clock_24h ? "%a %e %b   %H:%M" : "%a %e %b   %l:%M %p") { font: $font.strong }
+        if notifications.dnd { Sym "notifications_off" { sized: 16; tint: $fg.muted } }
+        else if notifications.count > 0 { box { size: 7; radius: full; bg: $accent; enter: popin(0.3) } }
+      }
+    }
+    end { align: center; gap: $space.1
+      TrayIcons
+      Status
+    }
+  }
+}
+
+// a part of the bar you can click; `lit` while what it opens is open
+component Chip(tip: text = "", lit: bool = false) {
+  row { height: 30; min_width: 34; pad: 0, $space.3; gap: $space.2; radius: full; shrink: 0
+    align: center; justify: center; cursor: pointer; tooltip: tip
+    when hover { bg: $fg.alpha(0.08) }
+    when lit { bg: $accent.container }
+    slot
+  }
+}
+
+// --- workspaces --------------------------------------------------------------
+
+// The workspaces on this monitor: the one shown is long, one with windows is
+// solid, an empty one is faint. Click one to go there; the wheel steps through.
+component Spaces {
+  let here = workspaces.slots(screen)
+  let at = here.index_of(w => w.active) ?? 0
+  state turned = 0.0
+  // Hyprland and sway make a workspace when you go to it, so they get a button for one more
+  let grows = wm.name == "Hyprland" || wm.name == "sway"
+  if here.len > 0 {
+    row { id: strip; height: 38; align: center; margin: 0, $space.1
+      on scroll(dy) {
+        turned += dy
+        if turned >= 15 { here[at + 1]?.focus(); turned = 0 }
+        else if turned <= -15 { if at > 0 { here[at - 1]?.focus() }; turned = 0 }
+      }
+      for ws in here { Space ws }
+      if grows {
+        // its room is kept while it is hidden, so nothing beside it moves
+        box { opacity: strip.hover ? 1 : 0; Round "add" { sized: 24; glyph_size: 16; tip: "New workspace"
+          on click { workspaces.focus(workspaces.all.reduce(0, (most, w) => w.id > most ? w.id : most) + 1) }
+        } }
+      }
+    }
+  }
+}
+
+component Space(ws: Workspace) {
+  row { height: 38; width: ws.active ? 34 : 20; align: center; justify: center; cursor: pointer; shrink: 0
+    tooltip: join(": ", "Workspace " + ws.name, ws.windows.len > 0 ? ws.windows.map(w => w.app?.name ?? w.app_id).distinct().join(", ") : null)
+    on click { ws.focus() }
+    box { height: 8; width: ws.active ? 26 : 8; radius: full
+      bg: ws.urgent ? $orange : ws.active ? $accent : ws.occupied ? $fg.alpha(0.55) : $fg.alpha(0.22)
+      scale: self.hover || ws.active ? 1 : 0.9
+    }
+  }
+}
+
+// --- the focused window ------------------------------------------------------
+
+// the focused window's app and title; a click opens what you can do with it
+component FocusedWindow {
+  state menu = false
+  let win = windows.focused
+  if win != null {
+    row { height: 30; pad: 0, $space.3; gap: $space.2; radius: full; align: center; cursor: pointer; max_width: 380; shrink: 1
+      when hover || menu { bg: $fg.alpha(0.08) }
+      on click { menu = !menu }
+      image win?.icon { size: 18; shrink: 0 }
+      text win?.app?.name ?? win?.app_id ?? "" { font: $font.strong; shrink: 0 }
+      text win?.title ?? "" { color: $fg.muted; shrink: 1; ellipsis: end; max_lines: 1 }
+      popup { open: <-> menu; enter { opacity: 0; y: -4 }
+        WindowMenu win { on click { menu = false } }
+      }
+    }
+  }
+}
+
+component WindowMenu(win: Window?) {
+  let big = win?.maximized ?? false
+  col { width: 240; pad: $space.2; radius: $radius.lg; bg: $panel; border: 1, $border; shadow: $elevation.lg
+    Line big ? "Restore" : "Maximise" { glyph: big ? "collapse_content" : "expand_content"; on click { win?.maximize(); propagate() } }
+    Line (win?.fullscreen ?? false) ? "Leave full screen" : "Full screen" { glyph: "fullscreen"; on click { win?.fullscreen(); propagate() } }
+    Line "Minimise" { glyph: "remove"; on click { win?.minimize(); propagate() } }
+    if workspaces.all.len > 1 {
+      Rule
+      Heading "Move to workspace"
+      row { wrap: true; gap: $space.1; pad: $space.1, $space.2
+        for ws in workspaces.all.filter(w => w.id != win?.workspace).take(10) {
+          Round ws.name { sized: 28; lettered: true; on click { win?.move_to(ws); propagate() } }
+        }
+      }
+    }
+    Rule
+    Line "Close" { glyph: "close"; on click { win?.close(); propagate() } }
+  }
+}
+
+// --- status ------------------------------------------------------------------
+
+// network, Bluetooth, sound and battery; whatever the machine lacks isn't drawn
+component Status {
+  let link = !network.available || !network.connected ? "Not connected" : network.ssid ?? "Wired network"
+  let charge = battery.present ? pct(battery.percent) + (battery.charging ? ", charging" : "") : null
+  let said = join(" · ", link, "Volume " + pct(audio.sink.volume), charge)
+  Chip { tip: said; lit: control.open && screen.name == panels.monitor
+    on click { panels.asked = screen.name; control.open = !control.open }
+    on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - dy / 15 * 0.05, 0, 1) }
+    if control.awake { Sym "coffee" { sized: 18 } }
+    if network.available {
+      Sym network.connecting != null ? "sync" : !network.connected ? "signal_wifi_off" : network.kind == ConnectionKind.wifi || network.ssid != null ? wifi_glyph(network.strength) : "lan" { sized: 18 }
+    }
+    if bluetooth.powered && bluetooth.devices.any(d => d.connected) { Sym "bluetooth_connected" { sized: 18 } }
+    Sym volume_glyph(audio.sink.volume, audio.sink.muted) { sized: 18 }
+    if battery.present {
+      row { gap: 1; align: center; color: battery.percent <= 0.15 && !battery.charging ? $error : $fg
+        Sym battery_glyph(battery.percent, battery.charging) { sized: 18 }
+        text pct(battery.percent) { font: $font.caption; weight: 600 }
+      }
+    }
+  }
+}

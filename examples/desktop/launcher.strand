@@ -1,0 +1,101 @@
+// launcher.strand: every app in a grid, and search. Type to search; arrows and
+// Return choose, or click. A right click keeps an app in the dock. Bind a key
+// to `strand toggle launcher.open`.
+
+export state open = false
+state query = ""
+state group = Group.all
+state first: int? = 0            // the app selected first; a change selects it anew
+
+let across = 6                   // columns
+
+enum Group { all, internet, office, pictures, develop, games, system }
+
+// the freedesktop categories each group takes
+fn in_group(a: App, g: Group) -> bool {
+  let names: [text] = match g {
+    all => a.categories
+    internet => ["Network", "WebBrowser", "Email"]
+    office => ["Office", "TextEditor"]
+    pictures => ["AudioVideo", "Audio", "Video", "Graphics"]
+    develop => ["Development"]
+    games => ["Game"]
+    system => ["System", "Settings", "Utility"]
+  }
+  g == Group.all || names.any(n => a.categories.contains(n))
+}
+
+let hits = apps.search(query)
+let shown = query == "" ? apps.all.filter(a => in_group(a, group)).sort_by(a => a.name.lower()) : (hits ?? []).map(h => h.app)
+
+panel Launcher {
+  screens: panels.monitor; layer: overlay; width: 100%; height: 100%; keyboard: exclusive
+  open: <-> open
+  enter { opacity: 0 }
+  on show { query = ""; group = Group.all }
+  // the whole monitor, dimmed; a click beside the grid closes it
+  col { width: 100%; height: 100%; align: center; justify: center; bg: $scrim.alpha(0.36)
+    on click { open = false }
+    col { width: min(784, screen.width - 32); height: min(588, screen.height - 48); pad: $space.4; gap: $space.3; radius: $radius.xl; bg: $panel; color: $fg; font: $font.ui
+      border: 1, $border; shadow: $elevation.xl; enter { scale: 0.96; y: 12 }
+      on click {}
+      row { height: 46; pad: 0, $space.4; gap: $space.3; radius: full; align: center; bg: $card; shrink: 0
+        Sym "search" { tint: $fg.muted }
+        input { grow: 1; font: $font.title; text: <-> query; placeholder: "Search apps"; focus: true; nav: results
+          // Left and Right move in the grid; the caret has Home and End
+          on key "left" { results.prev() }
+          on key "right" { results.next() }
+        }
+        if query != "" { Round "close" { tip: "Clear"; sized: 28; on click { query = "" } } }
+      }
+      if query == "" {
+        row { gap: $space.1; shrink: 0
+          for g in [Group.all, Group.internet, Group.office, Group.pictures, Group.develop, Group.games, Group.system] key g {
+            if g == Group.all || apps.all.any(a => in_group(a, g)) {
+              row { height: 30; pad: 0, 14; radius: full; align: center; cursor: pointer
+                when hover { bg: $fg.alpha(0.07) }
+                when group == g { bg: $accent.container; color: $accent; weight: 600 }
+                on click { group = g; first = first == 0 ? null : 0 }
+                text group_name(g)
+              }
+            }
+          }
+        }
+      }
+      if shown.len == 0 && !hits.pending { Nothing "search_off" { what: query == "" ? "No apps here" : "No app is called that" } }
+      else {
+        list { id: results; grow: 1; shrink: 1; min_height: 0; columns: across; gap: $space.1; selected_index: first
+          for a in shown key a.id { AppTile a }
+        }
+      }
+    }
+  }
+}
+
+component AppTile(a: App) {
+  state menu = false
+  col { height: 110; pad: $space.3, $space.1, $space.1, $space.1; gap: $space.2; radius: $radius.lg; align: center; cursor: pointer; tooltip: menu ? "" : a.comment ?? ""
+    when hover || menu { bg: $fg.alpha(0.06) }
+    when selected { bg: $accent.container }
+    on activate { a.launch(); open = false }
+    on middle { a.launch() }
+    on secondary { menu = true }
+    image a.icon { size: 52; scale: self.hover ? 1.05 : 1 }
+    text a.name { max_lines: 2; ellipsis: end; align: center; width: 100% }
+    popup { open: <-> menu; anchor: pointer; enter { opacity: 0 }
+      col { width: 224; pad: $space.2; radius: $radius.lg; bg: $panel; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.lg
+        on click { menu = false }
+        let kept = dock.pins.apps.contains(a.id)
+        Line "Open" { glyph: "open_in_new"; on click { a.launch(); open = false; propagate() } }
+        for x in a.actions.take(6) { Line x.name { glyph: "bolt"; on click { x.launch(); open = false; propagate() } } }
+        Rule
+        Line kept ? "Unpin from the dock" : "Keep in the dock" { glyph: kept ? "keep_off" : "keep"; on click { dock.pins.apps = kept ? without(a.id) : without(a.id) + [a.id]; propagate() } }
+      }
+    }
+  }
+}
+
+fn group_name(g: Group) -> text {
+  let name = match g { all => "All", internet => "Internet", office => "Office", pictures => "Media", develop => "Development", games => "Games", system => "System" }
+  name
+}

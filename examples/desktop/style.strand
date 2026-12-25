@@ -1,0 +1,39 @@
+// style.strand: the control centre's Style page: light or dark, and the accent
+// everything is coloured from. What you pick is written to settings.toml, which
+// also lists the accents offered.
+
+component StylePage {
+  col { width: control.inner; gap: $space.4
+    PageTop "Style"
+    row { gap: $space.2
+      LookCard Look.auto { label: "Automatic"; glyph: "routine" }
+      LookCard Look.light { label: "Light"; glyph: "light_mode" }
+      LookCard Look.dark { label: "Dark"; glyph: "dark_mode" }
+    }
+    col { gap: $space.2
+      Heading "Accent"
+      row { justify: space_between
+        for c in settings.prefs.accents.take(8) key hex(c) {
+          let on = hex(c) == hex(theme.seed)
+          row { size: 36; radius: full; align: center; justify: center; cursor: pointer; border: 2, on ? $fg.alpha(0.6) : $fg.alpha(0)
+            on click { settings.prefs.accent = c }
+            box { size: 26; radius: full; bg: c; scale: self.hover ? 1.08 : 1 }
+          }
+        }
+      }
+    }
+    if settings.prefs.wallpaper == "" {
+      text "The wallpaper is drawn from the accent. For a picture, set wallpaper in settings.toml." { font: $font.caption; color: $fg.muted; pad: 0, $space.1 }
+    }
+  }
+}
+
+component LookCard(look: Look, label: text = "", glyph: text = "") {
+  let on = settings.prefs.look == look
+  col { grow: 1; width: 0; height: 84; radius: $radius.lg; align: center; justify: center; gap: $space.2; cursor: pointer
+    bg: on ? $accent : $card; color: on ? $on_accent : $fg
+    on click { settings.prefs.look = look }
+    Sym glyph { sized: 24 }
+    text label
+  }
+}

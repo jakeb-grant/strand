@@ -1,0 +1,181 @@
+// themes.strand: the launcher's Themes (Alt+T) and Wallpapers (Alt+L) pages, and the
+// wallpaper itself. Moving over a theme puts the whole shell in its colours, Enter
+// keeps it, Esc puts back the one in use. The launcher reads what is here as
+// themes.found_themes and so on, and island.strand takes its colours from
+// themes.colors.
+//
+// What you choose is kept in look.toml beside the shell. A theme of your own is a
+// [[mine]] table there, with the fields of Theme below. The colours are those each
+// project publishes.
+
+let mono = island.mono
+
+// the greys go from the island (`lowest`) up to what stands out most (`highest`)
+type Theme {
+  name: text; dark: bool; accent: color
+  lowest: color; low: color; base: color; raised: color; high: color; highest: color
+  line: color; soft: color; text: color; second: color; third: color; red: color
+  orange: color; yellow: color; green: color; cyan: color; blue: color; pink: color
+}
+let mocha = Theme(name: "Catppuccin Mocha", dark: true, accent: #89b4fa,
+  lowest: #11111b, low: #181825, base: #1e1e2e, raised: #313244, high: #45475a, highest: #585b70,
+  line: #6c7086, soft: #a6adc8, text: #cdd6f4, second: #b4befe, third: #cba6f7, red: #f38ba8,
+  orange: #fab387, yellow: #f9e2af, green: #a6e3a1, cyan: #94e2d5, blue: #89b4fa, pink: #f5c2e7)
+let shipped: [Theme] = [
+  Theme(name: "Catppuccin Latte", dark: false, accent: #1e66f5,
+    lowest: #dce0e8, low: #e6e9ef, base: #eff1f5, raised: #ccd0da, high: #bcc0cc, highest: #acb0be,
+    line: #9ca0b0, soft: #6c6f85, text: #4c4f69, second: #7287fd, third: #8839ef, red: #d20f39,
+    orange: #fe640b, yellow: #df8e1d, green: #40a02b, cyan: #179299, blue: #1e66f5, pink: #ea76cb),
+  mocha,
+  Theme(name: "Everforest", dark: true, accent: #a7c080,
+    lowest: #232a2e, low: #272e33, base: #2d353b, raised: #343f44, high: #3d484d, highest: #475258,
+    line: #7a8478, soft: #9da9a0, text: #d3c6aa, second: #d699b6, third: #d699b6, red: #e67e80,
+    orange: #e69875, yellow: #dbbc7f, green: #a7c080, cyan: #83c092, blue: #7fbbb3, pink: #d699b6),
+  Theme(name: "Gruvbox", dark: true, accent: #fabd2f,
+    lowest: #1d2021, low: #222424, base: #282828, raised: #3c3836, high: #504945, highest: #665c54,
+    line: #7c6f64, soft: #bdae93, text: #ebdbb2, second: #d3869b, third: #d3869b, red: #fb4934,
+    orange: #fe8019, yellow: #fabd2f, green: #b8bb26, cyan: #8ec07c, blue: #83a598, pink: #d3869b),
+  Theme(name: "Nord", dark: true, accent: #88c0d0,
+    lowest: #242933, low: #292e39, base: #2e3440, raised: #3b4252, high: #434c5e, highest: #4c566a,
+    line: #616e88, soft: #d8dee9, text: #eceff4, second: #b48ead, third: #b48ead, red: #bf616a,
+    orange: #d08770, yellow: #ebcb8b, green: #a3be8c, cyan: #8fbcbb, blue: #81a1c1, pink: #b48ead),
+]
+export state look from "look.toml" {
+  theme: text = "Catppuccin Mocha"
+  wallpaper: path = ""            // none: whatever draws your wallpaper now goes on doing so
+  mine: [Theme] = []
+}
+let all_themes = shipped + look.mine
+let in_use = all_themes.find(t => t.name == look.theme) ?? mocha
+
+// the pictures the Wallpapers page offers
+service pictures from dir "~/Pictures/Wallpapers" { files: [File] }
+
+export let found_themes = all_themes.sort_by(t => t.name).fuzzy(launcher.query, t => t.name)
+export let found_walls = pictures.files.filter(f => is_picture(f.name)).fuzzy(launcher.query, f => wall_name(f.path))
+
+// the theme moved over on the Themes page, and what the shell is drawn in
+export let theme_at = found_themes.index_of(m => m.item.name == look.theme) ?? 0
+export let peek: Theme? = launcher.open && launcher.view == theme_list && !launcher.is_sum ? found_themes.skip(launcher.sel).first?.item : null
+export let colors: Theme = peek ?? in_use
+
+export let picked_wall: path = launcher.view != wall_list ? "" : found_walls.skip(launcher.sel).first?.item?.path ?? ""
+
+fn is_picture(name: text) -> bool {
+  [".png", ".jpg", ".jpeg", ".webp"].any(e => name.lower().ends_with(e))
+}
+// a file's name without its folder and extension
+fn wall_name(p: text) -> text {
+  let name = p.split("/").last ?? ""
+  let parts = name.split(".")
+  parts.len > 1 ? name.slice(0, -1 - (parts.last ?? "").len) : name
+}
+
+// on every monitor, a new one fading in over the last
+panel Wallpaper {
+  screens: all; layer: background; width: 100%; height: 100%
+  open: look.wallpaper != ""
+  stack { width: 100%; height: 100%
+    for w in [look.wallpaper] key w {
+      image w { width: 100%; height: 100%; fit: cover
+        opacity: 1 ~ 600ms
+        enter { opacity: 0 }
+        exit { opacity: 0.99 }   // the old one stays under it until the new one is in
+      }
+    }
+  }
+}
+
+// a theme, and six of its colours
+component ThemeRow(m: Match<Theme>) {
+  let on = m.item.name == look.theme
+  Row {
+    on activate { look.theme = m.item.name }
+    if on { Glyph "check" { on: true } } else {
+      row { width: 20; shrink: 0; justify: center
+        row { width: 14; height: 14; radius: full; clip: true; border: 1, $fg.alpha(0.2)
+          box { width: 7; height: 14; bg: m.item.base }
+          box { width: 7; height: 14; bg: m.item.accent }
+        }
+      }
+    }
+    text m.item.name { color: $fg; marks: m.ranges; mark_color: $accent; grow: 1; ellipsis: end }
+    if on { Aside "in use" }
+    row { gap: 4; shrink: 0; align: center
+      for c in [m.item.base, m.item.blue, m.item.red, m.item.green, m.item.yellow, m.item.third] key c {
+        box { width: 12; height: 12; radius: full; bg: c; border: 1, $fg.alpha(0.25) }
+      }
+    }
+  }
+}
+
+component WallRow(m: Match<File>) {
+  let on = m.item.path == look.wallpaper
+  Row {
+    on activate { look.wallpaper = m.item.path }
+    image m.item.path { width: 40; height: 24; radius: 4; fit: cover; clip: true }
+    text wall_name(m.item.path) { color: $fg; marks: m.ranges; mark_color: $accent; grow: 1; ellipsis: end }
+    if on { Aside "in use" }
+  }
+}
+
+component NoWalls {
+  Row {
+    Glyph "wallpaper"
+    text "No pictures in ~/Pictures/Wallpapers" { color: $fg.alpha(0.5); grow: 1 }
+  }
+}
+
+// the wallpaper selected, on your monitors
+component WallPane(w: path) {
+  Pane {
+    Desk w
+    Title wall_name(w)
+    Detail w == look.wallpaper ? "In use" : "On every monitor"
+  }
+}
+
+// the theme moved over, on your monitors, with its greys as one ramp and its accents
+component ThemePane(t: Theme) {
+  Pane {
+    Desk look.wallpaper
+    Title t.name
+    Detail join(" · ", t.dark ? "Dark" : "Light", t.name == look.theme ? "in use" : null)
+    spacer {}
+    row { gap: 14; align: center
+      row { radius: 6; clip: true; shrink: 0; border: 1, $fg.alpha(0.12)
+        for c in [t.base, t.raised, t.high, t.line, t.soft, t.text].distinct() key c { box { width: 20; height: 20; bg: c } }
+      }
+      row { gap: 6
+        for c in [t.red, t.orange, t.yellow, t.green, t.cyan, t.blue, t.second, t.third, t.pink].distinct() key c {
+          box { width: 18; height: 18; radius: full; bg: c }
+        }
+      }
+    }
+  }
+}
+
+// your monitors side by side, as wide as they are, each with the picture it would get
+component Desk(picture: path) {
+  let total = max(screens.all.sum(s => s.width), 1)
+  let tallest = screens.all.sort_by(s => -s.height).first?.height ?? 1080
+  // as wide as the pane, or as low as leaves room for the name and the colours
+  let room = min(launcher.pane_box_w - launcher.list_w - 1 - 16 - 40 - (screens.all.len - 1) * 8, 104 * total / max(tallest, 1))
+  row { gap: 8; align: end; justify: center
+    for s in screens.all key s.name {
+      let w = room * s.width / total
+      col { gap: 5; shrink: 0; align: center
+        stack { width: w; height: w * s.height / s.width; radius: 6; clip: true; shrink: 0; align: start
+          bg: $surface; border: 1, $fg.alpha(0.14)
+          shadow: 0 4px 12px $shadow.alpha(0.3)
+          if picture != "" { image picture { width: w; height: w * s.height / s.width; fit: cover } }
+          // the island on it, in proportion
+          row { width: w; height: 9; justify: center; align: end
+            box { width: w * 0.42; height: 5; radius: 2; bg: $surface_lowest }
+          }
+        }
+        text s.name { color: $fg.alpha(0.4); font: mono 10px 500 }
+      }
+    }
+  }
+}

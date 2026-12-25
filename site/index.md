@@ -71,6 +71,8 @@ bar Top {
 <a href="reference/elements/index.html"><b>Reference</b><span>Every element, service, type and function.</span></a>
 </nav>
 
+<p class="note">Rather start from a finished shell? <a href="gallery.html">Four whole ones to copy</a>, each a folder of files.</p>
+
 <p class="note">Strand runs on sway, Hyprland, niri and labwc, and every build is tested on all four.</p>
 
 <p class="note">Using an AI assistant? Every page is also plain Markdown: point it at <a href="llms.txt">llms.txt</a>, or give it <a href="llms-full.txt">the whole docs in one file</a>.</p>

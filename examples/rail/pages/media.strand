@@ -1,0 +1,64 @@
+// media.strand: the drawer's page for what is playing. Space plays and pauses, Left and
+// Right go back and forward 10 s, Up and Down (or P and N) change the song, and Enter
+// brings the player's window up.
+
+let there = media.title != null || media.players.len > 0
+
+component MediaPage {
+  Sheet "Media" { sub: !there ? "" : media.player ?? ""
+    hint: drawer.open && there ? "Space plays, the arrows seek and change song" : ""
+    if !there { Empty "music_off" { line: "Nothing is playing" } }
+    else {
+      col { focus: true; width: 100%; gap: 14; align: center; pad: 0, 6
+        on key "space" { media.play_pause() }
+        on key "left" { if media.can_seek { media.seek(-10s) } }
+        on key "right" { if media.can_seek { media.seek(10s) } }
+        on key "up", "p" { media.previous() }
+        on key "down", "n" { media.next() }
+        on key "return" { media.raise(); drawer.open = false }
+        // the cover, or the note where the player gives none
+        stack { width: 304; height: 304; radius: 18; corners: squircle; clip: true; align: center; justify: center; bg: theme.fill
+          scale: (media.playing ? 1 : 0.94) ~ theme.slide_out
+          Symbol "music_note" { size: 88; color: $accent.alpha(0.6) }
+          if media.art != null { image media.art ?? "" { width: 100%; height: 100%; fit: cover } }
+        }
+        col { width: 100%; gap: 2
+          text media.title ?? "" { font: theme.ui 17px 700; ellipsis: end; width: 100% }
+          text join(" · ", media.artist ?? "", media.album ?? "") { color: theme.quiet; ellipsis: end; width: 100% }
+        }
+        if media.length != null {
+          col { width: 100%; gap: 4
+            slider { value: <-> media.position; width: 100%; height: 14; track_width: 5; knob: 12; track: theme.lift; color: $accent }
+            row { width: 100%; color: theme.quiet; font: theme.ui 11px 600
+              text dur(media.elapsed); spacer {}; text dur(media.length ?? 0s) }
+          }
+        }
+        row { width: 100%; justify: center; align: center; gap: 14
+          Key "shuffle" { on: media.shuffle; on click { media.shuffle = !media.shuffle } }
+          Key "skip_previous" { able: media.can_previous; on click { media.previous() } }
+          Key media.playing ? "pause" : "play_arrow" { big: true; on click { media.play_pause() } }
+          Key "skip_next" { able: media.can_next; on click { media.next() } }
+          Key "open_in_new" { on click { media.raise(); drawer.open = false } }
+        }
+      }
+      // the other players
+      if media.players.len > 1 {
+        col { width: 100%; gap: 2
+          for p in media.players key p.name {
+            Item p.name { glyph: p.playing ? "graphic_eq" : "music_note"; on: p.active; sub: p.title ?? ""
+              on click { p.select() } }
+          }
+        }
+      }
+    }
+  }
+}
+
+component Key(glyph: text, on: bool = false, able: bool = true, big: bool = false) {
+  row { id: k; width: big ? 52 : 40; height: big ? 52 : 40; radius: full; justify: center; align: center; cursor: pointer
+    opacity: able ? 1 : 0.35
+    bg: (big ? $accent : k.hover ? theme.lift : $fg.alpha(0)) ~ 90ms
+    scale: k.pressed ? 0.92 : 1 ~ 90ms
+    Symbol glyph { size: big ? 28 : 22; color: big ? $on_accent : on ? $accent : $fg }
+  }
+}

@@ -1,0 +1,25 @@
+// osd.strand: the level that shows for a moment over the dock when a key
+// changes the volume, the microphone or the brightness.
+
+enum Shown { volume, mic, light }
+state what = Shown.volume
+state up = false
+let hold = 1500ms                // how long it stays
+
+on change audio.sink.volume, audio.sink.muted { if !control.open { what = Shown.volume; up = true } }
+on change audio.source.muted { if !control.open { what = Shown.mic; up = true } }
+on change brightness.level { if !control.open { what = Shown.light; up = true } }
+on change audio.sink.volume, audio.sink.muted, audio.source.muted, brightness.level after hold { up = false }
+
+osd Levels {
+  open: up; anchor: bottom; margin: 0, 0, $space.4, 0
+  enter { opacity: 0; y: 12 }
+  let level = match what { volume => audio.sink.volume, mic => audio.source.volume, light => brightness.level }
+  let muted = match what { volume => audio.sink.muted, mic => audio.source.muted, light => false }
+  row { width: 260; height: 48; pad: 0, $space.4; gap: $space.3; radius: full; align: center
+    bg: $strip; color: $fg; font: $font.strong; border: 1, $border; shadow: $elevation.lg
+    Sym match what { volume => volume_glyph(level, muted), mic => muted ? "mic_off" : "mic", light => level > 0.5 ? "brightness_high" : "brightness_low" } { sized: 22 }
+    meter muted ? 0 : level { grow: 1; height: 6; track: $fg.alpha(0.14) }
+    text muted ? "Off" : pct(level) { width: 38; align: end }
+  }
+}

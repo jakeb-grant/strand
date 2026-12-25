@@ -1,0 +1,61 @@
+// rail.strand: a slim rail down one edge of each monitor, for a compositor whose
+// windows scroll (niri) and at home on Hyprland, sway and labwc. From the top: the
+// workspaces as stops on a line, the one you are on opened into a map of its
+// windows; then what is going on, and the clock. Everything else slides out from
+// behind the rail: a drawer with a page for each thing (point at it, click it, or a
+// key), a command palette, and notifications.
+//
+// It needs the fonts Adwaita Sans and Material Symbols Rounded. The settings are in
+// rail.toml, the colours and sizes in theme.strand.
+//
+// The keys. niri, in the binds of ~/.config/niri/config.kdl:
+//   Mod+Space { spawn "strand" "toggle" "rail.palette"; }
+//   Mod+S     { spawn "strand" "toggle" "drawer.open"; }
+//   Mod+N     { spawn "strand" "toggle" "cards.open_key"; }
+//   XF86AudioRaiseVolume  allow-when-locked=true { spawn "strand" "set" "audio.sink.volume" "+5%"; }
+//   XF86AudioLowerVolume  allow-when-locked=true { spawn "strand" "set" "audio.sink.volume" "-5%"; }
+//   XF86AudioMute         allow-when-locked=true { spawn "strand" "toggle" "audio.sink.muted"; }
+//   XF86MonBrightnessUp   allow-when-locked=true { spawn "strand" "set" "brightness.level" "+5%"; }
+//   XF86MonBrightnessDown allow-when-locked=true { spawn "strand" "set" "brightness.level" "-5%"; }
+// Hyprland, in ~/.config/hypr/hyprland.lua, the same commands, such as:
+//   hl.bind("SUPER + Space", hl.dsp.exec_cmd("strand toggle rail.palette"))
+//   hl.bind("SUPER + S", hl.dsp.exec_cmd("strand toggle drawer.open"))
+//   hl.bind("SUPER + N", hl.dsp.exec_cmd("strand toggle cards.open_key"))
+//   hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("strand set audio.sink.volume +5%"), { locked = true, repeating = true })
+// A key for one page: `strand set drawer.go sound` (or spaces, notes, player,
+// networks, machine). The files say what the keys do once something is open.
+
+enum Side { left, right }
+
+export state prefs from "rail.toml" {
+  side: Side = left; look: Look = auto; accent: color = #f2a45c; wallpaper: path = ""
+}
+
+// the command palette, shown (finder.strand)
+export state palette = false
+
+bar Rail {
+  edge: theme.on_left ? left : right; width: theme.rail_w
+  bg: theme.ground; color: $fg; font: theme.ui 13px 500
+  stack { id: all; width: theme.rail_w; height: screen.height
+    on change all.hover { drawer.over_rail = all.hover; if !all.hover { drawer.hush = false } }
+    Gauge screen
+    box { width: 1; height: 100%; x: theme.on_left ? theme.rail_w - 1 : 0; bg: theme.hair }
+    col { width: 100%; height: 100%; pad: 10, 0, 12, 0; align: center; gap: 8
+      Line screen
+      spacer {}
+      Status screen
+      Clock
+    }
+    GaugeMark screen
+  }
+}
+
+// the hour over the minutes, and the day under them
+component Clock {
+  col { align: center; gap: 0; margin: 2, 0, 0, 0
+    text clock.format("%H") { font: theme.ui 21px 700; height: 23; roll: true }
+    text clock.format("%M") { font: theme.ui 21px 700; height: 23; color: $accent; roll: true }
+    text clock.format("%a %-d") { font: theme.ui 10px 600; color: theme.quiet; margin: 3, 0, 0, 0 }
+  }
+}

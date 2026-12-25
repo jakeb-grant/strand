@@ -11,7 +11,8 @@
 # (strand-dev's reference, strand-compiler's spec and design snippets,
 # strand's guide and architecture checks, strand-site's whole-site
 # build), and so does a change to the site's own sources (site/,
-# eval/scenarios/docs/). Other files outside crates/
+# eval/scenarios/docs/). A change under examples/ adds strand-dev, whose
+# gallery test checks those shells. Other files outside crates/
 # (scripts, .github) test nothing here; ci covers them.
 #
 # site/claims.toml quotes lines of crates and scripts, so rewording one can
@@ -85,6 +86,7 @@ while IFS= read -r f; do
   case "$f" in
     Cargo.toml | Cargo.lock) all=1 eval=1 ;;
     .cargo/*) all=1 ;;
+    examples/*) pick[strand-dev]=1 ;;
     docs/*) pick[strand-dev]=1; pick[strand-compiler]=1; pick[strand]=1; pick[strand-site]=1 ;;
     site/* | eval/scenarios/docs/*) pick[strand-site]=1 ;;
     crates/*)

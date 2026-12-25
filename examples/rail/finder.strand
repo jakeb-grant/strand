@@ -1,0 +1,120 @@
+// finder.strand: the command palette, `strand toggle rail.palette`: windows, apps,
+// workspaces and things to do, in one list. Type part of a name; Up and Down pick,
+// Enter goes there or does it, Ctrl+W closes the window picked, Esc leaves. With
+// nothing typed the open windows come first.
+//
+// To add an action: a line in `actions`, and what it does under its id in `run`.
+
+let width = 520
+let row_h = 46
+
+enum Kind { window, app, space, act }
+type Found { kind: Kind; id: text; title: text; sub: text; icon: text; glyph: text }
+
+let actions: [Found] = [
+  act("spaces", "Look at this workspace", "select_window"),
+  act("notes", "Notifications", "notifications"),
+  act("media", "Media", "music_note"),
+  act("network", "Network and Bluetooth", "wifi"),
+  act("sound", "Sound", "volume_up"),
+  act("system", "System and brightness", "tune"),
+  act("dnd", notifications.dnd ? "Let notifications through" : "Do not disturb", "do_not_disturb_on"),
+  act("clear", "Clear notifications", "clear_all"),
+  act("play", media.playing ? "Pause" : "Play", media.playing ? "pause" : "play_arrow"),
+  act("next", "Next song", "skip_next"),
+  act("mute", audio.sink.muted ? "Unmute" : "Mute", "volume_off"),
+  act("mic", audio.source.muted ? "Unmute the microphone" : "Mute the microphone", "mic_off"),
+  act("wifi", network.wifi ? "Turn Wi-Fi off" : "Turn Wi-Fi on", "wifi"),
+  act("bt", bluetooth.powered ? "Turn Bluetooth off" : "Turn Bluetooth on", "bluetooth"),
+  act("look", theme.is_dark ? "Light look" : "Dark look", "contrast"),
+  act("side", theme.on_left ? "Move the rail to the right" : "Move the rail to the left", "swap_horiz"),
+].filter(a => a.id == "play" || a.id == "next" ? media.title != null : a.id == "wifi" ? network.wifi_present
+  : a.id == "bt" ? bluetooth.available : a.id == "clear" ? notifications.count > 0 : true)
+fn act(id: text, title: text, glyph: text) -> Found {
+  Found(kind: Kind.act, id: id, title: title, sub: "", icon: "", glyph: glyph)
+}
+
+let everything: [Found] = !rail.palette ? [] :
+  windows.all.sort_by(w => w.focused ? 1 : 0).map(w => Found(kind: window, id: w.id, title: w.title, sub: w.app?.name ?? w.app_id, icon: w.app != null ? w.icon : "", glyph: "web_asset"))
+  + apps.all.sort_by(a => a.name.lower()).map(a => Found(kind: app, id: a.id, title: a.name, sub: a.comment ?? "", icon: a.icon, glyph: ""))
+  + workspaces.all.map(w => Found(kind: space, id: w.screen + "/" + num(w.id, 0), title: "Workspace " + w.name, sub: screens.all.len > 1 ? w.screen : "", icon: "", glyph: "steppers"))
+  + actions
+  + leave.commands.map(c => Found(kind: Kind.act, id: "leave/" + c.id, title: leave.armed == c.id ? c.name + "? Enter again" : c.name, sub: "", icon: "", glyph: c.glyph))
+
+state query = ""
+let found = everything.fuzzy(query.trim(), f => f.title).take(80)
+fn kind_name(f: Found) -> text {
+  f.kind == window ? "window" : f.kind == app ? "app" : f.kind == space ? "workspace" : "action"
+}
+
+panel Finder {
+  screens: focused; layer: overlay; anchor: theme.on_left ? top_left : top_right; margin: 0
+  keyboard: exclusive; open: <-> rail.palette; scrim: $shadow.alpha(0.28)
+  width: width + 40; height: 560; hit: none; color: $fg; font: theme.ui 13px 500
+  on show { query = ""; leave.armed = "" }
+  on key "ctrl+n" { results.next() }
+  on key "ctrl+p" { results.prev() }
+  on key "ctrl+w" {
+    for f in found.skip(results.selected_index ?? 0).take(1) { if f.item.kind == window { windows.all.find(w => w.id == f.item.id)?.close() } }
+  }
+  col { width: 100%; height: 100%; pad: 56, 0, 0, 0; hit: none; align: theme.on_left ? start : end
+    col { width: width
+      radius: theme.on_left ? 0 : 20, theme.on_left ? 20 : 0, theme.on_left ? 20 : 0, theme.on_left ? 0 : 20; corners: squircle; clip: true
+      bg: theme.ground; border: 1, theme.hair; shadow: $elevation.lg
+      enter { x: theme.on_left ? -width : width }
+      exit { x: theme.on_left ? -width : width }
+      row { width: 100%; height: 58; pad: 0, 18; gap: 12; align: center
+        Symbol "search" { size: 22; color: $accent }
+        input { text: <-> query; focus: true; nav: results; grow: 1; font: theme.ui 17px 500; placeholder: "Windows, apps, workspaces, actions" }
+      }
+      box { width: 100%; height: 1; bg: theme.hair }
+      if found.len == 0 {
+        text "Nothing by that name" { pad: 22, 20; color: theme.quiet }
+      }
+      list { id: results; width: 100%; max_height: row_h * 9 + 12; pad: 6; wrap: true
+        for m in found key kind_name(m.item) + m.item.id { Hit2 m.item { marks: m.ranges } }
+      }
+    }
+  }
+}
+
+component Hit2(f: Found, marks: [Range]) {
+  row { id: hit; width: 100%; height: row_h; pad: 0, 12; gap: 12; align: center; radius: 12; corners: squircle; cursor: pointer
+    bg: (hit.selected ? theme.lift : hit.hover ? theme.fill : $fg.alpha(0)) ~ 80ms
+    if f.icon != "" { image f.icon { size: 24; shrink: 0 } }
+    else { row { width: 24; justify: center; shrink: 0; Symbol f.glyph { size: 21; color: hit.selected ? $accent : $fg.alpha(0.75) } } }
+    text f.title { ellipsis: end; shrink: 1; marks: marks; mark_color: $accent; font: theme.ui 13.5px (hit.selected ? 650 : 500) }
+    text f.sub { grow: 1; shrink: 3; ellipsis: end; color: theme.quiet; font: theme.ui 12px 450 }
+    text kind_name(f) { color: theme.faint; font: theme.ui 11px 600; shrink: 0 }
+    on activate {
+      if f.kind == window { windows.all.find(w => w.id == f.id)?.focus(); rail.palette = false }
+      if f.kind == app { apps.all.find(a => a.id == f.id)?.launch(); rail.palette = false }
+      if f.kind == space { workspaces.all.find(w => w.screen + "/" + num(w.id, 0) == f.id)?.focus(); rail.palette = false }
+      if f.kind == Kind.act {
+        if f.id.starts_with("leave/") { leave.ask = f.id.slice(6) }
+        else {
+          rail.palette = false
+          match f.id {
+            "spaces" => drawer.go = spaces
+            "notes" => drawer.go = notes
+            "media" => drawer.go = player
+            "network" => drawer.go = networks
+            "sound" => drawer.go = sound
+            "system" => drawer.go = machine
+            "dnd" => notifications.dnd = !notifications.dnd
+            "clear" => notifications.clear()
+            "play" => media.play_pause()
+            "next" => media.next()
+            "mute" => audio.sink.muted = !audio.sink.muted
+            "mic" => audio.source.muted = !audio.source.muted
+            "wifi" => network.wifi = !network.wifi
+            "bt" => bluetooth.powered = !bluetooth.powered
+            "look" => rail.prefs.look = theme.is_dark ? light : dark
+            "side" => rail.prefs.side = theme.on_left ? right : left
+            _ => {}
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+// ui.strand: the pieces the drawer's pages, the palette and the cards are made of.
+
+// a symbol from the icon font, by its name at fonts.google.com/icons
+component Symbol(name: text, size: length = 20, color: color = $fg) {
+  text name { font: theme.symbols size 400; color: color; shrink: 0 }
+}
+
+// a page: its name, what the page puts beside it, its body, and what the keys do
+component Sheet(title: text, sub: text = "", hint: text = "") {
+  col { width: 100%; height: 100%; pad: 20, 14, 12, 14; gap: 14
+    row { width: 100%; pad: 0, 6; gap: 10; align: center; shrink: 0
+      col { grow: 1; shrink: 1; gap: 2
+        text title { font: theme.ui 22px 700; ellipsis: end }
+        if sub != "" { text sub { color: theme.quiet; font: theme.ui 12px 500; ellipsis: end } }
+      }
+    }
+    col { width: 100%; grow: 1; shrink: 1; min_height: 0; gap: 14; slot }
+    if hint != "" { text hint { pad: 0, 6; color: theme.faint; font: theme.ui 11px 500; shrink: 0 } }
+  }
+}
+
+// a small name over a group of rows
+component Group(name: text) {
+  text name { pad: 10, 10, 4, 10; color: theme.quiet; font: theme.ui 11px 650 }
+}
+
+// a row to choose or press: a symbol or a picture, a name, a line under it, and
+// whatever the page puts at its end
+component Item(title: text, sub: text = "", glyph: text = "", icon: text? = null, on: bool = false, warn: bool = false) {
+  row { id: it; width: 100%; min_height: 44; pad: 6, 12, 6, 10; gap: 12; align: center; radius: 12; corners: squircle; cursor: pointer
+    bg: (it.hover || (drawer.open && it.selected) ? theme.lift : $fg.alpha(0)) ~ 90ms
+    if icon != null { image icon { size: 24; shrink: 0 } }
+    else if glyph != "" { Symbol glyph { color: warn ? $error : on ? $accent : $fg.alpha(0.8) } }
+    col { grow: 1; shrink: 1; gap: 1
+      text title { ellipsis: end; color: warn ? $error : $fg; font: theme.ui 13px (on ? 650 : 500) }
+      if sub != "" { text sub { ellipsis: end; color: theme.quiet; font: theme.ui 11.5px 450 } }
+    }
+    slot
+  }
+}
+
+// a row with a level: a symbol to press, a name, the number, and the slider given
+component Level(title: text, glyph: text, value: float, off: bool = false, icon: text? = null) {
+  col { id: lv; width: 100%; pad: 8, 12, 10, 10; gap: 7; radius: 12; corners: squircle
+    bg: (drawer.open && lv.selected ? theme.lift : theme.fill) ~ 90ms
+    row { width: 100%; gap: 10; align: center
+      if icon != null { image icon { size: 20; shrink: 0; opacity: off ? 0.45 : 1 } } else { Symbol glyph { color: off ? theme.faint : $fg.alpha(0.85) } }
+      text title { grow: 1; shrink: 1; ellipsis: end }
+      text off ? "off" : num(value * 100, 0) { color: theme.quiet; font: theme.ui 12px 650 }
+    }
+    slot
+  }
+}
+
+component Switch(on: bool) {
+  box { width: 38; height: 22; radius: full; shrink: 0; bg: (on ? $accent : $fg.alpha(0.18)) ~ 140ms
+    box { width: 16; height: 16; radius: full; y: 3; x: (on ? 19 : 3) ~ theme.glide; bg: on ? $on_accent : $fg }
+  }
+}
+
+// nothing here: said in the middle of the page
+component Empty(glyph: text, line: text) {
+  col { width: 100%; grow: 1; align: center; justify: center; gap: 10
+    Symbol glyph { size: 40; color: $fg.alpha(0.28) }
+    text line { color: theme.quiet; max_width: 240; align: center }
+  }
+}
+
+// a window's app: its icon, or its first letter where nothing on this machine says
+// which app it is
+component AppFace(w: Window, size: length) {
+  let big = size * 0.56
+  stack { width: size; height: size; shrink: 0; align: center; justify: center; opacity: w.minimized ? 0.45 : 1
+    if w.app != null { image w.icon { size: size } }
+    else {
+      text (w.app_id != "" ? w.app_id : w.title + "?").slice(0, 1).upper() { width: size; height: size; align: center
+        radius: size * 0.28; bg: $fg.alpha(0.16); font: theme.ui big 700 }
+    }
+  }
+}

@@ -60,8 +60,8 @@ Read 2026-12-24. What each read found and what was done about it is in
       are fixed by the 0.23.46 bump
 - [x] Release archives carry a build attestation, and the install page
       says how to check one (`ci.yml`'s release job, site/start/install.md
-      "Checking a download"). The first attested build is the first edge
-      build after this lands: check it then with `gh attestation verify`
+      "Checking a download"). The first attested build, edge at
+      `0d4a3c5b`, verifies with `gh attestation verify` (2026-12-25)
 - [x] The install page says what the checksum does and does not prove
 
 ### Written down
@@ -110,8 +110,9 @@ Read 2026-12-24. What each read found and what was done about it is in
 - [x] A looping clip at the top of the README (2026-12-25): the shell
       the guide builds, in use (`scripts/site/readme-clip.sh`)
 - [x] The README and the installer say what to do after installing
-- [ ] A gallery of whole shells to copy. **Needs the maintainer:** which
-      of their own shells goes in
+- [x] A gallery of whole shells to copy (2026-12-25): `examples/` holds
+      four, the maintainer's own shell among them, and the site's
+      Gallery page shows each in use (`scripts/site/gallery.sh`)
 - [x] A link to the site shows a title, a description and a picture
 - [ ] A social preview image. **Needs the maintainer:** uploading
       `site/assets/social.png` in the repository's settings
@@ -173,7 +174,8 @@ Read 2026-12-24. What each read found and what was done about it is in
 
 ## 6. Landing it
 
-- [ ] `scripts/container/run.sh ci` from step 1 on the last commit
-- [ ] `scripts/container/matrix.sh`
-- [ ] GitHub's run of the branch green
-- [ ] `main` fast-forwarded (the maintainer approves the push)
+- [x] `scripts/container/run.sh ci` from step 1 on the last commit
+- [x] `scripts/container/matrix.sh`
+- [x] GitHub's run of the branch green
+- [x] `main` fast-forwarded to `0d4a3c5b` (the maintainer approved the
+      push, 2026-12-25) and its own run green, site deployed
