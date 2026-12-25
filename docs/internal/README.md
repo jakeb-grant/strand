@@ -18,9 +18,9 @@ way it is.
 
 Three things to know when reading them:
 
-- "The owner" is the maintainer. Most of these paragraphs were written
-  by AI coding agents working under his direction, as a record for him
-  and for the next agent, and they read that way.
+- "The owner" is the maintainer. These paragraphs were written as a
+  record for him and for whoever works on the code next, and they read
+  that way.
 - A paragraph says what was true when it was written. A later one in
   the same track may reverse it, and the code and
   [`docs/design.md`](../design.md) are what hold now.

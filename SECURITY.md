@@ -7,12 +7,11 @@ mounts drives and runs the commands a config names. This page says how
 to report a fault in any of that, what Strand guards and what it leaves
 to you.
 
-Nobody outside the project has audited Strand. One person maintains
-it, and much of its code was written with AI coding tools and then
-tested (the README says how). A review of the paths below was done
-before this page was written, and what it found is either fixed or
-listed under "Known limits". Weigh that as you would for any young
-project before you put it between you and your session.
+Nobody outside the project has audited Strand, and one person
+maintains it. A review of the paths below was done before this page
+was written, and what it found is either fixed or listed under "Known
+limits". Weigh that as you would for any young project before you put
+it between you and your session.
 
 ## Reporting a fault
 

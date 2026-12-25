@@ -78,16 +78,6 @@ cd strand
 cargo build --release -p strand -p strand-auth
 ```
 
-## How Strand is built
-
-Strand is one person's project. Its design, its language and the
-decisions behind them are the maintainer's, and much of its code was
-written with AI coding tools under that design. The checking is what
-the project rests on: every change runs the test suite, a compositor
-matrix on sway, Hyprland, niri and labwc, and the lock screen's tests
-in a virtual machine, and the maintainer runs Strand as his own
-desktop shell every day.
-
 ## Contributing
 
 Bug reports are welcome, and so are reports from compositors the

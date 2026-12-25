@@ -72,7 +72,8 @@ Read 2026-12-24. What each read found and what was done about it is in
 - [x] `CONTRIBUTING.md`: what Strand is for, what it declines, what is
       welcome now (bug reports, compositor reports, docs, example shells,
       packaging), that pull requests are for small fixes to an accepted
-      issue, the checks to run, the rule on AI-written contributions
+      issue, the checks to run, that a contributor answers for what
+      they submit
 - [ ] `CODE_OF_CONDUCT.md` (Contributor Covenant). **Needs the
       maintainer:** the contact a report goes to
 - [x] Issue forms: a bug report (compositor, version, `strand check`,
@@ -96,9 +97,9 @@ Read 2026-12-24. What each read found and what was done about it is in
 
 - [x] The README says what Strand is for: shells to live in all day,
       function first
-- [ ] The README says how Strand is built, AI included, in the
-      maintainer's voice. Drafted ("How Strand is built"). **Needs the
-      maintainer:** his read of the draft
+- [x] The README carries no section on how Strand is built. One was
+      drafted and the maintainer declined it (2026-12-25): AI is used
+      here, the commits show it, and it needs no statement
 - [x] What it needs to run (compositors, libraries) is in the README
 - [ ] A looping clip of save-and-reload at the top of the README
 - [ ] A gallery of whole shells to copy. **Needs the maintainer:** which
