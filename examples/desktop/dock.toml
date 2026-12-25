@@ -1,0 +1,14 @@
+# The apps kept in the dock, by desktop file name without .desktop. Pin and
+# unpin with a right click, or drag to reorder: the dock writes this file.
+# An app that isn't installed is left out, so a few of each kind is fine.
+apps = [
+  "firefox",
+  "org.mozilla.firefox",
+  "chromium",
+  "org.gnome.Nautilus",
+  "org.kde.dolphin",
+  "thunar",
+  "org.gnome.Console",
+  "org.kde.konsole",
+  "foot",
+]

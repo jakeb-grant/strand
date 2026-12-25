@@ -1,0 +1,58 @@
+// cards.strand: a notification is a card that slides out of the rail, beside the bell,
+// the newest at the bottom and three at most. A click opens it, a right click clears
+// it, and one left alone goes after its time to wait in the drawer; the pointer on a
+// card holds it. The open drawer takes their place.
+//
+// Bind in the compositor:  strand toggle cards.open_key    (the newest opens)
+//                          strand toggle cards.clear_key   (the newest goes)
+
+export state open_key = false
+export state clear_key = false
+
+let card_w = 332
+let most = 3                 // cards at once
+let stay = 6s                // an ordinary one; an urgent one waits for you
+
+let up = drawer.wanted || rail.palette ? [] : notifications.popups.sort_by(n => n.id).skip(max(notifications.popups.len - most, 0).round())
+on change open_key { for n in up.skip(max(up.len - 1, 0).round()) { n.activate() } }
+on change clear_key { for n in up.skip(max(up.len - 1, 0).round()) { n.dismiss() } }
+
+panel Cards {
+  screens: focused; layer: overlay; anchor: theme.on_left ? bottom_left : bottom_right; margin: 0
+  keyboard: none; hit: none; open: up.len > 0
+  color: $fg; font: theme.ui 13px 500
+  col { id: cards_box; width: card_w + 24; pad: 12, theme.on_left ? 14 : 10, 14, theme.on_left ? 10 : 14; gap: 8
+    for n in up key n.id { Card n }
+  }
+}
+
+component Card(n: Notification) {
+  col { id: card; width: 100%; radius: 16; corners: squircle; pad: 12, 14; gap: 10; cursor: pointer
+    bg: theme.ground; border: 1, n.urgency == critical ? $error.alpha(0.6) : theme.hair; shadow: $elevation.md
+    enter { x: theme.on_left ? -(card_w + 24) : card_w + 24 }
+    exit { x: theme.on_left ? -(card_w + 24) : card_w + 24 }
+    after n.timeout != null && (n.timeout ?? stay) > 0ms ? n.timeout ?? stay : stay while !card.hover && n.urgency != critical { n.expire() }
+    on click { n.activate() }
+    on secondary { n.dismiss() }
+    row { width: 100%; gap: 12
+      Sender n { size: 34 }
+      col { grow: 1; shrink: 1; gap: 2
+        row { width: 100%; gap: 8; align: center
+          text n.summary { grow: 1; shrink: 1; ellipsis: end; font: theme.ui 13px 650 }
+          text n.app.name { color: theme.faint; font: theme.ui 11px 550; shrink: 0; max_width: 100; ellipsis: end }
+        }
+        if n.body != "" { text n.body { markup: basic; max_lines: 3; ellipsis: end; color: theme.quiet; font: theme.ui 12.5px 450 } }
+      }
+    }
+    if n.progress != null { meter n.progress ?? 0 { width: 100%; height: 5; radius: full; track: theme.lift; color: $accent } }
+    if n.actions.len > 0 {
+      row { width: 100%; gap: 6
+        for a in n.actions.take(3) key a.id {
+          text a.label { id: press; grow: 1; height: 30; radius: 10; align: center; cursor: pointer; ellipsis: end; font: theme.ui 12px 600
+            bg: (press.hover ? theme.lift : theme.fill) ~ 90ms
+            on click { a.invoke() } }
+        }
+      }
+    }
+  }
+}

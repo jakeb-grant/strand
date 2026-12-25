@@ -1,0 +1,24 @@
+# The desktop's settings. A save applies at once, and the control centre's
+# Style page writes here too, keeping these comments. A line you delete
+# goes back to its default.
+
+# "auto" follows the system's light or dark preference
+look = "auto"
+
+# Leave accent out to follow the system's accent colour
+accent = "#4b8b6f"
+
+# The colours the Style page offers
+accents = ["#4b8b6f", "#3f7fb5", "#6b70c4", "#a45f9f", "#c4574f", "#c9763a", "#a98a2a", "#6f7a80"]
+
+# A picture for the wallpaper; "" draws the hills in the accent's colours
+wallpaper = ""
+
+clock_24h = true
+
+# The dock's icons, in px, and whether windows keep clear of it
+dock_icon = 44
+dock_reserve = true
+
+# How long a notification shows when its sender doesn't say, in seconds
+toast_seconds = 6

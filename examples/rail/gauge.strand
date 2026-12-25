@@ -1,0 +1,36 @@
+// gauge.strand: the volume and the brightness, shown by the rail itself: when a key
+// or the wheel changes one, the rail fills from the bottom to the level, with the
+// number riding on top, and empties again after `stay`.
+
+let stay = 1.3s
+
+enum What { none, volume, light }
+state what: What = none
+let level = what == light ? brightness.level : audio.sink.volume
+let off = what == volume && audio.sink.muted
+let shown = what != none
+
+// not while the drawer's own sliders say it
+on change audio.sink.volume, audio.sink.muted { if !(drawer.wanted && drawer.page == sound) { what = volume } }
+on change brightness.level { if !(drawer.wanted && drawer.page == machine) { what = light } }
+on change audio.sink.volume, audio.sink.muted, brightness.level after stay { what = none }
+
+// how much of the rail a level fills, from the bottom
+fn tall(s: Screen, v: float) -> float { clamp(v, 0, 1) * (s.height - 44) + 22 }
+
+component Gauge(s: Screen) {
+  stack { hit: none; width: 100%; height: 100%; opacity: (shown ? 1 : 0) ~ 180ms
+    box { width: 100%; height: s.height; y: (s.height - (shown ? tall(s, level) : 0)) ~ theme.glide
+      bg: $accent.alpha(off ? 0.08 : theme.is_dark ? 0.24 : 0.3) }
+  }
+}
+
+component GaugeMark(s: Screen) {
+  col { hit: none; width: 44; height: 44; x: 6; align: center; justify: center; gap: 0; radius: 14; corners: squircle
+    y: (s.height - (shown ? tall(s, level) : 0) - 22) ~ theme.glide
+    opacity: (shown ? 1 : 0) ~ 140ms
+    bg: $accent; color: $on_accent
+    Symbol (what == light ? "light_mode" : sound_glyph(level, off)) { size: 18; color: $on_accent }
+    text off ? "off" : num(level * 100, 0) { font: theme.ui 12px 700 }
+  }
+}

@@ -12,8 +12,10 @@ follows.
 ![The shell the guide builds, in use: the workspace changes, the launcher filters its list, the control centre opens and the volume moves, the accent colour changes and everything follows, a notification arrives](docs/images/shell.gif)
 
 That is the shell the [guide](https://strand.jacobgrant.dev/guide/index.html)
-builds, drawn by Strand from the guide's own files. The first bar takes
-eight lines:
+builds, drawn by Strand from the guide's own files.
+[The gallery](https://strand.jacobgrant.dev/gallery.html) has whole
+shells to copy, from [`examples/`](examples). The first bar takes eight
+lines:
 
 ```
 bar Top {

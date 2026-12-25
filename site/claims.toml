@@ -4660,10 +4660,65 @@ proof  = "read: the checksum file is fetched from the archive's own URL with .sh
 page   = "site/start/install.md"
 text   = "signed by GitHub that this repository's CI built that file from a"
 source = ['.github/workflows/ci.yml "subject-path: ${{ runner.temp }}/dist/strand-*.tar.gz"', '.github/workflows/ci.yml "attestations: write"']
-proof  = "read; the first attested build is the first edge build after this change, to be checked with `gh attestation verify` once it is published"
+proof  = "`gh attestation verify` on edge at 0d4a3c5b, the first attested build (2026-12-25): it names that commit and ci.yml on main"
 
 [[claim]]
 page   = "site/start/install.md"
 text   = "sh install.sh --from strand-0.2.0-x86_64-linux.tar.gz"
 source = ['scripts/install.sh "--from FILE     a release archive already downloaded, with FILE.sha256"']
 proof  = "scripts/release/test-install.sh (CI's package job) installs with --from"
+
+# --- gallery ---
+[[claim]]
+page   = "site/gallery.md"
+text   = "Four shells, each complete enough to use all day."
+source = ['crates/strand-dev/tests/gallery.rs "fn every_shell_of_the_gallery_checks"', "examples/island/island.strand", "examples/desktop/bar.strand", "examples/rail/rail.strand", "examples/pocket/shell.strand"]
+proof  = "crates/strand-dev/tests/gallery.rs::every_shell_of_the_gallery_checks: each folder has no error, no warning and is formatted; each run under eval and headless sway, 2026-12-25"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "Every clip on this page is the shell itself, drawn by Strand from those files with invented apps, networks and messages."
+source = ['scripts/site/gallery.sh "gallery.sh SHELL [PART...]: films a shell of examples/ for the site"']
+proof  = "scripts/site/gallery.sh runs each shell's own folder under strand-eval with the mock desktop of scripts/site/gallery/Kit.pm"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "only one program can receive notifications"
+source = ['crates/strand-services/src/notifications.rs "another notification server, {who}, owns {NAME}: strand cannot show notifications"']
+proof  = "the bus gives org.freedesktop.Notifications one owner; strand warns and names the other"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "Every `.strand` file in there is part of one shell"
+source = ['docs/guide/level-2.md "There is no import. Every `.strand` file in the directory is part of"', 'docs/spec.md "Every `.strand` file at most three directories below the config"']
+proof  = "docs/spec.md, section 4"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "without it their names are written over the text beside them"
+source = ['examples/pocket/shell.strand "It needs the fonts Adwaita Sans and Material Symbols Rounded."']
+proof  = "seen: the four shells drawn by eval without the font, 2026-12-25; an icon is a ligature of its name in that font"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "One file of 339 lines"
+source = ['examples/pocket/shell.strand "// pocket: a whole shell in one file."']
+proof  = "wc -l examples/pocket/shell.strand"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "`qalc` for sums in the launcher, `wf-recorder` to record the screen"
+source = ['examples/island/launcher.strand "permit exec "qalc", "xdg-open""', 'examples/island/record.strand "permit exec "mkdir", "wf-recorder", "notify-send""']
+proof  = "the two permit exec lines are all a shell of examples/ may run; notify-send (libnotify), xdg-open and mkdir are on any desktop"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "The dock and the Style page write to `dock.toml` and `settings.toml`, and both files can be edited by hand."
+source = ["examples/desktop/dock.strand", "examples/desktop/style.strand", 'examples/desktop/dock.toml "unpin with a right click, or drag to reorder: the dock writes this file."', 'examples/desktop/settings.toml "Style page writes here too, keeping these comments."']
+proof  = "examples/desktop: `state … from` those two files"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "Its Lock asks the session to lock, which reaches any locker that listens to logind"
+source = ['crates/strand-services-schema/src/session.schema "Asks logind to lock this session: the locker that follows logind"', 'examples/rail/leave.strand ""lock" => session.lock()"']
+proof  = "crates/strand-services/src/session.rs: session.lock() calls LockSession"

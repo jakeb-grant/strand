@@ -1,0 +1,48 @@
+// wallpaper.strand: the picture named in settings.toml, on every monitor. With
+// none it draws hills under a low sun in the palette's colours, which follow
+// the accent and go to night with a dark look.
+
+panel Wallpaper {
+  screens: all; layer: background; width: 100%; height: 100%
+  stack { width: 100%; height: 100%; bg: $surface_container
+    if settings.prefs.wallpaper != "" {
+      image settings.prefs.wallpaper { width: 100%; height: 100%; fit: cover }
+    } else {
+      Hills
+    }
+  }
+}
+
+component Hills {
+  // from the sky down to the nearest hill
+  let night = theme.dark
+  let sky_top = night ? $surface_lowest : $accent_container.mix($surface_lowest, 0.35)
+  let sky_low = night ? $accent_container.mix($surface_lowest, 0.45) : oklch(from $accent_container, l: 0.96, c: 0.05, h: 85deg)
+  let sun = night ? $fg.alpha(0.85) : $surface_lowest
+  let far = night ? $accent_container.mix($surface_lowest, 0.3) : $accent.mix($surface_lowest, 0.62)
+  let near = night ? $surface_lowest : $accent
+  canvas { width: 100%; height: 100%
+    draw: (c) => {
+      let w = c.width
+      let h = c.height
+      c.fill(linear(180deg, sky_top, sky_low))
+      c.circle(w * 0.71, h * 0.42, h * 0.2)
+      c.fill(sun.alpha(night ? 0.05 : 0.28))
+      c.circle(w * 0.71, h * 0.42, h * 0.13)
+      c.fill(sun.alpha(night ? 0.07 : 0.4))
+      c.circle(w * 0.71, h * 0.42, h * 0.075)
+      c.fill(sun)
+      // each hill is the top of a very large circle
+      c.circle(w * 0.24, h * 0.56 + w * 0.62, w * 0.62)
+      c.circle(w * 0.98, h * 0.6 + w * 0.5, w * 0.5)
+      c.fill(far)
+      c.circle(w * 0.62, h * 0.67 + w * 0.7, w * 0.7)
+      c.fill(far.mix(near, 0.33))
+      c.circle(w * 0.08, h * 0.71 + w * 0.6, w * 0.6)
+      c.circle(w * 1.06, h * 0.8 + w * 0.55, w * 0.55)
+      c.fill(far.mix(near, 0.62))
+      c.circle(w * 0.5, h * 0.87 + w * 1.3, w * 1.3)
+      c.fill(far.mix(near, 0.88))
+    }
+  }
+}

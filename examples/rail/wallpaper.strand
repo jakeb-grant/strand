@@ -1,0 +1,9 @@
+// wallpaper.strand: the picture behind everything, under the rail too, from
+// `wallpaper` in rail.toml. With none set nothing is drawn, so a program that
+// draws yours (swaybg, hyprpaper) can go on doing it.
+
+panel Wallpaper {
+  screens: all; layer: background; width: 100%; height: 100%
+  open: rail.prefs.wallpaper != ""
+  image rail.prefs.wallpaper { fit: cover; width: 100%; height: 100% }
+}

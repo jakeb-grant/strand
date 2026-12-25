@@ -1,0 +1,46 @@
+// spaces.strand: the drawer's page for a workspace: its windows, live where the
+// compositor gives a picture of them and as their app's icon where it doesn't.
+// The arrows pick a window and Enter goes to it, Delete closes it; Shift+Up and
+// Shift+Down look at the workspace before and after.
+
+component SpacesPage(s: Screen) {
+  let mine = workspaces.on(s)
+  let now = mine.find(w => w.active)
+  let ws = mine.find(w => w.id == drawer.look) ?? now
+  let wins = ws?.windows ?? []
+  let at = mine.index_of(w => w.id == ws?.id) ?? 0
+  Sheet (ws == null ? "Workspaces" : "Workspace " + (ws?.name ?? "")) { sub: ws == null ? "" : wins.len == 0 ? "Empty" : wins.len == 1 ? "1 window" : num(wins.len, 0) + " windows"
+    hint: drawer.open ? "Enter goes there, Delete closes, Shift+Up and Down turn" : ""
+    on key "shift+down" { drawer.look = mine.skip(min(at + 1, mine.len - 1).round()).first?.id }
+    on key "shift+up" { drawer.look = mine.skip(max(at - 1, 0).round()).first?.id }
+    on key "delete" { for w in wins.skip(grid_of.selected_index ?? 0).take(1) { w.close() } }
+    if wins.len == 0 {
+      Empty "select_window_off" { line: ws == null ? "This compositor doesn't say which workspaces it has" : "No windows here yet" }
+      if ws != null { button "Go to workspace " + (ws?.name ?? "") { focus: true; pad: 10, 14; radius: 12; bg: theme.fill; color: $fg
+        on click { ws?.focus(); drawer.open = false; drawer.peek = false } } }
+    }
+    list { id: grid_of; focus: true; grow: 1; width: 100%; gap: 10; wrap: true
+      columns: wins.len > 3 ? 2 : 1
+      selected_index: wins.index_of(w => w.focused) ?? 0
+      for w in wins key w.id { Shot w { wide: wins.len <= 3 } }
+    }
+  }
+}
+
+component Shot(w: Window, wide: bool) {
+  col { id: shot; width: 100%; gap: 6; pad: 6; radius: 14; corners: squircle; cursor: pointer
+    bg: (shot.hover || (drawer.open && shot.selected) ? theme.lift : $fg.alpha(0)) ~ 90ms
+    on click { w.focus(); drawer.open = false; drawer.peek = false }
+    on activate { w.focus(); drawer.open = false }
+    on middle { w.close() }
+    stack { width: 100%; height: wide ? 168 : 84; radius: 9; clip: true; align: center; justify: center; bg: theme.fill
+      border: w.focused ? 1.5 : 1, w.focused ? $accent : theme.hair
+      AppFace w { size: wide ? 52 : 34 }
+      thumbnail w { width: 100%; height: 100%; radius: 9 }          // over the icon, once there is a picture
+    }
+    row { width: 100%; gap: 8; align: center; pad: 0, 4
+      AppFace w { size: 16 }
+      text w.title { grow: 1; shrink: 1; ellipsis: end; font: theme.ui 12px (w.focused ? 650 : 500) }
+    }
+  }
+}

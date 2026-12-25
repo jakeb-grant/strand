@@ -1,0 +1,116 @@
+// line.strand: the workspaces of a monitor as stops on a line down the rail. An
+// empty one is a dot, one with windows its number, and the one on screen opens into
+// a map of its windows. A click goes there, the wheel goes to the next or the last,
+// and pointing at a stop shows its windows in the drawer.
+//
+// The map is the screen turned to run down the rail: left is up. Where the
+// compositor says where each window is (Hyprland, sway) they are drawn in
+// proportion. niri gives no place for a window in its scrolling strip, so there
+// they are a strip of equal tiles in the order they opened, which scrolls to keep
+// the focused one in sight. A click goes to a window, a middle click closes it.
+
+let stop_h  = 24                 // a stop's number
+let map_w   = 36                 // across the rail
+let map_h   = 112                // a whole screen's width, down it
+let tile_h  = 30                 // a tile where no place is known
+let tile_gap = 3
+
+component Line(s: Screen) {
+  let mine = workspaces.on(s)
+  // what the strip may take: the monitor less what is under it and the other stops
+  let room = clamp(s.height - 315 - mine.len * (stop_h + 6), 63, 260)
+  stack { width: 44; height: auto
+    on scroll(dy) {
+      let at = mine.index_of(w => w.active) ?? 0
+      mine.skip(clamp(at + (dy > 0 ? 1 : -1), 0, mine.len - 1).round()).first?.focus()
+    }
+    box { width: 2; height: 100%; x: 21; radius: full; bg: hair_line }
+    col { width: 44; gap: 6; align: center
+      for ws in mine key ws.id { Stop ws { s: s; room: room } }
+    }
+  }
+}
+let hair_line = $fg.alpha(theme.is_dark ? 0.13 : 0.18)
+
+component Stop(ws: Workspace, s: Screen, room: float) {
+  let here = ws.active
+  let shown = here && ws.windows.len > 0
+  let lit = drawer.wanted && drawer.page == spaces && drawer.at == s.name && drawer.look == ws.id
+  col { id: st; width: 44; align: center; clip: true; radius: 14; corners: squircle; cursor: pointer
+    height: (shown ? stop_h + 8 + map_len(ws, s, room) + 4 : ws.occupied || here ? stop_h : 12) ~ theme.glide
+    bg: (shown ? $surface_highest : $surface_highest.alpha(0)) ~ theme.glide
+    on click { ws.focus(); drawer.hush = true }
+    on change st.hover after 240ms {
+      if st.hover && !drawer.hush && !drawer.open && !rail.palette {
+        drawer.look = ws.id; drawer.page = spaces; drawer.at = s.name; drawer.peek = true
+      }
+    }
+    if ws.occupied || here {
+      text ws.name { width: stop_h; height: stop_h; radius: full; align: center; shrink: 0
+        margin: shown ? 4 : 0, 0, 0, 0; max_lines: 1; ellipsis: end
+        font: theme.ui 12px 700
+        color: ws.urgent && !here ? $on_error : here ? $on_accent : $fg.alpha(0.8)
+        bg: ws.urgent && !here ? $error : here ? $accent : lit || st.hover ? $surface_highest.mix($fg, 0.12) : $surface_highest
+      }
+    } else {
+      // on the line, and lit while pointed at
+      box { width: 6; height: 6; radius: full; margin: 3, 0; bg: st.hover ? $accent : $fg.alpha(theme.is_dark ? 0.35 : 0.45) }
+    }
+    if shown { Map ws { s: s; room: room } }
+  }
+}
+
+// --- the map ----------------------------------------------------------------------
+
+// every window's place is known: draw them where they are
+fn placed(ws: Workspace) -> bool { ws.windows.all(w => w.rect != null) }
+fn strip_len(n: int) -> float { n * tile_h + (n - 1) * tile_gap }
+fn map_len(ws: Workspace, s: Screen, room: float) -> float {
+  placed(ws) ? map_h : min(strip_len(ws.windows.len), room)
+}
+
+type Tile { x: float; y: float; w: float; h: float }
+// where window `i` goes in the map: across is the screen's height, down its width
+fn tile_of(ws: Workspace, w: Window, i: int, s: Screen) -> Tile {
+  if_known(w.rect, s) ?? Tile(x: 0, y: i * (tile_h + tile_gap), w: map_w, h: tile_h)
+}
+fn if_known(r: Rect?, s: Screen) -> Tile? {
+  r == null ? null : Tile(
+    x: clamp((r?.y ?? 0) / s.height * map_w, 0, map_w - 8), y: clamp((r?.x ?? 0) / s.width * map_h, 0, map_h - 8),
+    w: clamp((r?.height ?? 0) / s.height * map_w - 1.5, 6, map_w), h: clamp((r?.width ?? 0) / s.width * map_h - 1.5, 6, map_h))
+}
+
+component Map(ws: Workspace, s: Screen, room: float) {
+  let known = placed(ws)
+  let on = ws.windows.index_of(w => w.focused)
+  let len = map_len(ws, s, room)
+  let all_len = known ? map_h : strip_len(ws.windows.len)
+  // the strip moved so the focused tile is in the middle, as far as its ends allow
+  let shift = known ? 0 : clamp((on ?? 0) * (tile_h + tile_gap) + tile_h / 2 - len / 2, 0, max(all_len - len, 0))
+  let lit = ws.windows.filter(w => w.focused).map(w => tile_of(ws, w, on ?? 0, s)).first
+  stack { width: map_w; height: len; clip: true; shrink: 0; margin: 4, 0, 0, 0; radius: 9
+    stack { width: map_w; height: all_len; y: -shift ~ theme.glide
+      for w in ws.windows key w.id {
+        TileOf w { t: tile_of(ws, w, ws.windows.index_of(x => x.id == w.id) ?? 0, s) }
+      }
+      if lit != null {
+        box { hit: none; radius: 8; border: 1.5, $accent; bg: $accent.alpha(0.12)
+          x: (lit?.x ?? 0) ~ theme.glide; y: (lit?.y ?? 0) ~ theme.glide
+          width: (lit?.w ?? 0) ~ theme.glide; height: (lit?.h ?? 0) ~ theme.glide
+          enter { opacity: 0 } }
+      }
+    }
+  }
+}
+
+component TileOf(w: Window, t: Tile) {
+  let small = min(t.w, t.h)
+  row { id: tl; x: t.x ~ theme.glide; y: t.y ~ theme.glide; width: t.w ~ theme.glide; height: t.h ~ theme.glide
+    radius: 8; justify: center; align: center; cursor: pointer
+    bg: w.urgent ? $error.alpha(0.35) : tl.hover ? $fg.alpha(0.16) : $fg.alpha(0.07)
+    enter { opacity: 0; scale: 0.7 }
+    on click { w.focus(); drawer.hush = true }
+    on middle { w.close() }
+    if small >= 10 { AppFace w { size: small >= 20 ? 18 : small - 3 } }
+  }
+}

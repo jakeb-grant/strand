@@ -1,0 +1,63 @@
+// network.strand: the drawer's page for the network and Bluetooth: both switches, the
+// networks in reach and the devices known and near. Enter joins or leaves; a network
+// that wants a password asks for it on its row, and Esc there changes your mind.
+
+state asking = ""             // the network whose password is being asked for
+state secret = ""
+state problem = ""
+on network.failed(ssid, error) { problem = join(": ", ssid, error) }
+on bluetooth.failed(address, error) { problem = error }
+on change problem after 6s { problem = "" }
+on change drawer.wanted { if drawer.wanted { asking = ""; secret = "" } }
+
+let aps = network.wifi ? network.access_points.sort_by(a => (a.active ? 0 : a.known ? 1 : 2) + 1 - a.strength).take(12) : []
+
+component NetworkPage {
+  after 200ms while drawer.wanted && network.wifi { network.scan() }
+  Sheet "Network" { sub: problem != "" ? problem : network.connecting != null ? "Joining " + (network.connecting ?? "")
+                      : !network.connected ? "Not connected" : network.ssid ?? "Wired"
+    hint: drawer.open ? (asking != "" ? "Enter joins, Esc goes back" : "Enter joins or leaves") : ""
+    list { focus: asking == ""; selected_index: 0; grow: 1; width: 100%; gap: 2; wrap: true
+      if network.wifi_present {
+        Item "Wi-Fi" { glyph: "wifi"; on: network.wifi
+          on activate { network.wifi = !network.wifi }
+          Switch network.wifi }
+      } else {
+        Item "Wired" { glyph: "lan"; on: network.connected; sub: network.connected ? "Connected" : "No cable" }
+      }
+      for a in aps key a.ssid {
+        Item a.ssid { glyph: wifi_glyph(a.strength); on: a.active
+          sub: asking == a.ssid ? "" : network.connecting == a.ssid ? "Joining" : a.active ? "Connected" : a.known ? "Saved" : ""
+          on activate {
+            if a.active { network.disconnect() } else if a.secure && !a.known { secret = ""; asking = a.ssid } else { a.connect() }
+          }
+          if asking == a.ssid {
+            input { type: password; text: <-> secret; focus: true; width: 150; height: 30; pad: 7, 10; radius: 9; bg: theme.lift
+              placeholder: "Password"
+              on key "escape" { asking = "" }
+              on activate { a.connect_with(secret); asking = "" } }
+          } else if a.secure { Symbol "lock" { size: 15; color: theme.faint } }
+        }
+      }
+      if bluetooth.available {
+        Item "Bluetooth" { glyph: "bluetooth"; on: bluetooth.powered
+          on activate { bluetooth.powered = !bluetooth.powered }
+          Switch bluetooth.powered }
+        for d in (bluetooth.powered ? bluetooth.devices : []) key d.address {
+          Item d.name { glyph: device_glyph(d.icon); on: d.connected
+            sub: d.connecting ? "Connecting" : d.disconnecting ? "Disconnecting" : d.connected ? "Connected" : "Paired"
+            on activate { if d.connected { d.disconnect() } else { d.connect() } }
+            if d.battery != null { text pct(d.battery ?? 0) { color: theme.quiet; font: theme.ui 12px 650 } } }
+        }
+        for d in (bluetooth.powered ? bluetooth.nearby.take(6) : []) key d.address {
+          Item d.name { glyph: "add_circle"; sub: "Near, not paired"
+            on activate { d.pair() } }
+        }
+      }
+    }
+  }
+}
+fn device_glyph(icon: text) -> text {
+  icon.contains("head") ? "headphones" : icon.contains("mouse") ? "mouse" : icon.contains("keyboard") ? "keyboard"
+    : icon.contains("phone") ? "smartphone" : icon.contains("audio") ? "speaker" : icon.contains("gaming") ? "sports_esports" : "bluetooth"
+}

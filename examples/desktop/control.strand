@@ -1,0 +1,181 @@
+// control.strand: the control centre, opened from the bar's right end or with
+// `strand toggle control.open`. This file is its first page: tiles, levels,
+// what is playing, the battery and power. A tile's arrow opens a page of its
+// own: wifi.strand, bluetooth.strand, sound.strand, style.strand and
+// power.strand. A tile whose hardware is missing isn't drawn.
+
+export state open = false
+export state awake = false       // keeps the screen on (the bar holds it)
+enum View { main, wifi, bluetooth, sound, style, power }
+export state view = View.main
+
+let wide = 400                   // the panel
+export let inner = wide - 32            // inside its edge
+
+panel Control {
+  screens: panels.monitor; layer: overlay; anchor: top_right; margin: $space.2; keyboard: exclusive
+  open: <-> open
+  enter { opacity: 0; y: -10 }
+  on show { view = View.main }
+  on key "escape" { if view == View.main { open = false } else { view = View.main } }
+  col { width: wide; height: auto ~ $motion.spatial; pad: $space.4; radius: $radius.xl; clip: true
+    bg: $panel; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.xl
+    pages current: view {
+      page main { Main }
+      page wifi { WifiPage }
+      page bluetooth { BluetoothPage }
+      page sound { SoundPage }
+      page style { StylePage }
+      page power { PowerPage }
+    }
+  }
+}
+
+component Main {
+  col { width: inner; gap: $space.3
+    grid { columns: 2; gap: $space.2
+      if network.wifi_present {
+        Tile "Wi-Fi" { glyph: network.wifi ? "wifi" : "wifi_off"; on: network.wifi; to: View.wifi
+          said: !network.wifi ? "Off" : network.connecting != null ? "Connecting…" : network.ssid ?? "Not connected"
+          on click { network.wifi = !network.wifi }
+        }
+      }
+      if network.available && network.kind == ConnectionKind.ethernet {
+        Tile "Wired" { glyph: "lan"; on: network.connected; said: network.connected ? "Connected" : "Not connected" }
+      }
+      if bluetooth.available {
+        let near = bluetooth.devices.filter(d => d.connected)
+        Tile "Bluetooth" { glyph: bluetooth.powered ? "bluetooth" : "bluetooth_disabled"; on: bluetooth.powered; to: View.bluetooth
+          said: !bluetooth.powered ? "Off" : near.len > 1 ? num(near.len) + " devices" : near.first?.name ?? "On"
+          on click { bluetooth.powered = !bluetooth.powered }
+        }
+      }
+      Tile "Dark style" { glyph: theme.dark ? "dark_mode" : "light_mode"; on: theme.dark; to: View.style
+        said: settings.prefs.look == Look.auto ? "Automatic" : theme.dark ? "On" : "Off"
+        on click { settings.prefs.look = theme.dark ? Look.light : Look.dark }
+      }
+      Tile "Do not disturb" { glyph: notifications.dnd ? "notifications_off" : "notifications"; on: notifications.dnd
+        said: notifications.dnd ? "On" : "Off"
+        on click { notifications.dnd = !notifications.dnd }
+      }
+      if power.available {
+        Tile "Power mode" { glyph: power_glyph(power.profile); on: power.profile != PowerProfile.balanced; said: power_name(power.profile)
+          tip: power.degraded ?? "Click for the next mode"
+          on click {
+            let at = power.profiles.index_of(p => p == power.profile) ?? 0
+            power.profile = power.profiles[at + 1] ?? power.profiles.first ?? PowerProfile.balanced
+          }
+        }
+      }
+      Tile "Stay awake" { glyph: "coffee"; on: awake; said: awake ? "The screen stays on" : "Off"; on click { awake = !awake } }
+    }
+    col { gap: $space.2
+      row { gap: $space.2; align: center
+        stack { grow: 1; height: 40
+          slider { width: 100%; height: 40; value: <-> audio.sink.volume; track_width: 40; knob: 0; radius: $radius.lg
+            color: audio.sink.muted ? $fg.alpha(0.25) : $accent; track: $card
+          }
+          LevelGlyph volume_glyph(audio.sink.volume, audio.sink.muted) { over: audio.sink.volume > 0.09 && !audio.sink.muted; tip: audio.sink.muted ? "Unmute" : "Mute"
+            on click { audio.sink.muted = !audio.sink.muted }
+          }
+        }
+        Round "chevron_right" { tip: "Sound devices and apps"; on click { view = View.sound } }
+      }
+      if brightness.available {
+        stack { height: 40
+          slider { width: 100%; height: 40; value: <-> brightness.level; track_width: 40; knob: 0; radius: $radius.lg; color: $accent; track: $card }
+          LevelGlyph brightness.level > 0.5 ? "brightness_high" : "brightness_low" { over: brightness.level > 0.09 }
+        }
+      }
+    }
+    if media.title != null || media.player != null { MediaCard }
+    row { align: center; gap: $space.1; height: 34
+      if battery.present { BatteryLine } else { text system.hostname { grow: 1; color: $fg.muted; pad: 0, $space.1; ellipsis: end } }
+      Round "lock" { tip: "Lock"; on click { open = false; session.lock() } }
+      Round "power_settings_new" { tip: "Suspend, restart, power off"; on click { view = View.power } }
+    }
+  }
+}
+
+// One thing to switch on or off. A click on it switches; its arrow, when it has
+// one, opens the page `to`.
+component Tile(label: text, glyph: text = "", said: text = "", on: bool = false, to: View = View.main, tip: text = "") {
+  row { height: 60; pad: 0, $space.2, 0, 14; gap: 10; radius: $radius.lg; align: center; cursor: pointer; width: (inner - 8) / 2; tooltip: tip
+    bg: on ? $accent : $card; color: on ? $on_accent : $fg
+    when hover { bg: on ? $accent.mix($on_accent, 0.08) : $card.mix($fg, 0.05) }
+    Sym glyph
+    col { grow: 1; shrink: 1; gap: 1
+      text label { font: $font.strong; max_lines: 1; ellipsis: end }
+      text said { font: $font.caption; max_lines: 1; ellipsis: end; opacity: 0.78 }
+    }
+    if to != View.main {
+      row { width: 28; height: 44; margin: 0, -2, 0, -8; radius: $radius.md; align: center; justify: center; shrink: 0; tooltip: join(" ", label, "settings")
+        when hover { bg: on ? $on_accent.alpha(0.16) : $fg.alpha(0.08) }
+        on click { view = to }
+        Sym "chevron_right"
+      }
+    }
+  }
+}
+
+// the symbol lying on a level's left end
+component LevelGlyph(glyph: text, over: bool = true, tip: text = "") {
+  row { width: 42; height: 40; align: center; justify: center; cursor: pointer; tooltip: tip; color: over ? $on_accent : $fg.muted; Sym glyph }
+}
+
+component BatteryLine {
+  row { grow: 1; align: center; gap: $space.2; pad: 0, $space.1
+    Sym battery_glyph(battery.percent, battery.charging) { tint: battery.percent <= 0.15 && !battery.charging ? $error : $fg }
+    text pct(battery.percent) { font: $font.strong }
+    text battery.charging ? (battery.time_left != null ? join(" ", dur(battery.time_left), "to full") : "Charging") : battery.time_left != null ? join(" ", dur(battery.time_left), "left") : "" {
+      color: $fg.muted; shrink: 1; ellipsis: end; max_lines: 1
+    }
+  }
+}
+
+// --- what is playing ---------------------------------------------------------
+
+component MediaCard {
+  col { pad: $space.3; gap: $space.3; radius: $radius.lg; bg: $card
+    row { gap: $space.3; align: center
+      if media.art != null { image media.art { size: 48; radius: $radius.sm; clip: true; fit: cover; shrink: 0 } }
+      else { row { size: 48; radius: $radius.sm; bg: $accent.container; color: $accent; align: center; justify: center; shrink: 0; Sym "music_note" { sized: 24 } } }
+      col { grow: 1; shrink: 1; gap: 2
+        text media.title ?? media.player ?? "" { font: $font.strong; max_lines: 1; ellipsis: end }
+        text media.artist ?? media.player ?? "" { color: $fg.muted; max_lines: 1; ellipsis: end }
+      }
+      row { gap: 0; align: center; shrink: 0
+        if media.can_previous { Round "skip_previous" { tip: "Previous"; on click { media.previous() } } }
+        Round media.playing ? "pause" : "play_arrow" { tip: media.playing ? "Pause" : "Play"; on: true; sized: 36; on click { media.play_pause() } }
+        if media.can_next { Round "skip_next" { tip: "Next"; on click { media.next() } } }
+      }
+    }
+    if media.length != null {
+      row { gap: $space.2; align: center; font: $font.caption; color: $fg.muted
+        text dur(media.elapsed, clock: true) { width: 34 }
+        slider { grow: 1; height: 16; value: <-> media.position; track_width: 4; knob: 12; track: $fg.alpha(0.14) }
+        text dur(media.length, clock: true) ?? "" { width: 34; align: end }
+      }
+    }
+  }
+}
+
+// --- what the pages share ----------------------------------------------------
+
+// a page's top line: back, its name, and what the caller puts at its end
+component PageTop(label: text) {
+  row { align: center; gap: $space.2; height: 34; shrink: 0
+    Round "arrow_back" { tip: "Back"; on click { view = View.main } }
+    text label { grow: 1; font: $font.title }
+    slot
+  }
+}
+
+fn power_name(p: PowerProfile) -> text {
+  let name = match p { power_saver => "Power saver", balanced => "Balanced", performance => "Performance" }
+  name
+}
+fn power_glyph(p: PowerProfile) -> text {
+  let glyph = match p { power_saver => "energy_savings_leaf", balanced => "balance", performance => "speed" }
+  glyph
+}

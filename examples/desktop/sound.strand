@@ -1,0 +1,53 @@
+// sound.strand: the control centre's sound page: which output and input are
+// used, their levels, and a level for each app that plays.
+
+component SoundPage {
+  let playing = audio.streams.filter(s => s.direction == StreamDirection.output)
+  col { width: control.inner; gap: $space.3
+    PageTop "Sound"
+    scroll { max_height: 440
+      col { gap: 2
+        Heading "Output"
+        for d in audio.sinks { Line d.description { glyph: device_kind(d); picked: d.default; on click { d.make_default() }; if d.default { Sym "check" { sized: 18; tint: $accent } } } }
+        Level { muted: audio.sink.muted; said: pct(audio.sink.volume)
+          Round volume_glyph(audio.sink.volume, audio.sink.muted) { tip: audio.sink.muted ? "Unmute" : "Mute"; on click { audio.sink.muted = !audio.sink.muted } }
+          slider { grow: 1; height: 24; value: <-> audio.sink.volume; track_width: 6; knob: 16; track: $fg.alpha(0.14) }
+        }
+        if audio.sources.len > 0 {
+          Heading "Input"
+          for d in audio.sources { Line d.description { glyph: "mic"; picked: d.default; on click { d.make_default() }; if d.default { Sym "check" { sized: 18; tint: $accent } } } }
+          Level { muted: audio.source.muted; said: pct(audio.source.volume)
+            Round audio.source.muted ? "mic_off" : "mic" { tip: audio.source.muted ? "Unmute" : "Mute"; on click { audio.source.muted = !audio.source.muted } }
+            slider { grow: 1; height: 24; value: <-> audio.source.volume; track_width: 6; knob: 16; track: $fg.alpha(0.14) }
+          }
+        }
+        if playing.len > 0 {
+          Heading "Apps"
+          for s in playing {
+            row { gap: $space.3; pad: $space.1, $space.3; align: center; height: 44
+              image s.icon { size: 22; shrink: 0 }
+              col { grow: 1; shrink: 1
+                text s.app { font: $font.caption; ellipsis: end; max_lines: 1 }
+                slider { width: 100%; height: 20; value: <-> s.volume; track_width: 4; knob: 14; track: $fg.alpha(0.14); color: s.muted ? $fg.alpha(0.3) : $accent }
+              }
+              Round s.muted ? "volume_off" : "volume_up" { tip: s.muted ? "Unmute" : "Mute"; sized: 28; on click { s.muted = !s.muted } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// a device's level: the mute button and the slider the caller gives, and the figure
+component Level(muted: bool = false, said: text = "") {
+  row { gap: $space.2; pad: $space.1, $space.3, $space.2, 6; align: center
+    slot
+    text muted ? "Muted" : said { width: 42; align: end; font: $font.caption; color: $fg.muted; shrink: 0 }
+  }
+}
+
+fn device_kind(d: AudioDevice) -> text {
+  let n = (d.icon + d.description).lower()
+  n.contains("head") ? "headphones" : n.contains("hdmi") || n.contains("display") ? "tv" : "speaker"
+}

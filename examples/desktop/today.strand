@@ -1,0 +1,100 @@
+// today.strand: what the clock opens. Left, the notifications kept, newest
+// first, with do not disturb and Clear; right, the day and a month to page
+// through.
+
+export state open = false
+
+panel Today {
+  screens: panels.monitor; layer: overlay; anchor: top; margin: $space.2; keyboard: exclusive
+  open: <-> open
+  enter { opacity: 0; y: -10 }
+  row { width: 700; height: 428; radius: $radius.xl; clip: true; bg: $panel; color: $fg; font: $font.ui
+    border: 1, $border; shadow: $elevation.xl
+    History
+    box { width: 1; height: 100%; bg: $border; shrink: 0 }
+    Month
+  }
+}
+
+// --- notifications -----------------------------------------------------------
+
+component History {
+  col { grow: 1; height: 100%; pad: $space.4, $space.4, 0, $space.4; gap: $space.3
+    row { height: 28; shrink: 0; align: center; gap: $space.2
+      text "Notifications" { grow: 1; font: $font.title }
+      if notifications.count > 0 { Do "Clear" { tall: 28; on click { notifications.clear() } } }
+    }
+    if notifications.count == 0 { Nothing "notifications" { what: "No notifications" } }
+    else {
+      scroll { grow: 1; shrink: 1; min_height: 0; mask: fade(bottom, 14)
+        col { gap: $space.2; pad: 0, 0, $space.2, 0
+          for n in notifications.all.reverse() { Kept n }
+        }
+      }
+    }
+    row { height: 52; align: center; gap: $space.3; shrink: 0; margin: -8, 0, 0, 0
+      Sym notifications.dnd ? "notifications_off" : "notifications" { tint: $fg.muted }
+      text "Do not disturb" { grow: 1 }
+      Switch notifications.dnd { on click { notifications.dnd = !notifications.dnd } }
+    }
+  }
+}
+
+component Kept(n: Notification) {
+  row { id: card; pad: $space.3; gap: $space.3; radius: $radius.lg; bg: $card; align: start
+    cursor: n.can_activate ? pointer : default; exit { opacity: 0; x: 30 }
+    when hover { bg: $card.mix($fg, 0.04) }
+    on click { if n.can_activate { n.activate(); open = false } }
+    on middle { n.dismiss() }
+    NoteFace n
+    col { grow: 1; shrink: 1; gap: 2
+      row { gap: $space.2; align: center; height: 18
+        text n.app.name { grow: 1; shrink: 1; font: $font.caption; color: $fg.muted; ellipsis: end }
+        text settings.time_of(n.time) { font: $font.caption; color: $fg.muted; opacity: card.hover ? 0 : 1; shrink: 0 }
+      }
+      text n.summary { font: $font.strong; max_lines: 1; ellipsis: end }
+      if n.body != "" { text n.body { markup: basic; color: $fg.muted; max_lines: 2; ellipsis: end } }
+    }
+    box { place: absolute; x: 318; y: 7; opacity: card.hover ? 1 : 0
+      Round "close" { tip: "Remove"; sized: 24; glyph_size: 16; on click { n.dismiss() } }
+    }
+  }
+}
+
+// a notification's picture, else its app's icon, else a bell
+component NoteFace(n: Notification) {
+  let face = n.image ?? n.app.icon
+  if face != "" { image face { size: 34; radius: $radius.sm; clip: true; fit: cover; shrink: 0 } }
+  else { row { size: 34; radius: full; bg: $accent.container; color: $accent; align: center; justify: center; shrink: 0; Sym "notifications" } }
+}
+
+// --- the month ---------------------------------------------------------------
+
+component Month {
+  state month = clock.today.month_start()
+  on change open { if open { month = clock.today.month_start() } }
+  col { width: 292; height: 100%; pad: $space.4; gap: $space.3; shrink: 0
+    on scroll(dy) { month = month.add(months: dy > 0 ? 1 : -1) }
+    col { pad: 0, $space.2; cursor: pointer; tooltip: "Back to today"; on click { month = clock.today.month_start() }
+      text clock.today.format("%A") { color: $accent; font: $font.strong }
+      text clock.today.format("%-d %B") { font: $font.big }
+    }
+    row { align: center; margin: $space.1, 0, 0, 0
+      text month.format("%B %Y") { grow: 1; font: $font.strong; pad: 0, 0, 0, $space.2 }
+      Round "chevron_left" { tip: "Previous month"; sized: 28; on click { month = month.add(months: -1) } }
+      Round "chevron_right" { tip: "Next month"; sized: 28; on click { month = month.add(months: 1) } }
+    }
+    grid { columns: 7; gap: 2
+      for d in calendar.days(month).take(7) key d.date.weekday {
+        text d.date.format("%a").slice(0, 2) { width: 34; height: 24; align: center; font: $font.caption; color: $fg.muted }
+      }
+      for d in calendar.days(month) {
+        row { width: 34; height: 34; radius: full; align: center; justify: center
+          when !d.in_month { color: $fg.faint }
+          when d.date == clock.today { bg: $accent; color: $on_accent; weight: 650 }
+          text d.date.format("%-d")
+        }
+      }
+    }
+  }
+}

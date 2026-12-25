@@ -1,0 +1,67 @@
+// drawer.strand: what slides out from behind the rail, a page at a time (the pages
+// are in pages/). Pointing at something on the rail opens its page for as long as the
+// pointer stays; a click or a key keeps it open and gives it the keyboard:
+//   Tab and Shift+Tab   the next page and the last (Alt+1 to 6 for one of them)
+//   Up and Down         the rows
+//   Left and Right      the level or choice on the row
+//   Enter               does it      Esc   puts the drawer away
+
+enum Page { spaces, notes, player, networks, sound, machine }
+let order: [Page] = [spaces, notes, player, networks, sound, machine]
+
+export state open = false                // kept open; `strand toggle drawer.open`
+export state peek = false                // open while pointed at
+export state page: Page = spaces
+export state at = ""                     // the monitor it is on
+export state look: int? = null           // the workspace shown, by id; null the one in use
+export state go: Page? = null            // a page to open or shut, for a key: `strand set drawer.go sound`
+type Press { page: Page; at: text; n: int }
+export state press: Press? = null        // a door clicked
+export state over_rail = false
+export state hush = false                // a click on the rail's map isn't a look: no peek till the pointer leaves
+state over_drawer = false
+
+export let wanted = open || peek
+state up = false                         // the surface; Esc and a click away write false
+state just: Page? = null                 // the page that the press now held has shut
+
+on change wanted { up = wanted }
+on change up { if !up { if open { just = page }; open = false; peek = false } }
+on change just after 300ms { just = null }
+on change open { if open { if !peek || at == "" { at = screens.focused?.name ?? "" }; peek = false } else { look = null } }
+on change peek { if !peek && !open { look = null } }
+on change over_rail, over_drawer after 260ms { if !over_rail && !over_drawer { peek = false } }
+on change go { if go != null { if open && page == go { open = false } else { page = go ?? page; open = true }; go = null } }
+on change press {
+  // a click on the door of the page showing shuts it, on another turns to it
+  if press != null && !(just == press?.page) { page = press?.page ?? page; at = press?.at ?? at; look = null; open = true }
+  just = null
+}
+on change rail.palette { if rail.palette { up = false } }
+
+panel Drawer {
+  screens: at != "" ? at : screens.focused?.name ?? ""
+  layer: top; anchor: theme.on_left ? top_left : top_right; margin: 0
+  keyboard: open ? exclusive : none; open: <-> up
+  width: theme.drawer_w; height: screen.height; clip: true
+  color: $fg; font: theme.ui 13px 500
+  on key "tab" { page = order.skip(((order.index_of(p => p == page) ?? 0) + 1) % order.len).first ?? spaces }
+  on key "shift+tab" { page = order.skip(((order.index_of(p => p == page) ?? 0) + order.len - 1) % order.len).first ?? spaces }
+  on key "alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6" (k) {
+    page = order.skip((["1", "2", "3", "4", "5", "6"].index_of(n => n == k.name) ?? 0)).first ?? page
+  }
+  col { id: pane; width: 100%; height: 100%; bg: theme.ground
+    x: 0 ~ theme.slide_out                  // out from behind the rail, and back
+    enter { x: theme.on_left ? -theme.drawer_w : theme.drawer_w }
+    exit { x: theme.on_left ? -theme.drawer_w : theme.drawer_w }
+    on change pane.hover { over_drawer = pane.hover }
+    pages current: page { grow: 1; width: 100%
+      page spaces { SpacesPage screen }
+      page notes { NotesPage }
+      page player { MediaPage }
+      page networks { NetworkPage }
+      page sound { SoundPage }
+      page machine { SystemPage }
+    }
+  }
+}

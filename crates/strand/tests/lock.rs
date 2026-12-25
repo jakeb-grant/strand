@@ -1439,6 +1439,141 @@ fn fallback_scenario(test: &str, faults: &str, before: Option<fn(&mut Vm)>) -> O
     Some(vm)
 }
 
+// ---- the gallery's locks -----------------------------------------------------------
+
+/// The folders of `examples/` whose shell has a `lock`: `lock.strand`
+/// there, exporting `locked`, as this test needs to put it up.
+fn gallery_locks() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let has_lock = |file: &Path| {
+        file.extension().is_some_and(|e| e == "strand")
+            && std::fs::read_to_string(file)
+                .unwrap()
+                .lines()
+                .any(|l| l.starts_with("lock ") && l.contains('{'))
+    };
+    let mut found = Vec::new();
+    for dir in std::fs::read_dir(&root).unwrap() {
+        let dir = dir.unwrap().path();
+        let files = |d: &Path| -> Vec<PathBuf> {
+            let Ok(all) = std::fs::read_dir(d) else {
+                return Vec::new();
+            };
+            all.map(|f| f.unwrap().path()).collect()
+        };
+        let mut all = files(&dir);
+        all.extend(all.clone().iter().flat_map(|d| files(d)));
+        for file in all.iter().filter(|f| has_lock(f)) {
+            assert_eq!(
+                *file,
+                dir.join("lock.strand"),
+                "a gallery shell's lock is in its lock.strand"
+            );
+            found.push(dir.clone());
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Copies `from`'s files and folders into `to`, but its `lock.strand`.
+fn copy_shell(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for f in std::fs::read_dir(from).unwrap() {
+        let f = f.unwrap().path();
+        let name = f.file_name().unwrap();
+        if f.is_dir() {
+            copy_shell(&f, &to.join(name));
+        } else if name != "lock.strand" {
+            std::fs::copy(&f, to.join(name)).unwrap();
+        }
+    }
+}
+
+/// (gallery) The lock screens people copy from `examples/`: with the
+/// shell's own lock up, a wrong password is refused and the desktop
+/// stays hidden, and the right one opens it. A lock that missed its
+/// first-frame deadline (a slow machine) has the fallback up instead,
+/// and that is what the passwords go to.
+#[test]
+fn the_gallerys_locks_open_with_the_password_only() {
+    if !in_lock_vm("gallery_locks") {
+        return;
+    }
+    let shells = gallery_locks();
+    assert!(!shells.is_empty(), "a shell of examples/ has a lock");
+    for dir in shells {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        eprintln!("gallery lock: {name}");
+        let sway = Sway::start(&format!("gallery_{name}"));
+        let desktop = Desktop::start(&sway);
+        let keys = Keyboard::new(&sway);
+        let source = std::fs::read_to_string(dir.join("lock.strand")).unwrap();
+        // What `Strand::run` sets to know that it is up.
+        let source = format!("{source}\nexport state zero = 1\n");
+        let mut strand = Strand::prepare(&sway, &sway.display.clone(), "", &source);
+        copy_shell(&dir, &strand.config);
+        strand.run();
+        let mut vm = Vm {
+            sway,
+            _desktop: desktop,
+            keys,
+            strand,
+        };
+        vm.until("HEADLESS-1", "the desktop", Shot::desktop);
+        let get = |vm: &Vm, what: &str| {
+            let out = vm.strand.cli_out(&["get", what]);
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+
+        vm.strand.cli(&["set", "lock.locked", "true"]);
+        // The shell has bars of its own, so the test's orange one may be
+        // anywhere. A lock that shows the desktop softened has none of it.
+        let hidden = |s: &Shot| s.desktop_anywhere().is_none();
+        vm.until("HEADLESS-1", "its lock", hidden);
+        let deadline = Instant::now() + WAIT;
+        let missed = loop {
+            let log = vm.strand.log_text();
+            if log.contains(FIRST_FRAME_MISSED) {
+                break true;
+            }
+            if log.contains("lock: first frame after") {
+                break false;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{name} never drew its lock:\n{log}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        if missed {
+            eprintln!("gallery lock: {name} missed its first frame: the fallback is up");
+            vm.fallback_passwords();
+            continue;
+        }
+        vm.keys.enter(WRONG);
+        vm.until_log("auth: refused");
+        vm.stays(
+            "HEADLESS-1",
+            "locked after a wrong password",
+            Duration::from_millis(500),
+            hidden,
+        );
+        assert_eq!(get(&vm, "lock.locked"), "true", "{name}");
+        vm.keys.enter(PASSWORD);
+        vm.until_log(": unlocking");
+        vm.until("HEADLESS-1", "unlocked by the right password", |s| {
+            !hidden(s)
+        });
+        assert_eq!(get(&vm, "lock.locked"), "false", "{name}");
+        let log = vm.strand.log_text();
+        assert!(
+            !log.contains("lock: showing the built-in password field"),
+            "{name}'s own lock held throughout:\n{log}"
+        );
+    }
+}
+
 // ---- the matrix ------------------------------------------------------------------
 
 /// The logic thread panics on `Locked`: the fallback shows; a monitor

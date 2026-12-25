@@ -1,0 +1,97 @@
+// ui.strand: the pieces every part draws with, and the symbols that stand
+// for a level or a state. Restyle one here and it changes everywhere.
+
+// --- buttons and switches ----------------------------------------------------
+
+// a round button with only a symbol; its tooltip says what it does
+component Round(glyph: text, tip: text = "", on: bool = false, sized: length = 32, glyph_size: float = 20, lettered: bool = false) {
+  button glyph { size: sized; pad: 0; radius: full; shrink: 0; cursor: pointer; tooltip: tip
+    font: "Material Symbols Rounded" glyph_size; align: center; justify: center
+    bg: on ? $accent : $fg.alpha(0); color: on ? $on_accent : $fg
+    when lettered { font: $font.strong }
+    when focused { border: 2, $accent.alpha(0.6) }
+  }
+}
+
+// a button with words; `strong` for the one that goes ahead, `danger` for the
+// one that can't be undone
+component Do(label: text, strong: bool = false, danger: bool = false, wide: bool = false, ready: bool = true, tall: length = 34) {
+  button label { height: tall; pad: 0, $space.4; radius: full; shrink: 0; cursor: pointer
+    font: $font.strong; align: center; justify: center
+    bg: danger ? $error : strong ? $accent : $fg.alpha(0.08)
+    color: danger ? $on_error : strong ? $on_accent : $fg
+    when wide { grow: 1; width: 0 }
+    when !ready { opacity: 0.5; cursor: default }
+    when focused { border: 2, $fg.alpha(0.35) }
+  }
+}
+
+component Switch(on: bool, tip: text = "") {
+  row { width: 42; height: 24; pad: 3; radius: full; shrink: 0; cursor: pointer; align: center; tooltip: tip
+    bg: on ? $accent : $fg.alpha(0.18)
+    box { size: 18; radius: full; x: on ? 18 : 0; bg: on ? $on_accent : $surface_lowest
+      shadow: 0 1px 2px $shadow.alpha(0.3)
+    }
+  }
+}
+
+component Sym(name: text, sized: float = 20, tint: color? = null) {
+  text name { font: "Material Symbols Rounded" sized; width: sized; shrink: 0; align: center
+    when tint != null { color: tint ?? $fg }
+  }
+}
+
+// --- lists and cards ---------------------------------------------------------
+
+// one line of a menu or a list: a symbol, what it is, and what goes at its end
+component Line(label: text, glyph: text = "", said: text = "", picked: bool = false, dim: bool = false) {
+  row { min_height: 36; pad: $space.1, $space.3; gap: $space.3; radius: $radius.md; align: center; cursor: pointer
+    when hover { bg: $fg.alpha(0.07) }
+    when picked { bg: $accent.container }
+    when dim { opacity: 0.45; cursor: default }
+    if glyph != "" { Sym glyph { tint: picked ? $accent : $fg.muted } }
+    text label { grow: 1; shrink: 1; ellipsis: end; max_lines: 1 }
+    if said != "" { text said { font: $font.caption; color: $fg.muted; shrink: 0 } }
+    slot
+  }
+}
+
+component Rule { box { height: 1; margin: $space.1, $space.2; bg: $border; shrink: 0 } }
+
+component Heading(label: text) {
+  text label { font: $font.caption; weight: 600; color: $fg.muted; pad: $space.1, $space.1, 0, $space.1 }
+}
+
+// what a list says when it has nothing in it
+component Nothing(glyph: text, what: text) {
+  col { grow: 1; align: center; justify: center; gap: $space.2; pad: $space.5; color: $fg.muted
+    Sym glyph { sized: 32 }
+    text what { align: center }
+  }
+}
+
+// a turning ring, while something is on its way
+component Busy {
+  arc { size: 16; value: 0.3; sweep: 360deg; stroke: 2, $accent; track: $accent.alpha(0.2); rotate: t * 300deg; shrink: 0 }
+}
+
+// --- symbols for levels ------------------------------------------------------
+
+fn wifi_glyph(strength: float) -> text {
+  strength > 0.75 ? "signal_wifi_4_bar" : strength > 0.5 ? "network_wifi_3_bar" : strength > 0.25 ? "network_wifi_2_bar" : "network_wifi_1_bar"
+}
+
+fn volume_glyph(volume: float, muted: bool) -> text {
+  muted ? "volume_off" : volume <= 0 ? "volume_mute" : volume < 0.5 ? "volume_down" : "volume_up"
+}
+
+fn battery_glyph(level: float, charging: bool) -> text {
+  charging ? "battery_charging_full" : level > 0.95 ? "battery_full" : level > 0.8 ? "battery_6_bar" : level > 0.65 ? "battery_5_bar"
+    : level > 0.5 ? "battery_4_bar" : level > 0.35 ? "battery_3_bar" : level > 0.2 ? "battery_2_bar" : level > 0.1 ? "battery_1_bar" : "battery_alert"
+}
+
+// the symbol of a Bluetooth device, by the icon name the system gives it
+fn device_glyph(icon: text) -> text {
+  icon.contains("head") ? "headphones" : icon.contains("mouse") ? "mouse" : icon.contains("keyboard") ? "keyboard"
+    : icon.contains("phone") ? "smartphone" : icon.contains("gaming") ? "sports_esports" : icon.contains("audio") ? "speaker" : "bluetooth"
+}

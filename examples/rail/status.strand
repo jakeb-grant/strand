@@ -1,0 +1,50 @@
+// status.strand: what is going on, at the foot of the rail. Each symbol is the door
+// to a page of the drawer: point at it for a look, click it to keep the page open
+// (and take the keyboard). The wheel over the speaker sets the volume, over the
+// battery the brightness, and over the note the song. The order is the one below.
+
+component Status(s: Screen) {
+  col { gap: 2; align: center
+    if media.title != null {
+      Door player { s: s; glyph: media.playing ? "music_note" : "music_off"; dim: !media.playing
+        on scroll(dy) { if dy > 0 { media.next() } else { media.previous() } } }
+    }
+    Door notes { s: s; count: notifications.count; dim: notifications.count == 0
+      glyph: notifications.dnd ? "notifications_paused" : "notifications" }
+    Door networks { s: s; glyph: net_glyph; dim: !network.connected }
+    Door sound { s: s; glyph: sound_glyph(audio.sink.volume, audio.sink.muted); dim: audio.sink.muted
+      on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - (dy > 0 ? 1 : -1) * 0.05, 0, 1) }
+      on middle { audio.sink.muted = !audio.sink.muted } }
+    Door machine { s: s; glyph: battery.present ? battery_glyph : "power_settings_new"
+      alarm: battery.present && !battery.charging && battery.percent <= 0.15
+      on scroll(dy) { if brightness.available { brightness.level = clamp(brightness.level - (dy > 0 ? 1 : -1) * 0.05, 0.02, 1) } } }
+  }
+}
+
+component Door(p: Page, s: Screen, glyph: text, dim: bool = false, alarm: bool = false, count: int = 0) {
+  let on = drawer.wanted && drawer.page == p && drawer.at == s.name
+  stack { id: door; width: 42; height: 34; radius: 11; corners: squircle; cursor: pointer; align: center; justify: center
+    bg: (on ? $accent : door.hover ? theme.lift : $fg.alpha(0)) ~ 120ms
+    on click { drawer.press = Press(page: p, at: s.name, n: (drawer.press?.n ?? 0) + 1) }
+    on change door.hover after 140ms {
+      if door.hover && !drawer.open && !rail.palette { drawer.page = p; drawer.at = s.name; drawer.peek = true }
+    }
+    Symbol glyph { size: 21; color: on ? $on_accent : alarm ? $error : $fg.alpha(dim ? 0.5 : 0.88) }
+    if count > 0 {
+      text count > 9 ? "9+" : num(count, 0) { x: 10; y: -8; min_width: 15; height: 15; pad: 0, 3; radius: full; align: center
+        font: theme.ui 10px 700; bg: on ? $on_accent : $accent; color: on ? $accent : $on_accent
+        enter { scale: 0 } }
+    }
+  }
+}
+
+fn sound_glyph(v: float, muted: bool) -> text {
+  muted ? "volume_off" : v <= 0 ? "volume_mute" : v < 0.5 ? "volume_down" : "volume_up"
+}
+fn wifi_glyph(strength: float) -> text {
+  strength > 0.75 ? "signal_wifi_4_bar" : strength > 0.5 ? "network_wifi_3_bar" : strength > 0.25 ? "network_wifi_2_bar" : "network_wifi_1_bar"
+}
+let net_glyph = !network.connected ? (network.wifi_present ? "signal_wifi_off" : "lan")
+  : network.ssid != null ? wifi_glyph(network.strength) : "lan"
+export let battery_glyph = battery.charging ? "battery_charging_full" : battery.percent > 0.94 ? "battery_full"
+  : battery.percent <= 0.06 ? "battery_alert" : "battery_" + num(max(1, (battery.percent * 7).floor()), 0) + "_bar"

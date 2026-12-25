@@ -88,6 +88,15 @@ svg {
   max-width: 100%;
 }
 
+/* a shell of the gallery in use */
+video.clip {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+}
+
 a {
   color: var(--accent);
   text-decoration-thickness: 0.08em;

@@ -1,0 +1,43 @@
+// leave.strand: locking, sleeping and ending the session, for the drawer's System page
+// and the palette. What would close your programs asks for a second Enter within 4 s.
+// Locking needs a `lock` surface of your own beside these files, or a program that
+// locks when logind asks: the guide's lock.strand (level 4) is one to start from.
+
+export state armed = ""                    // the command waiting for its second Enter
+on change armed after 4s { armed = "" }
+on change drawer.wanted { armed = "" }
+export state problem = ""
+on session.failed(action, error) { problem = error }
+on change problem after 6s { problem = "" }
+
+type Command { id: text; name: text; glyph: text; sure: bool }
+export let commands: [Command] = [
+  Command(id: "lock", name: "Lock", glyph: "lock", sure: true),
+  Command(id: "suspend", name: "Sleep", glyph: "bedtime", sure: true),
+  Command(id: "logout", name: "Log out", glyph: "logout", sure: false),
+  Command(id: "reboot", name: "Restart", glyph: "restart_alt", sure: false),
+  Command(id: "off", name: "Power off", glyph: "power_settings_new", sure: false),
+].filter(c => c.id == "suspend" ? session.can_suspend : c.id == "reboot" ? session.can_reboot
+  : c.id == "off" ? session.can_power_off : true)
+
+// a command to run, set from here and from the palette: done at once if it is a safe
+// one, else on the second ask
+export state ask = ""
+on change ask {
+  let c = commands.find(c => c.id == ask)
+  if c != null {
+    if !(c?.sure ?? false) && armed != ask { armed = ask }
+    else {
+      armed = ""; drawer.open = false; rail.palette = false
+      match ask {
+        "lock" => session.lock()
+        "suspend" => session.suspend()
+        "logout" => session.log_out()
+        "reboot" => session.reboot()
+        "off" => session.power_off()
+        _ => {}
+      }
+    }
+  }
+  ask = ""
+}

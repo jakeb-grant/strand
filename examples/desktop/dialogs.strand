@@ -1,0 +1,75 @@
+// dialogs.strand: what stops you to ask: the password an app needs to change
+// the system (polkit), and the code of a Bluetooth device that is pairing.
+
+component Dialog(glyph: text, label: text, said: text = "") {
+  col { width: 400; pad: $space.5; gap: $space.4; radius: $radius.xl; bg: $panel; color: $fg; font: $font.ui
+    border: 1, $border; shadow: $elevation.xl
+    col { align: center; gap: $space.3
+      row { size: 52; radius: full; bg: $accent.container; color: $accent; align: center; justify: center; Sym glyph { sized: 28 } }
+      text label { font: $font.title; align: center }
+      if said != "" { text said { color: $fg.muted; align: center; max_lines: 6; ellipsis: end } }
+    }
+    slot
+  }
+}
+
+component Field {
+  row { height: 42; pad: 0, $space.4; radius: $radius.md; align: center; bg: $card; border: 1, $fg.alpha(0.14); slot }
+}
+
+// --- an administrator's password ---------------------------------------------
+
+panel Password {
+  layer: overlay; anchor: center; keyboard: exclusive; scrim: $scrim.alpha(0.4)
+  open: polkit.request != null
+  enter { opacity: 0; scale: 0.97 }
+  state answer = ""
+  on show { answer = "" }
+  on key "escape" { polkit.cancel() }
+  Dialog "shield_person" { label: "Password needed"; said: polkit.request?.message ?? ""
+    if polkit.request?.command != null {
+      text polkit.request?.command ?? "" { font: $font.mono; pad: $space.3; radius: $radius.md; bg: $card; max_lines: 3; ellipsis: end }
+    }
+    if (polkit.request?.users ?? []).len > 1 {
+      row { gap: $space.1; wrap: true; justify: center
+        for u in polkit.request?.users ?? [] key u { Do u { tall: 28; strong: u == polkit.request?.user; on click { polkit.choose(u) } } }
+      }
+    }
+    Field {
+      input { grow: 1; type: (polkit.request?.echo ?? false) ? InputKind.text : InputKind.password; text: <-> answer; focus: true
+        placeholder: join(" ", "Password for", polkit.request?.user)
+        on activate { if answer != "" { polkit.respond(answer) }; answer = "" }
+      }
+      if polkit.busy { Busy }
+    }
+    if polkit.failed { text "That password is wrong. Try again." { color: $error; align: center } }
+    else if (polkit.request?.info ?? "") != "" { text polkit.request?.info ?? "" { color: $fg.muted; align: center } }
+    row { gap: $space.2
+      Do "Cancel" { wide: true; on click { polkit.cancel() } }
+      Do "Allow" { wide: true; strong: true; on click { if answer != "" { polkit.respond(answer) }; answer = "" } }
+    }
+  }
+}
+
+// --- a Bluetooth code --------------------------------------------------------
+
+panel Pairing {
+  layer: overlay; anchor: center; keyboard: exclusive; scrim: $scrim.alpha(0.4)
+  open: bluetooth.request != null
+  enter { opacity: 0; scale: 0.97 }
+  state answer = ""
+  on show { answer = "" }
+  on key "escape" { bluetooth.request?.reject() }
+  let kind = bluetooth.request?.kind
+  let typed = kind == BluetoothRequestKind.pin || kind == BluetoothRequestKind.passkey
+  let shows = kind == BluetoothRequestKind.display
+  Dialog "bluetooth" { label: bluetooth.request?.device?.name ?? "Bluetooth"
+    said: typed ? "Type the code the device shows" : shows ? "Type this code on the device, then Return" : kind == BluetoothRequestKind.service ? "The device wants to connect" : "Does the device show this code?"
+    if !typed && (bluetooth.request?.code ?? "") != "" { text bluetooth.request?.code ?? "" { font: $font.big; align: center } }
+    if typed { Field { input { grow: 1; text: <-> answer; placeholder: "Code"; focus: true; on activate { bluetooth.request?.respond(answer) } } } }
+    row { gap: $space.2
+      Do "Cancel" { wide: true; on click { bluetooth.request?.reject() } }
+      if !shows { Do typed ? "Pair" : "Yes" { wide: true; strong: true; on click { if typed { bluetooth.request?.respond(answer) } else { bluetooth.request?.accept() } } } }
+    }
+  }
+}

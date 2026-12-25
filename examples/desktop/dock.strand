@@ -1,0 +1,103 @@
+// dock.strand: the dock at the bottom of every monitor: the app grid's button,
+// the apps kept in dock.toml, then whatever else is running. A click opens an
+// app, goes to its window, or steps through several; a middle click opens
+// another window; a right click has the rest. Drag a kept icon to move it.
+
+export state pins from "dock.toml" { apps: [text] = ["firefox", "org.gnome.Nautilus", "org.gnome.Console"] }
+
+// what is drawn: kept apps that are installed, then running ones that aren't kept
+let kept = pins.apps.filter(id => apps.all.get(id) != null)
+let running = windows.all.map(w => app_of(w)).distinct().filter(id => !kept.contains(id))
+
+let size = settings.prefs.dock_icon
+let pad = 8                      // around an icon
+
+fn app_of(w: Window) -> text { w.app?.id ?? w.app_id }
+
+keyframes hop { 0%, 100% { y: 0 }; 40% { y: -12 }; duration: 480ms }
+
+bar Dock {
+  edge: bottom; height: size + 24; margin: 0, 0, $space.2, 0; exclusive: settings.prefs.dock_reserve
+  bg: $strip.alpha(0); hit: none   // beside the dock, clicks reach the window behind
+  // with more apps than fit, every icon shrinks
+  let room = (screen.width - 80) / (kept.len + running.len + 1)
+  let cell = min(size + pad * 2, max(room, 28))
+  row { grow: 1; justify: center; hit: none
+    row { height: size + 24; pad: 0, $space.2; radius: $radius.xl; align: center
+      bg: $strip; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.lg
+      row { width: cell; height: size + 24; align: center; justify: center; cursor: pointer; tooltip: "Apps"
+        on click { panels.asked = screen.name; launcher.open = !launcher.open }
+        row { id: tile; size: cell - pad * 2; radius: $radius.md; align: center; justify: center; bg: $accent.container; color: $accent
+          when launcher.open && screen.name == panels.monitor { bg: $accent; color: $on_accent }
+          Sym "apps" { sized: 26 }
+        }
+      }
+      row { align: center
+        on drop(id: text, at: int) { pins.apps = moved(id, at) }
+        for id in kept key id { DockIcon id { cell: cell; pinned: true } }
+      }
+      if running.len > 0 {
+        if kept.len > 0 { box { width: 1; height: size - 12; margin: 0, 5; bg: $fg.alpha(0.14) } }
+        for id in running key id { DockIcon id { cell: cell } }
+      }
+    }
+  }
+}
+
+component DockIcon(id: text, cell: float = 60, pinned: bool = false) {
+  state menu = false
+  let app = apps.all.get(id)
+  let wins = windows.all.filter(w => app_of(w) == id)
+  let on = wins.any(w => w.focused)
+  let name = app?.name ?? wins.first?.title ?? id
+
+  stack { width: cell; height: size + 24; cursor: pointer; tooltip: menu ? "" : name
+    enter { opacity: 0; scale: 0.5 }
+    when pinned { drag: id }
+    on click {
+      play hop
+      // the window after the focused one, round to the first; none open: the app
+      let at = wins.index_of(w => w.focused) ?? -1
+      if wins.len == 0 { app?.launch() } else { (wins[at + 1] ?? wins.first)?.focus() }
+    }
+    on middle { play hop; app?.launch() }
+    on secondary { menu = true }
+    row { width: 100%; height: 100%; align: center; justify: center
+      image app?.icon ?? wins.first?.icon ?? "application-x-executable" { size: cell - pad * 2
+        y: self.hover || menu ? -5 : 0 ~ $motion.bouncy
+      }
+    }
+    // running: a dot for each window, up to three; the focused app's is long
+    row { width: 100%; height: size + 20; align: end; justify: center; gap: 3; hit: none
+      for w in wins.take(3) { box { height: 4; width: on && wins.len == 1 ? 16 : w.focused ? 12 : 4; radius: full; enter: popin(0)
+        bg: w.urgent ? $orange : on ? $accent : $fg.alpha(0.5)
+      } }
+    }
+    popup { open: <-> menu; anchor: top; enter { opacity: 0; y: 6 }
+      col { width: 248; pad: $space.2; radius: $radius.lg; bg: $panel; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.lg
+        on click { menu = false }
+        Heading name
+        for w in wins.take(8) { Line w.title { glyph: w.focused ? "radio_button_checked" : "web_asset"; on click { w.focus(); propagate() } } }
+        if wins.len > 0 { Rule }
+        if app != null {
+          Line wins.len > 0 ? "New window" : "Open" { glyph: "open_in_new"; on click { app?.launch(); propagate() } }
+          for a in (app?.actions ?? []).filter(a => a.id != "new-window").take(5) key a.id { Line a.name { glyph: "bolt"; on click { a.launch(); propagate() } } }
+          Line pinned ? "Unpin from the dock" : "Keep in the dock" { glyph: pinned ? "keep_off" : "keep"; on click { pins.apps = pinned ? without(id) : without(id) + [id]; propagate() } }
+        }
+        if wins.len > 0 { Line wins.len > 1 ? "Close all windows" : "Close" { glyph: "close"; on click { for w in wins { w.close() }; propagate() } } }
+      }
+    }
+  }
+}
+
+// the kept apps but one
+fn without(id: text) -> [text] { pins.apps.filter(p => p != id) }
+
+// the kept apps with one put before the app now drawn at `at`; those that
+// aren't installed keep their places
+fn moved(id: text, at: int) -> [text] {
+  let rest = without(id)
+  let next = kept.filter(p => p != id)[at]
+  let i = rest.index_of(p => p == next) ?? rest.len
+  rest.take(i) + [id] + rest.skip(i)
+}

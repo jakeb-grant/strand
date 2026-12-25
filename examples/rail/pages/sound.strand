@@ -1,0 +1,45 @@
+// sound.strand: the drawer's page for sound: how loud, where to, each program that
+// plays, and the microphone. Left and Right change the level on the row, Enter mutes
+// it or picks the device.
+
+let playing = audio.streams.filter(s => s.direction == output)
+let outs = audio.sinks.len > 1 ? audio.sinks.sort_by(d => d.id) : []
+let ins = audio.sources.len > 1 ? audio.sources.sort_by(d => d.id) : []
+// the rows in order: the output, the outputs, what plays, the microphone, the inputs
+let play_at = 1 + outs.len
+let mic_at = play_at + playing.len
+
+component SoundPage {
+  Sheet "Sound" { sub: audio.sinks.len == 0 ? "Nothing to play on" : audio.sink.description
+    hint: drawer.open ? "Left and Right set a level, Enter mutes or picks" : ""
+    on key "left", "right" (k) {
+      let by = k.name == "Left" ? -0.05 : 0.05
+      let i = rows.selected_index ?? 0
+      if i == 0 { audio.sink.volume = clamp(audio.sink.volume + by, 0, 1) }
+      if i == mic_at { audio.source.volume = clamp(audio.source.volume + by, 0, 1) }
+      for s in playing.skip(max(i - play_at, 0).round()).take(i >= play_at && i < mic_at ? 1 : 0) { s.volume = clamp(s.volume + by, 0, 1) }
+    }
+    list { id: rows; focus: true; selected_index: 0; grow: 1; width: 100%; gap: 4; wrap: true
+      Level "Output" { glyph: sound_glyph(audio.sink.volume, audio.sink.muted); value: audio.sink.volume; off: audio.sink.muted
+        on activate { audio.sink.muted = !audio.sink.muted }
+        Bar { slider { value: <-> audio.sink.volume; width: 100%; track_width: 6; knob: 14; track: theme.lift; color: $accent } } }
+      for d in outs key d.id {
+        Item d.description { glyph: d.default ? "radio_button_checked" : "radio_button_unchecked"; on: d.default
+          on activate { d.make_default() } }
+      }
+      for s in playing key s.id {
+        Level s.app { glyph: "graphic_eq"; icon: s.icon != "" ? s.icon : null; value: s.volume; off: s.muted
+          on activate { s.muted = !s.muted }
+          Bar { slider { value: <-> s.volume; width: 100%; track_width: 6; knob: 14; track: theme.lift; color: $fg.alpha(0.75) } } }
+      }
+      Level "Microphone" { glyph: audio.source.muted ? "mic_off" : "mic"; value: audio.source.volume; off: audio.source.muted
+        on activate { audio.source.muted = !audio.source.muted }
+        Bar { slider { value: <-> audio.source.volume; width: 100%; track_width: 6; knob: 14; track: theme.lift; color: $accent } } }
+      for d in ins key d.id {
+        Item d.description { glyph: d.default ? "radio_button_checked" : "radio_button_unchecked"; on: d.default
+          on activate { d.make_default() } }
+      }
+    }
+  }
+}
+component Bar { row { width: 100%; height: 16; align: center; slot } }

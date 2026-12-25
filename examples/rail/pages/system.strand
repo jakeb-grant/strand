@@ -1,0 +1,79 @@
+// system.strand: the drawer's page for the machine: the battery and how it is spent,
+// the screen's light, how the shell looks, and leaving. Left and Right change what is
+// on the row; Enter does it.
+
+let looks: [Look] = [auto, light, dark]
+let show_profile = power.available && power.profiles.len > 1
+let look_at = (brightness.available ? 1 : 0) + (keyboard_lit ? 1 : 0) + (show_profile ? 1 : 0)
+let keyboard_lit = brightness.keyboard_present
+
+component SystemPage {
+  Sheet "System" { sub: leave.problem != "" ? leave.problem : system.hostname
+    hint: drawer.open ? "Left and Right change a row, Enter does it" : ""
+    on key "left", "right" (k) {
+      let by = k.name == "Left" ? -1 : 1
+      let i = rows.selected_index ?? 0
+      if brightness.available && i == 0 { brightness.level = clamp(brightness.level + by * 0.05, 0.02, 1) }
+      if keyboard_lit && i == (brightness.available ? 1 : 0) { brightness.keyboard = clamp(brightness.keyboard + by * 0.25, 0, 1) }
+      if show_profile && i == look_at - 1 {
+        for p in power.profiles.skip(clamp((power.profiles.index_of(p => p == power.profile) ?? 0) + by, 0, power.profiles.len - 1).round()).take(1) { power.profile = p }
+      }
+      if i == look_at { rail.prefs.look = looks.skip(clamp((looks.index_of(l => l == rail.prefs.look) ?? 0) + by, 0, 2).round()).first ?? auto }
+      if i == look_at + 1 { rail.prefs.side = by < 0 ? left : right }
+    }
+    if battery.present { Charge }
+    list { id: rows; focus: true; selected_index: 0; grow: 1; width: 100%; gap: 4; wrap: true
+      if brightness.available {
+        Level "Screen" { glyph: "light_mode"; value: brightness.level
+          Bar { slider { value: <-> brightness.level; range: 0.02, 1; width: 100%; track_width: 6; knob: 14; track: theme.lift; color: $accent } } }
+      }
+      if keyboard_lit {
+        Level "Keyboard light" { glyph: "keyboard"; value: brightness.keyboard
+          Bar { slider { value: <-> brightness.keyboard; width: 100%; track_width: 6; knob: 14; track: theme.lift; color: $accent } } }
+      }
+      if show_profile {
+        Pick "Power" { glyph: "bolt"
+          for p in power.profiles key p { Option (p == power_saver ? "Saver" : p == balanced ? "Balanced" : "Fast") { on: p == power.profile; on click { power.profile = p } } } }
+      }
+      Pick "Look" { glyph: "contrast"
+        for l in looks key l { Option (l == auto ? "Auto" : l == light ? "Light" : "Dark") { on: l == rail.prefs.look; on click { rail.prefs.look = l } } } }
+      Pick "Rail" { glyph: theme.on_left ? "dock_to_right" : "dock_to_left"
+        Option "Left" { on: theme.on_left; on click { rail.prefs.side = left } }
+        Option "Right" { on: !theme.on_left; on click { rail.prefs.side = right } } }
+      for c in leave.commands key c.id {
+        Item (leave.armed == c.id ? c.name + "? Enter again" : c.name) { glyph: c.glyph; warn: leave.armed == c.id
+          on activate { leave.ask = c.id } }
+      }
+    }
+  }
+}
+
+component Charge {
+  row { width: 100%; pad: 12, 14; gap: 14; align: center; radius: 16; corners: squircle; bg: theme.fill
+    stack { width: 54; height: 54; align: center; justify: center; shrink: 0
+      arc { width: 54; height: 54; value: battery.percent; stroke: 6, battery.percent <= 0.15 && !battery.charging ? $error : $accent; track: theme.lift }
+      Symbol battery.charging ? "bolt" : "battery_horiz_075" { size: 20 }
+    }
+    col { grow: 1; shrink: 1; gap: 1
+      text pct(battery.percent) { font: theme.ui 20px 700 }
+      text (battery.charging ? (battery.time_left != null ? dur(battery.time_left ?? 0s) + " until full" : "Charging")
+        : battery.on_battery && battery.time_left != null ? dur(battery.time_left ?? 0s) + " left" : battery.on_battery ? "On battery" : "Plugged in") { color: theme.quiet; ellipsis: end; font: theme.ui 12px 500 }
+    }
+  }
+}
+
+// a row of a few choices
+component Pick(title: text, glyph: text) {
+  row { id: pk; width: 100%; min_height: 44; pad: 6, 8, 6, 12; gap: 10; align: center; radius: 12; corners: squircle
+    bg: (drawer.open && pk.selected ? theme.lift : theme.fill) ~ 90ms
+    Symbol glyph { color: $fg.alpha(0.85) }
+    text title { grow: 1; shrink: 1; ellipsis: end }
+    row { gap: 2; shrink: 0; slot }
+  }
+}
+component Option(name: text, on: bool) {
+  text name { id: o; height: 28; pad: 0, 10; radius: 9; align: center; cursor: pointer; font: theme.ui 12px 650
+    bg: (on ? $accent : o.hover ? theme.lift : $fg.alpha(0)) ~ 120ms
+    color: on ? $on_accent : theme.quiet
+  }
+}

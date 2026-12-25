@@ -1,0 +1,62 @@
+// tray.strand: the icons apps put in the tray. A click is the app's own, a
+// right click opens its menu, a submenu opens beside its row, and the wheel
+// goes to the app.
+
+component TrayIcons {
+  if tray.items.len > 0 {
+    row { align: center; gap: 2
+      for item in tray.items.filter(i => i.status != "passive") { TrayIcon item }
+    }
+  }
+}
+
+component TrayIcon(item: TrayItem) {
+  state open = false
+  // The app opens its menu on a right click, and on a click when it is only a menu
+  on change item.menu.opened { open = item.menu.opened }
+  row { width: 28; height: 30; radius: $radius.sm; align: center; justify: center; cursor: pointer; enter: popin(0.5)
+    tooltip: open ? "" : item.tooltip ?? item.title
+    when hover || open { bg: $fg.alpha(0.08) }
+    on click { item.activate() }
+    on middle { item.secondary() }
+    on secondary { item.menu.open() }
+    on scroll(dy) { item.scroll(dy) }
+    image item.icon { size: 18 }
+    popup { open: <-> open; enter { opacity: 0; y: -4 }
+      on hide { item.menu.close() }
+      TrayMenuList item.menu.items { menu: item.menu }
+    }
+  }
+}
+
+component TrayMenuList(entries: [TrayMenuItem], menu: TrayMenu) {
+  list { focus: true; width: 240; max_height: 520; pad: $space.2; radius: $radius.lg; bg: $panel; border: 1, $border; shadow: $elevation.lg
+    for e in entries { TrayEntry e { menu: menu } }
+  }
+}
+
+component TrayEntry(e: TrayMenuItem, menu: TrayMenu) {
+  state sub = false
+  on change menu.opened { sub = false }
+  let mark = e.toggle == "checkmark" ? (e.checked ? "check_box" : "check_box_outline_blank")
+    : e.toggle == "radio" ? (e.checked ? "radio_button_checked" : "radio_button_unchecked") : ""
+  row { min_height: 34; pad: 0, $space.3; gap: $space.3; radius: $radius.md; align: center; cursor: pointer
+    when hover || selected || sub { bg: $fg.alpha(0.07) }
+    when !e.enabled { opacity: 0.45; bg: $fg.alpha(0); cursor: default }
+    when e.kind == "separator" { min_height: 9; height: 9; opacity: 1; pad: 0, $space.2 }
+    on click { if e.children.len > 0 { sub = true } else if e.enabled { e.activate(); menu.close() } }
+    on activate { if e.children.len > 0 { sub = true } else if e.enabled { e.activate(); menu.close() } }
+    if e.kind == "separator" { box { grow: 1; height: 1; bg: $border } }
+    else {
+      if mark != "" { Sym mark { sized: 18; tint: e.checked ? $accent : $fg.muted } }
+      else if e.icon != null { image e.icon { size: 16; shrink: 0 } }
+      text e.label { grow: 1; shrink: 1; ellipsis: end; max_lines: 1 }
+      if e.shortcut != null { text e.shortcut ?? "" { font: $font.caption; color: $fg.muted; shrink: 0 } }
+      if e.children.len > 0 { Sym "chevron_right" { sized: 18; tint: $fg.muted } }
+    }
+    popup { open: <-> sub; enter { opacity: 0; x: -4 }
+      on show { e.open() }
+      TrayMenuList e.children { menu: menu }
+    }
+  }
+}

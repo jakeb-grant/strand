@@ -1,0 +1,339 @@
+// pocket: a whole shell in one file. A bar, a menu that finds apps and holds the quick
+// settings, notifications, a level for the volume and brightness keys, and a wallpaper
+// drawn from your accent colour.
+//
+// Copy it to ~/.config/strand/shell.strand, start `strand run` with your session, and
+// bind these in your compositor:
+//   strand toggle shell.menu              the menu
+//   strand set audio.sink.volume +5%      and -5%, for the volume keys
+//   strand toggle audio.sink.muted        for the mute key
+//   strand set brightness.level +5%       and -5%, for the brightness keys
+// It needs the fonts Adwaita Sans and Material Symbols Rounded.
+
+// pocket.toml, beside this file, holds the settings. A line left out has its default.
+enum Side { top, bottom }
+state prefs from "pocket.toml" {
+  accent: color = #e4572e       // every other colour is worked out from this one
+  side: Side = bottom           // the bar's edge; the menu and notifications follow it
+  wallpaper: path? = null       // a picture; without one, the hills below
+}
+let below = prefs.side == bottom
+
+tokens paper {
+  font { ui: "Adwaita Sans" 13px 500; title: "Adwaita Sans" 20px 600; small: "Adwaita Sans" 12px 500 }
+  rule: $surface.mix($fg, 14%)       // the lines between things
+  fill: $accent.mix($surface, 55%)   // the filled part of a level, light enough to read on
+}
+let scheme = material(seed: prefs.accent, dark: system.dark, contrast: system.contrast)
+use tokens paper, palette palette(from: scheme, accent: prefs.accent)
+
+let bar_h = 34
+let menu_w = 420
+let row_h = 42
+
+component Icon(name: text) { text name { font: "Material Symbols Rounded" 18; shrink: 0; hit: none } }
+
+fn sound() -> text {
+  audio.sink.muted ? "volume_off" : audio.sink.volume < 0.5 ? "volume_down" : "volume_up"
+}
+fn signal(v: float) -> text {
+  v > 0.75 ? "signal_wifi_4_bar" : "network_wifi_" + num(clamp((v * 4).ceil(), 1, 3), 0) + "_bar"
+}
+let net = !network.connected ? "signal_wifi_off" : network.ssid != null ? signal(network.strength) : "lan"
+let charge = battery.charging ? "battery_charging_full" : battery.percent > 0.95 ? "battery_full"
+  : "battery_" + num((battery.percent * 6).floor(), 0) + "_bar"
+
+// --- the wallpaper ---------------------------------------------------------------
+
+panel Wallpaper { screens: all; layer: background; width: 100%; height: 100%
+  let w = screen.width
+  let h = screen.height
+  if prefs.wallpaper != null {
+    image prefs.wallpaper { width: w; height: h; fit: cover }
+  } else {
+    // a sun, and three hills: circles far wider than the screen
+    stack { width: w; height: h; clip: true; bg: $surface.mix($accent, 10%)
+      box { size: h * 0.42; radius: full; bg: $accent; x: w * 0.6; y: h * 0.2 }
+      box { size: w * 1.5; radius: full; bg: $accent.mix($surface, 62%); x: w * -0.55; y: h * 0.56 }
+      box { size: w * 1.7; radius: full; bg: $accent.mix($surface, 38%); x: w * 0.1; y: h * 0.66 }
+      box { size: w * 2; radius: full; bg: $accent.mix($shadow, 30%); x: w * -0.7; y: h * 0.8 }
+    }
+  }
+}
+
+// --- the bar ---------------------------------------------------------------------
+
+bar Bar { edge: below ? Edge.bottom : Edge.top; height: bar_h; bg: $surface; color: $fg; font: $font.ui
+  let here = workspaces.focused == null || workspaces.focused?.screen == screen.name
+  row { height: bar_h; align: center
+    Status "search" { on click { menu = !menu } }
+    for ws in workspaces.on(screen) {
+      text ws.name { height: bar_h; min_width: bar_h; pad: 0, 8; align: center; shrink: 0; cursor: pointer
+        color: $fg.alpha(ws.occupied ? 0.75 : 0.4)
+        when hover { bg: $surface.hi }
+        when ws.urgent { color: $error }
+        when ws.active { bg: $accent; color: $on_accent; weight: 700 }
+        on click { ws.focus() }
+      }
+    }
+    text here ? windows.focused?.title ?? "" : "" { grow: 1; shrink: 1; pad: 0, 14; ellipsis: end; color: $fg.muted }
+    for item in tray.items { Tray item }
+    Status sound() { say: pct(audio.sink.volume)
+      on click { audio.sink.muted = !audio.sink.muted }
+      on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - dy * 0.05, 0, 1) }
+    }
+    if network.available { Status net { on click { page = network.wifi_present ? wifi : find; menu = !menu } } }
+    if battery.present { Status charge { say: pct(battery.percent); low: battery.percent < 0.15 && !battery.charging } }
+    text clock.format("%a %-d %b   %H:%M") { pad: 0, 14; shrink: 0; weight: 600 }
+  }
+}
+component Status(glyph: text, say: text = "", low: bool = false) {
+  row { height: bar_h; pad: 0, 8; gap: 6; align: center; shrink: 0; cursor: pointer
+    when hover { bg: $surface.hi }
+    when low { color: $error }
+    Icon glyph
+    if say != "" { text say }
+  }
+}
+
+// a tray icon. Its menu is the app's own, drawn as a popup, and a submenu as a popup of its row
+component Tray(item: TrayItem) {
+  state open = false
+  on change item.menu.opened { open = item.menu.opened }
+  row { width: 28; height: bar_h; justify: center; align: center; shrink: 0
+    when hover { bg: $surface.hi }
+    image item.icon { size: 16 }
+    on click { item.activate() }
+    on secondary { item.menu.open() }
+    popup { open: <-> open; margin: 0; on hide { item.menu.close() }
+      Entries item.menu.items { menu: item.menu }
+    }
+  }
+}
+component Entries(all: [TrayMenuItem], menu: TrayMenu) {
+  list { focus: true; width: 220; pad: 4, 0; bg: $surface; border: 1, $rule; font: $font.ui; color: $fg
+    for e in all { Entry e { menu: menu } }
+  }
+}
+component Entry(e: TrayMenuItem, menu: TrayMenu) {
+  state sub = false
+  row { height: 28; pad: 0, 12; gap: 8; align: center
+    when e.enabled && (hover || selected) { bg: $accent; color: $on_accent }
+    when !e.enabled { color: $fg.faint }
+    when e.kind == "separator" { height: 1; margin: 4, 0; bg: selected ? $accent : $rule }
+    if e.kind != "separator" { text e.label { grow: 1; ellipsis: end } }
+    if e.checked { Icon "check" }
+    if e.children.len > 0 { Icon "chevron_right" }
+    on activate { if e.children.len > 0 { sub = true } else if e.enabled && e.kind != "separator" { e.activate(); menu.close() } }
+    if e.children.len > 0 {
+      popup { open: <-> sub; margin: 0; on show { e.open() }
+        Entries e.children { menu: menu }
+      }
+    }
+  }
+}
+
+// --- the menu: apps, or networks, and the quick settings under them -----------------
+
+enum Page { find, wifi, password }
+export state menu = false
+state page = find
+state query = ""
+state secret = ""
+state joining = ""      // the network a password is asked for
+state armed = ""        // the power button pressed once: a second press does it
+state trouble = ""      // why the last thing asked for failed
+let hits = apps.search(query)
+
+on change armed after 3s { armed = "" }
+on network.failed(ssid, error) { trouble = ssid + ": " + error }
+on session.failed(action, error) { trouble = error }
+
+panel Menu { screens: focused; layer: overlay; keyboard: exclusive; open: <-> menu
+  anchor: below ? bottom_left : top_left
+  enter { opacity: 0; y: below ? 20 : -20 }
+  on show { query = ""; secret = ""; armed = ""; trouble = "" }
+  on hide { page = find }
+  when page != find { on key "esc" { page = page == password ? wifi : find; query = ""; secret = "" } }
+  // its rows are 1 px apart, and the ground that shows between them is the ruling
+  col { width: menu_w; gap: 1; bg: $rule; border: 1, $rule; font: $font.ui; color: $fg
+    row { height: 60; pad: 0, 16; align: center; bg: $surface; font: $font.title
+      // a field for each page, so that each takes the keyboard as it comes
+      if page == find {
+        input { text: <-> query; focus: true; nav: results; grow: 1; placeholder: "Find an app" }
+      } else if page == wifi {
+        input { text: <-> query; focus: true; nav: results; grow: 1; placeholder: "Find a network" }
+      } else {
+        input { text: <-> secret; type: password; focus: true; grow: 1; placeholder: "Its password"
+          on activate { network.access_points.get(joining)?.connect_with(secret); secret = ""; page = wifi }
+        }
+      }
+    }
+    list { id: results; height: row_h * 6; bg: $surface
+      if page == find {
+        for a in hits { AppRow a }
+        if hits.len == 0 && !hits.pending { text "No app by that name" { pad: 12, 16; color: $fg.muted } }
+      } else {
+        if query == "" {
+          Line { on activate { network.wifi = !network.wifi }
+            Icon network.wifi ? "wifi" : "wifi_off"
+            text network.wifi ? "Turn Wi-Fi off" : "Turn Wi-Fi on"
+          }
+        }
+        for m in network.access_points.sort_by(a => -a.strength).fuzzy(query, a => a.ssid) key m.item.ssid { NetRow m }
+      }
+    }
+    Level sound() { name: "Volume"; v: audio.sink.volume
+      slider { value: <-> audio.sink.volume; width: menu_w; height: row_h; track_width: row_h; knob: 0; radius: 0
+        color: $fill; track: $surface; when focused { color: $accent.mix($surface, 25%) } }
+    }
+    if brightness.available { Level "light_mode" { name: "Brightness"; v: brightness.level
+      slider { value: <-> brightness.level; width: menu_w; height: row_h; track_width: row_h; knob: 0; radius: 0
+        color: $fill; track: $surface; when focused { color: $accent.mix($surface, 25%) } }
+    } }
+    row { gap: 1
+      if network.wifi_present {
+        Cell net { on: page != find
+          label: network.connecting != null ? "Joining…" : network.ssid ?? (network.wifi ? "Not connected" : "Wi-Fi off")
+          on click { page = page == find ? wifi : find; query = "" } }
+      }
+      Cell notifications.dnd ? "notifications_off" : "notifications" { on: notifications.dnd
+        label: notifications.dnd ? "Quiet" : "Notifications"
+        on click { notifications.dnd = !notifications.dnd } }
+    }
+    row { gap: 1; arrows: focus
+      if session.can_suspend { Cell "bedtime" { label: "Sleep"; on click { menu = false; session.suspend() } } }
+      Power "logout" { does: "Log out" }
+      if session.can_reboot { Power "restart_alt" { does: "Restart" } }
+      if session.can_power_off { Power "power_settings_new" { does: "Off" } }
+    }
+    if trouble != "" { text trouble { pad: 10, 16; bg: $surface; color: $error; max_lines: 3; ellipsis: end } }
+  }
+}
+component Line {
+  row { id: r; height: row_h; pad: 0, 16; gap: 12; align: center; cursor: pointer
+    when hover { bg: $surface.hi }
+    when selected { bg: $accent; color: $on_accent }
+    slot
+  }
+}
+component AppRow(a: Hit) {
+  Line { id: r; on activate { a.app.launch(); menu = false }
+    image a.app.icon { size: 22; shrink: 0 }
+    text a.app.name { marks: a.ranges; mark_color: r.selected ? $on_accent : $accent; weight: 600; shrink: 0 }
+    text a.app.comment ?? "" { grow: 1; shrink: 1; align: end; ellipsis: end; opacity: 0.8; font: $font.small }
+  }
+}
+component NetRow(m: Match<AccessPoint>) {
+  let ap = m.item
+  Line { id: r
+    on activate {
+      trouble = ""
+      if ap.active { network.disconnect() }
+      else if ap.secure && !ap.known { joining = ap.ssid; page = password }
+      else { ap.connect() }
+    }
+    Icon signal(ap.strength)
+    text ap.ssid { marks: m.ranges; mark_color: r.selected ? $on_accent : $accent; grow: 1; shrink: 1; ellipsis: end }
+    text network.connecting == ap.ssid ? "joining" : ap.active ? "leave" : ap.known ? "saved" : "" { font: $font.small; shrink: 0 }
+    if ap.secure { Icon "lock" }
+  }
+}
+// a level as a filled block. What fills it is the slider in its slot, as large as the block
+component Level(glyph: text, name: text, v: float) {
+  stack { height: row_h; width: menu_w; bg: $surface
+    slot
+    row { height: row_h; pad: 0, 16; gap: 12; align: center; hit: none
+      Icon glyph
+      text name { grow: 1; hit: none }
+      text pct(v) { hit: none }
+    }
+  }
+}
+component Cell(glyph: text, label: text, on: bool = false) {
+  row { height: row_h; width: 0; grow: 1; pad: 0, 0, 0, 16; gap: 12; align: center; cursor: pointer; focus: false
+    bg: $surface
+    when on { color: $accent }
+    when hover || focused { bg: $surface.hi }
+    Icon glyph
+    text label { grow: 1; shrink: 1; ellipsis: end }
+  }
+}
+component Power(glyph: text, does: text) {
+  Cell glyph { label: armed == does ? "Sure?" : does; on: armed == does
+    on click {
+      if armed != does { armed = does }
+      else if does == "Log out" { session.log_out() }
+      else if does == "Restart" { session.reboot() }
+      else { session.power_off() }
+    }
+  }
+}
+
+// --- notifications ----------------------------------------------------------------
+
+let most = 4
+let popped = notifications.popups.reverse().take(most)
+let rest = notifications.popups.len - most
+
+panel Toasts { screens: focused; layer: overlay; keyboard: none; open: popped.len > 0
+  anchor: below ? bottom_right : top_right; margin: 12
+  col { width: 360; gap: 8; font: $font.ui; color: $fg
+    // the newest is nearest the bar
+    if below && rest > 0 { Rest }
+    for n in below ? popped.reverse() : popped { Toast n }
+    if !below && rest > 0 { Rest }
+  }
+}
+component Rest {
+  text num(rest, 0) + " more: click to clear them all" { pad: 6, 14; bg: $surface; border: 1, $rule; cursor: pointer
+    color: $fg.muted; font: $font.small
+    on click { for n in notifications.popups { n.dismiss() } }
+  }
+}
+component Toast(n: Notification) {
+  row { bg: $surface; border: 1, $rule; align: stretch; cursor: pointer
+    enter { x: 380; opacity: 0 }
+    exit { x: 380; opacity: 0; height: 0 }
+    when hover { bg: $surface.hi }
+    after n.timeout ?? 6s while !hover && n.urgency != critical { n.expire() }
+    on click { n.activate() }
+    on secondary { n.dismiss() }
+    box { width: 4; bg: n.urgency == critical ? $error : $accent; shrink: 0 }
+    col { grow: 1; shrink: 1; pad: 12, 14; gap: 4
+      row { gap: 8; align: center
+        if (n.image ?? n.app.icon) != "" { image n.image ?? n.app.icon { size: 18; shrink: 0 } }
+        text n.summary { weight: 700; grow: 1; shrink: 1; ellipsis: end }
+        text n.app.name { color: $fg.muted; font: $font.small; shrink: 0 }
+      }
+      if n.body != "" { text n.body { markup: basic; max_lines: 3; ellipsis: end; color: $fg.muted } }
+      if n.progress != null { meter n.progress ?? 0 { height: 4; radius: 0; track: $rule } }
+      if n.actions.len > 0 { row { gap: 8; margin: 4, 0, 0
+        for a in n.actions.take(3) { button a.label { radius: 0; on click { a.invoke() } } }
+      } }
+    }
+  }
+}
+
+// --- the volume and brightness keys: the bar itself fills up to the level --------------
+
+enum Key { volume, light }
+state key = volume
+state shown = false
+on change audio.sink.volume, audio.sink.muted { key = volume; shown = !menu }
+on change brightness.level { key = light; shown = !menu }
+on change audio.sink.volume, audio.sink.muted, brightness.level after 1.2s { shown = false }
+
+// laid over every bar, by a margin of minus its height
+osd Keys { screens: all; open: shown; anchor: below ? bottom : top; margin: below ? 0 : -bar_h, 0, below ? -bar_h : 0
+  enter { opacity: 0 }
+  let off = key == volume && audio.sink.muted
+  let v = key == light ? brightness.level : off ? 0 : audio.sink.volume
+  stack { width: screen.width; height: bar_h; bg: $surface
+    meter v { width: screen.width; height: bar_h; radius: 0; color: $fill; track: $surface }
+    row { height: bar_h; gap: 10; justify: center; align: center; font: $font.ui; color: $fg
+      Icon key == light ? "light_mode" : sound()
+      text off ? "Muted" : pct(v) { weight: 700 }
+    }
+  }
+}

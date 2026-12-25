@@ -1,0 +1,41 @@
+// power.strand: the control centre's power page. Suspend and lock act at once;
+// what closes your apps asks first.
+
+enum Ask { nothing, restart, power_off, log_out }
+
+component PowerPage {
+  state ask = Ask.nothing
+  state trouble = ""
+  on session.failed(action, error) { trouble = error }
+  col { width: control.inner; gap: $space.3
+    PageTop ask == Ask.nothing ? "Power" : title_of(ask)
+    if ask == Ask.nothing {
+      col { gap: 2
+        Line "Lock" { glyph: "lock"; on click { control.open = false; session.lock() } }
+        if session.can_suspend { Line "Suspend" { glyph: "bedtime"; on click { control.open = false; session.suspend() } } }
+        Line "Log out…" { glyph: "logout"; on click { ask = Ask.log_out } }
+        if session.can_reboot { Line "Restart…" { glyph: "restart_alt"; on click { ask = Ask.restart } } }
+        if session.can_power_off { Line "Power off…" { glyph: "power_settings_new"; on click { ask = Ask.power_off } } }
+      }
+    } else {
+      col { gap: $space.4; pad: $space.2, $space.1, 0, $space.1
+        text "Your apps will be closed. Save your work first." { color: $fg.muted }
+        row { gap: $space.2
+          Do "Cancel" { wide: true; on click { ask = Ask.nothing } }
+          Do title_of(ask) { wide: true; danger: true
+            on click {
+              control.open = false
+              match ask { restart => session.reboot(), power_off => session.power_off(), log_out => session.log_out(), nothing => {} }
+            }
+          }
+        }
+      }
+    }
+    if trouble != "" { text trouble { color: $error; font: $font.caption; pad: 0, $space.1 } }
+  }
+}
+
+fn title_of(a: Ask) -> text {
+  let name = match a { restart => "Restart", power_off => "Power off", log_out => "Log out", nothing => "Power" }
+  name
+}
