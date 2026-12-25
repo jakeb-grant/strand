@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A question, or help with a config
+    url: https://github.com/jakeb-grant/strand/discussions/categories/q-a
+    about: Ask in Discussions. The documentation is at https://strand.jacobgrant.dev.
+  - name: An idea or a feature request
+    url: https://github.com/jakeb-grant/strand/discussions/categories/ideas
+    about: Ideas start in Discussions and become issues once they are accepted.
+  - name: A security fault (lock screen, password dialogs, installer)
+    url: https://github.com/jakeb-grant/strand/security/advisories/new
+    about: Report it privately. SECURITY.md says what is in scope.

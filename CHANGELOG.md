@@ -1,0 +1,239 @@
+# Changelog
+
+What changed for someone who uses Strand, newest first. A config that
+ran on one release and needs editing for the next is listed under
+**Changed, and may need an edit**. The language may still change before
+1.0.
+
+## Unreleased
+
+Everything on `main` since 0.1.0, which the `edge` channel installs.
+
+### Changed, and may need an edit
+
+A config that checked on 0.1.0 can now fail `strand check`:
+
+- A file named `power.strand` or `drives.strand` that exports anything
+  is `check::redeclared`: both names are builtin services now. Rename
+  the file and what reads `power.name` or `drives.name`.
+- An event handler written directly in an `if`, `for` or `match` body is
+  `check::misplaced`. It checked on 0.1.0 and never ran. Put it on an
+  element, or in a `when`.
+- `n /= 2` and `n *= 0.5` on an `int`, and `w *= 2px`, are refused: a
+  compound assignment is accepted only where its long form is.
+- A qualified variant pattern against a value that is not that enum
+  (`match mode { Look.dark => … }` over a `text`) is a load error. It
+  never matched.
+- A declared service's field or action named `ready` is
+  `check::reserved_field`: every service has `ready` now.
+- `strand check` reads each settings file the config declares. One that
+  cannot be read or is not TOML is an error.
+
+Keys and focus:
+
+- `on key(k)` only observes, and no longer keeps Tab from moving focus.
+  To keep Tab, claim it: `on key "tab" { … }`.
+- `button`, `slider` and `segmented` take focus: they are Tab stops, and
+  Return or space on a focused one runs its `on activate`, else its
+  `on click`.
+- One press of Return is one `on activate` on an `input` and a `list`. A
+  held Return no longer repeats.
+- `apps.search` has no operators: `!`, `^`, `$` and `'` are plain
+  characters.
+
+Monitors:
+
+- `screens.all` is in layout order, left to right, and no longer in the
+  order the monitors were plugged in. The fallback for `screens.focused`
+  is the leftmost monitor.
+- `Screen.id` can differ for some monitors: identical ones are numbered
+  by connector name, and a compositor's own suffix is dropped from the
+  description. Anything saved by `Screen.id` for such a monitor needs
+  saving again.
+- `outputs.all` is ordered by connector name.
+- `outputs.succeeded` comes only once the monitors show what was asked.
+  An apply the compositor acknowledged and did not carry out is
+  `outputs.failed`.
+
+Services and commands:
+
+- `polkit.request` is null for one update between two queued requests,
+  so a dialog closes and opens again for the second. Clear its input in
+  `on show`.
+- A polkit request's `message`, `command` and `action_id` are one line
+  of at most 512 characters: line breaks and other control characters
+  are spaces. A polkit answer may be 510 bytes, one fewer than before.
+- `polkit.request.echo` and `greetd.echo` are false whenever the prompt
+  is empty.
+- A lock the compositor refuses writes its `open:` state `false`. It
+  stayed `true` before, which is what kept the next request from being
+  made.
+- An action's notice, a call's `.error` and a `file`'s `run` notice hold
+  the headline and the reason, no longer the headline alone.
+- Output that starts with `<` and parses as XML is read as XML.
+- A document may be 4 MiB (it was 1 MiB), and one over that is refused
+  whole instead of being read cut short.
+- A polled file removed after it was read sets its fields null.
+- `remove_key` of a key the list does not hold does nothing. It was a
+  handler error.
+
+Settings files:
+
+- A key a record does not have is a bad value: the field keeps its last
+  good value, with a notice. 0.1.0 ignored such keys.
+- A duration written as a bare number must be finite and not negative.
+
+Surfaces and look:
+
+- A closed `bar`, `panel`, `osd` or `window` runs only its own events.
+  Its `on change`, service and timer handlers run once, for what they
+  missed, when it opens.
+- A reload that keeps a surface shown no longer runs its `on show`.
+- A handler's error freezes nothing. On 0.1.0 the whole component froze
+  until a reload.
+- `hit: none` on a surface's root lets the pointer through to what is
+  behind the surface wherever no element takes input.
+- A content-sized panel or OSD anchored to one edge spans the monitor
+  along that edge and never resizes there.
+- On Hyprland, paste the new first rule `strand compositor-rules`
+  prints. It turns Hyprland's layer animations off for Strand's
+  surfaces.
+- A written `radius:` on a `slider` rounds the track's ends.
+- Arithmetic on whole-number literals alone is an `int`
+  (`let n = 24 * 60` was a `float`). `/` stays a `float`.
+
+Nothing was removed or renamed among the `strand` commands and their
+flags, the elements, props, events, functions, tokens and the builtin
+services' fields.
+
+### Added
+
+Services:
+
+- `power`: the power profile, from power-profiles-daemon.
+- `drives`: removable drives, with `mount()`, `unmount()` and `eject()`.
+- `ready` on every service, builtin, plugin and declared.
+- `bluetooth.request`: Strand as the pairing agent, so a pairing dialog
+  is an ordinary panel.
+- `audio`: a device's profiles, and moving a stream to another device.
+- `media`: shuffle, loop, volume, `raise()` and `seek(by)`.
+- `network`: `forget()`, joining a hidden network, `wifi_present`.
+- `brightness.keyboard`, `battery.on_battery`, `keyboard.layout_code`,
+  `Screen.x` and `Screen.y`, `Output.id`, `Workspace.move_to(screen)`,
+  `Notification.can_activate`.
+
+Declared services and actions:
+
+- `ok 0, N…` lists exit statuses that are not failures.
+- List parameters, one argument per item.
+- An action's run has `error`, `code` and `lines`, and an action may
+  fill fields from its output.
+- XML documents, such as feeds, read into declared types.
+- A `Date` field reads RFC 3339, RFC 2822 and Unix time.
+- A `path` parameter that starts `~/` is expanded.
+
+Language:
+
+- Dictionaries: `[K: V]`, with `keys`, `values`, `entries`, `filter`,
+  `remove` and `clear`. They persist, survive a reload and are tables in
+  a settings file.
+- Key claims: `on key "ctrl+n", "down" (k) { … }`, `propagate()` and
+  `on key_release(k)`.
+- `focus:` on any element, `arrows: focus`, `node.focus()` and
+  `node.reveal()`.
+- Scrolling from code: `scroll_to` and `scroll_by`.
+- `list`: `next()`, `prev()`, `first()`, `last()`, `select(i)`,
+  `activate()`, `wrap:`, `axis: horizontal` and `columns:`.
+- `xs.fuzzy(query, by)` and `xs.get(key)`.
+- `text` with `markup: html`.
+- `palette(from:, …)`, `json(value)` and `numbers(text)`.
+- A `file`'s `text:` may read state, settings and services.
+- Settings files take records as sections and lists of records as
+  arrays of tables, and a write keeps the file's comments.
+- Dead keys and Compose in an `input`.
+
+Tools:
+
+- `strand get`, `set` and `toggle` reach one dictionary entry.
+- `strand check` reports a settings file's problems at its line.
+- The language server knows dictionaries, an action's output and a
+  settings file's problems.
+- A report records an action's lines and runs, and a replay plays them.
+
+### Fixed
+
+- Hyprland: a surface on the GPU could freeze for good, and an animated
+  panel on an idle monitor ran at one frame a second.
+- Hyprland: panels and OSDs no longer resize or move once shown, so the
+  compositor has nothing to animate over Strand's own motion.
+- sway: a new window's `rect` could be 25 px out, and a surface on a
+  powered-off output stalled every surface.
+- labwc, wayfire and river: the lock showed on one monitor with
+  another's `screen`.
+- A save made by deleting and creating the file could blank the shell.
+- `audio.levels` could stall the whole PipeWire session.
+- Warm GPU memory fell from 293 MiB to 129 MiB.
+- Still GIF and WebP images kept their decoders: 40 large thumbnails
+  could hold 1.3 GB.
+- `hover` and the cursor follow content that moves under a still
+  pointer.
+- A lock taken with no monitor, as when the lid closes before sleep,
+  came back as the built-in field for the whole session.
+- A lock with a large blur froze or flickered.
+- `rec.stop()` reached its program only when it was killed four seconds
+  later.
+- Desktop entries with shell-style quoting launched with broken
+  arguments.
+
+### Security
+
+- The lock re-engages after a refusal. When the compositor refused a
+  lock once, as when another locker held the session, every later
+  request did nothing and only the log said so.
+- A saved report copies a file your config draws only when it is a
+  picture. A notification could name any file as its image, and a
+  report then held a copy of it.
+- A saved report has no picture of a surface with a password field on
+  it. The field's bullets showed the password's length.
+- A password stays redacted in logs and reports after its field is
+  switched to plain text.
+- Saved state (notification history, `persist` values) is written
+  readable by you alone, also in a directory Strand did not create.
+- The command socket is readable by you alone wherever
+  `STRAND_SOCKET` puts it, and a connection from another user is
+  refused.
+- From the first lock or password field shown, Strand leaves no core
+  dump, which would hold what was typed.
+- polkit: a command line could draw a second line in the dialog or
+  reverse how it reads. A dismissal sent as one dialog closed could
+  fall on the next request.
+- greetd: a `login` or `cancel` sent while the session was starting
+  left the login screen up until greetd killed it.
+- The built-in lock field no longer stays on "Checking…" if the check
+  itself fails inside Strand.
+- A tray item can no longer point the icon search outside its own
+  icon directory, or at a directory tree with no end.
+- polkit: an answer typed for one request could be given to the next
+  one's helper. `polkit.request` is now null between two requests, and
+  nothing answers the next one meanwhile.
+- The lock fails closed in more cases: the compositor ending it as it
+  plays its way out, a stalled GPU thread, a fault repeated in a later
+  lock session.
+- A key claim that would take typed keys on or around a password input
+  is a load error.
+- Notifications: another program could take over an app's notification
+  by its id and receive its actions and typed reply.
+- One notification sender or tray item can no longer make the shell
+  hold gigabytes, and a crafted PNG can no longer make the decoder
+  allocate 1.3 GB.
+- `media.art` asks a player's host for its art only while the config
+  shows it.
+- A `file`'s temporary file is created readable by its owner alone.
+- Release archives carry a build attestation
+  ([SECURITY.md](SECURITY.md)).
+- [SECURITY.md](SECURITY.md) says how to report a fault, what Strand
+  guards and what it trusts.
+
+## 0.1.0 (2026-10-30)
+
+The first release.

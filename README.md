@@ -40,6 +40,18 @@ the battery.
 - **Runs where you do.** Strand runs on sway, Hyprland, niri and labwc,
   and every build is tested on all four.
 
+## What Strand is for
+
+Strand is for the shell you use all day. It puts function first: a
+bar that tells you what you need, a launcher, notifications and a lock
+screen, each doing its job and then getting out of the way. Its
+builtin services cover the desktop
+(windows and workspaces, audio, network, Bluetooth, notifications,
+the tray, media, power, drives, the clipboard and more), and a config
+can declare a service of its own over D-Bus, a file or a command. The
+aim is a shell that does anything you would reasonably ask of one,
+and stays pleasant to look at for eight hours.
+
 ## Status
 
 Strand is young: the language may still change before 1.0. Install it
@@ -51,8 +63,14 @@ curl -fsSL https://strand.jacobgrant.dev/install.sh | sh
 ```
 
 It installs the newest release from GitHub (`--edge` the newest build
-of `main`) on x86\_64 Linux with glibc 2.39 or newer. Elsewhere, build it
-from this repository:
+of `main`) on x86\_64 Linux with glibc 2.39 or newer. Strand needs a
+Wayland compositor with layer shell, and four libraries a Wayland
+desktop already has: PipeWire's, xkbcommon, Wayland's client library
+and fontconfig
+([what you need](https://strand.jacobgrant.dev/start/install.html#what-you-need)).
+[CHANGELOG.md](CHANGELOG.md) lists what changed between releases,
+and what a config needs edited for a new one. Elsewhere, build it from
+this repository:
 
 ```sh
 git clone https://github.com/jakeb-grant/strand
@@ -60,12 +78,30 @@ cd strand
 cargo build --release -p strand -p strand-auth
 ```
 
+## How Strand is built
+
+Strand is one person's project. Its design, its language and the
+decisions behind them are the maintainer's, and much of its code was
+written with AI coding tools under that design. The checking is what
+the project rests on: every change runs the test suite, a compositor
+matrix on sway, Hyprland, niri and labwc, and the lock screen's tests
+in a virtual machine, and the maintainer runs Strand as his own
+desktop shell every day.
+
 ## Contributing
+
+Bug reports are welcome, and so are reports from compositors the
+tests do not cover. [CONTRIBUTING.md](CONTRIBUTING.md) says what
+helps, what Strand declines and how changes are proposed. Questions
+and ideas go to
+[Discussions](https://github.com/jakeb-grant/strand/discussions).
+
+A fault in the lock screen, a password dialog or the installer is
+reported privately: see [SECURITY.md](SECURITY.md).
 
 [`docs/development.md`](docs/development.md) covers the crates, building
 and the test suite. [`docs/design.md`](docs/design.md) is the source of
-truth for how Strand behaves, and
-[`docs/decisions.md`](docs/decisions.md) records why.
+truth for how Strand behaves.
 
 ## License
 
