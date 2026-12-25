@@ -46,8 +46,6 @@ clipboard history, drives, the tray, media, themes and wallpapers, each a
 key away. There is also a to-do window with tags, dates and repeats.
 
 This is a shell in daily use, less the parts that only fit one machine.
-[The full version](https://github.com/jakeb-grant/dotfiles) lives in its
-owner's dotfiles.
 
 |  |  |
 |---|---|
