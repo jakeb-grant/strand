@@ -40,38 +40,36 @@ Each crate is one box in the runtime architecture:
 
 ![Runtime architecture](images/architecture.png)
 
-| Crate | Role | Milestone |
-| --- | --- | --- |
-| `strand-watch` | inotify directory watches, portal, outputs, compositor events, IPC | M1 |
-| `strand-compiler` | Parser, type checker, bytecode, reconciler; shared by runtime, `strand check` and LSP | M1 |
-| `strand-core` | Reactive graph on the logic thread: signals, state, handlers, timers | M0 bench, M1 |
-| `strand-services` | Lazy, refcounted services over zbus, PipeWire and compositor IPC | M3 |
-| `strand-services-macros` | `#[service]`, `#[derive(Store)]`, `#[derive(Data)]`, `#[derive(Call)]` | M3 |
-| `strand-services-schema` | The builtin services' schema texts, for the checker and LSP without the service runtime | M3 |
-| `strand-fuzzy` | The fuzzy matcher `apps.search` and `xs.fuzzy` share: nucleo's, with ranges in characters | M6 |
-| `strand-icons` | freedesktop icon theme lookup shared by the renderer and the apps service | M3 |
-| `strand-introspect` | D-Bus introspection that checks no-code `from dbus` services | M3 |
-| `strand-text` | parley shaping and per-scale glyph atlases on a worker thread | M0 |
-| `strand-scene` | Shared vocabulary: ids, geometry, colour, damage, the scene protocol and `Painter` | M0 |
-| `strand-theme` | Palettes: Material 3 roles, `material(seed:/image:)`, `palette(…)`'s fill, importers, the contrast guard | M2 |
-| `strand-render` | Springs, tokens, layout, damage, vello_cpu; lowering to the GPU, effects, promotion | M0, M2, M4 |
-| `strand-gpu` | The GPU thread: one wgpu device, vello_gpu frames, shader passes, readback and WSI presents | M4 |
-| `strand-surface` | Layer-shell and xdg toplevel windows, poses, blur, input, frame timing, session lock | M0, M4 |
-| `strand-auth` | The lock screen's PAM helper and the client that spawns it: the lock's security boundary | M4 |
-| `strand-fake-wayland` | A fake Wayland compositor for tests (toplevels, workspaces, layer surfaces) | M4 |
-| `strand-test-support` | What test files share: deadlines, short private directories, a headless sway, a private session bus; a dev-dependency on std alone | — |
-| `strand` | The runtime binary and CLI | all |
-| `strand-dev` | LSP and inspector, kept out of the runtime binary | M1, M5 |
-| `strand-site` | The docs site's generator (`site/` to `target/site`); a developer tool, never shipped | — |
-| `strand-web` | The site's live examples: the render path in a browser, on a virtual clock with mock services | — |
+| Crate | Role |
+| --- | --- |
+| `strand-watch` | inotify directory watches, portal, outputs, compositor events, IPC |
+| `strand-compiler` | Parser, type checker, bytecode, reconciler; shared by runtime, `strand check` and LSP |
+| `strand-core` | Reactive graph on the logic thread: signals, state, handlers, timers |
+| `strand-services` | Lazy, refcounted services over zbus, PipeWire and compositor IPC |
+| `strand-services-macros` | `#[service]`, `#[derive(Store)]`, `#[derive(Data)]`, `#[derive(Call)]` |
+| `strand-services-schema` | The builtin services' schema texts, for the checker and LSP without the service runtime |
+| `strand-fuzzy` | The fuzzy matcher `apps.search` and `xs.fuzzy` share: nucleo's, with ranges in characters |
+| `strand-icons` | freedesktop icon theme lookup shared by the renderer and the apps service |
+| `strand-introspect` | D-Bus introspection that checks no-code `from dbus` services |
+| `strand-text` | parley shaping and per-scale glyph atlases on a worker thread |
+| `strand-scene` | Shared vocabulary: ids, geometry, colour, damage, the scene protocol and `Painter` |
+| `strand-theme` | Palettes: Material 3 roles, `material(seed:/image:)`, `palette(…)`'s fill, importers, the contrast guard |
+| `strand-render` | Springs, tokens, layout, damage, vello_cpu; lowering to the GPU, effects, promotion |
+| `strand-gpu` | The GPU thread: one wgpu device, vello_gpu frames, shader passes, readback and WSI presents |
+| `strand-surface` | Layer-shell and xdg toplevel windows, poses, blur, input, frame timing, session lock |
+| `strand-auth` | The lock screen's PAM helper and the client that spawns it: the lock's security boundary |
+| `strand-fake-wayland` | A fake Wayland compositor for tests (toplevels, workspaces, layer surfaces) |
+| `strand-test-support` | What test files share: deadlines, short private directories, a headless sway, a private session bus; a dev-dependency on std alone |
+| `strand` | The runtime binary and CLI |
+| `strand-dev` | LSP and inspector, kept out of the runtime binary |
+| `strand-site` | The docs site's generator (`site/` to `target/site`); a developer tool, never shipped |
+| `strand-web` | The site's live examples: the render path in a browser, on a virtual clock with mock services |
 
 Beside the workspace, `eval/` is the animation evaluation sandbox: a Cargo
 workspace of its own, never part of the shipped binary, that runs a config
 on a virtual clock and checks every frame's nodes (docs/eval.md).
 
-The Milestone column names the milestone in which each crate was built
-(design.md, "Roadmap"). Strand is not at 1.0: the language may still
-change before it.
+Strand is not at 1.0: the language may still change before it.
 
 ## Building and installing
 
@@ -150,7 +148,7 @@ the lock with no password field.
 Release builds use the workspace's `[profile.release]` in the root
 `Cargo.toml`: fat LTO, one codegen unit, `strand` and the code people
 wait on (rendering, image and SVG decoding, Wayland dispatch) at
-opt-level 3, and 20 per-package `opt-level` overrides that build the
+opt-level 3, and 24 per-package `opt-level` overrides that build the
 event-rate glue (D-Bus, services, settings parsing) for size
 (`docs/internal/decisions.md`, wave4-exitMemory, m4-integration-w2, which moved
 to fat LTO, and m5-speed-profile, which re-chose the levels for
@@ -212,10 +210,10 @@ Docker (`scripts/release/smoke.sh`).
 ## Development
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo nextest run --workspace --profile ci
-cargo test --doc --workspace
+scripts/container/run.sh cargo fmt --all --check
+scripts/container/run.sh cargo clippy --workspace --all-targets -- -D warnings
+scripts/container/run.sh cargo nextest run --workspace --profile ci
+scripts/container/run.sh cargo test --doc --workspace
 ```
 
 The debug tests run through [cargo-nextest](https://nexte.st/), pinned in the
@@ -372,7 +370,7 @@ for users, and the site documents all but `STRAND_NO_CACHE`, which only gives
 up the last-good fallback.
 
 | Variable | Read by | What it does |
-| --- | --- | --- |
+| --- | --- |
 | `STRAND_LOG` | `strand` | A level and topics, comma-separated; default `warn` |
 | `STRAND_SOCKET` | `strand`, `strand-dev` | The shell's socket, absolute; no program the shell starts inherits it |
 | `STRAND_STATE_DIR` | `strand` | The shell's state directory, absolute; no program the shell starts inherits it |
@@ -384,7 +382,7 @@ The rest are for tests and development. All but the last four are read at
 run time, also by a release build:
 
 | Variable | Read by | What it does |
-| --- | --- | --- |
+| --- | --- |
 | `STRAND_MOCK` | `strand run` | `desktop` or `acceptance`: a mock desktop in place of the real services, with a focused input's caret held steady for screenshots |
 | `STRAND_MOCK_SCREEN` | `strand run` | With a mock, the output its first four workspaces are on; default `HEADLESS-1` |
 | `STRAND_MOCK_APPS` | `strand run` | With a mock, how many apps are installed, at most 100,000; default three |

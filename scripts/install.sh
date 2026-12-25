@@ -21,6 +21,8 @@ ARCH=x86_64
 # The newest glibc symbol version the release binaries need
 # (scripts/release/package.sh checks the binaries against it).
 MIN_GLIBC=2.39
+# Where a system with no release build is sent.
+SOURCE_PAGE=https://strand.jacobgrant.dev/start/install.html#build-from-source
 PROGRAMS="strand strand-auth strand-dev strand-eval"
 LINKED="strand strand-dev"
 
@@ -179,14 +181,14 @@ at_least() {
 check_system() {
   [ "$(uname -s)" = Linux ] || die "Strand runs on Linux only"
   [ "$(uname -m)" = $ARCH ] ||
-    die "there are release builds for $ARCH only, and this machine is $(uname -m): build Strand from source (site/start/install.md)"
+    die "there are release builds for $ARCH only, and this machine is $(uname -m): build Strand from source ($SOURCE_PAGE)"
   glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null || true)
   case $glibc in
     "glibc "*) glibc=${glibc#glibc } ;;
-    *) die "the release builds need glibc $MIN_GLIBC or newer, and this system has no glibc (musl?): build Strand from source" ;;
+    *) die "the release builds need glibc $MIN_GLIBC or newer, and this system has no glibc (musl?): build Strand from source ($SOURCE_PAGE)" ;;
   esac
   at_least "$glibc" $MIN_GLIBC ||
-    die "the release builds need glibc $MIN_GLIBC or newer, and this system has $glibc: build Strand from source, or use a newer distribution"
+    die "the release builds need glibc $MIN_GLIBC or newer, and this system has $glibc: build Strand from source ($SOURCE_PAGE), or use a newer distribution"
   for t in tar gzip sha256sum readlink mv ln; do need $t; done
   if command -v curl >/dev/null 2>&1; then
     fetcher=curl
@@ -426,6 +428,10 @@ do_install() {
   fi
   if ! on_path "$BIN"; then
     say "$BIN is not on your PATH: add it, or start Strand from your compositor as $BIN/strand run"
+  fi
+  if [ -z "$before" ]; then
+    say "Next: \`strand new\` writes a first config and \`strand run\` starts it"
+    say "  (https://strand.jacobgrant.dev/start/running.html)"
   fi
 }
 

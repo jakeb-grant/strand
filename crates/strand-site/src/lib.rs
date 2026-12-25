@@ -32,6 +32,9 @@ use page::NavSection;
 
 /// The repository, for links to files the site does not publish.
 pub const GITHUB: &str = "https://github.com/jakeb-grant/strand";
+/// Where the site is published: a link's preview names its page and its
+/// picture by their whole addresses.
+pub const SITE: &str = "https://strand.jacobgrant.dev/";
 pub const GITHUB_BLOB: &str = "https://github.com/jakeb-grant/strand/blob/main/";
 /// The installer the site serves at `/install.sh` (site/start/install.md).
 pub const INSTALLER: &str = "scripts/install.sh";

@@ -48,14 +48,18 @@ Open an issue with the bug form. It asks for:
 
 A saved report holds a recording of the shell's input, every service's
 state, a picture of each surface, the picture files the config draws
-and a copy of the config, comments included. It leaves out typed
-characters and anything from the lock screen, but window titles,
-notification text, network and device names and the host name are in
-it. Read it before attaching it to a public issue.
+and a copy of the config with its settings and theme files, comments
+included. The recording leaves out typed characters, and nothing from
+the lock screen is in it. Window titles, notification text, network and
+device names, the host name and whatever text a surface showed are.
+Read it before attaching it to a public issue.
 
 A fault in the lock screen, the admin password dialog, the login screen
 or the installer is not for the issue tracker. [SECURITY.md](SECURITY.md)
 says how to report one privately.
+
+The [code of conduct](CODE_OF_CONDUCT.md) holds wherever the project is
+discussed.
 
 ## Proposing a change
 

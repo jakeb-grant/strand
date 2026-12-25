@@ -1,23 +1,18 @@
 # The Strand language specification
 
-Status: **frozen** (2026-10-12, the last commit of M5's wave 3;
-decisions.md m5-integration-w3, "the language freeze"). The freeze
-review settled every point the draft left open, each with a test
-(decisions.md m5-docs, "the freeze review"); the last, equality across
-units (7.2), with the checker change that landed in wave 3's sweep.
-From the freeze this file and `docs/grammar.md` are the language 1.x
-promises, and a change to either needs a decisions.md paragraph that
-cites the compatibility policy (section 14); typo fixes are exempt. The theming hub (hue roles, the palette's extras and identity,
-templates, the `file` element and `strand export`; sections 4.1, 9 and
-13) is owner-approved design (decisions.md m5-tools), built in M5 wave 2
-(decisions.md m5-palette, m5-tools); the text here follows the code as
-built.
+Status: this is the language as Strand implements it today. Before 1.0 it
+may still change, and a change that breaks a config is listed in
+CHANGELOG.md. From 1.0 the compatibility policy (section 14) holds. Until
+then a change to this file or to `docs/grammar.md` still needs a
+decisions.md paragraph that cites that policy; typo fixes are exempt
+(decisions.md m5-integration-w3, "the language freeze", and
+public-release).
 
 ## 1. Scope and status
 
 - This file says what a `.strand` program **means**. `docs/grammar.md`
   says how it is **written**: every production, the lexical rules, line
-  termination and error recovery. Together the two are the frozen
+  termination and error recovery. Together the two are the
   language (decisions.md m5-owner, Q5).
 - spec.md is self-contained. Its text is copied from design.md and
   adapted, never linked to it, so a later edit to design.md's rationale
@@ -3447,8 +3442,8 @@ program rejected may become accepted when a rule is added. Diagnostic
 codes and wording, performance targets, and CLI surface section 13 does
 not name are outside this policy (decisions.md m5-docs).
 
-Anything else waits for 2.0. After the freeze, any change to
+Anything else waits for 2.0. Before 1.0 and after, any change to
 grammar.md or spec.md needs a decisions.md paragraph citing this
-section; typo fixes are exempt. The freeze is held by this process and
-by the conformance tests (the fixture tests, the tree-sitter conformance
+section; typo fixes are exempt. The two are held to the code by this
+process and by the conformance tests (the fixture tests, the tree-sitter conformance
 test and the guide's ladder test), not by a hash pin.

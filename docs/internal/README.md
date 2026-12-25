@@ -13,14 +13,16 @@ way it is.
 | `decisions.md` | One dated paragraph per decision, grouped in tracks. `scripts/decisions-index.sh` lists the tracks with their dates and first lines, and a citation in the code names a track |
 | `features.md` | The feature checklist the milestones were measured against, each box with the test that proves it |
 | `benchmarks.md` | Measured numbers, updated by hand, so they go stale. The gates themselves are tests |
+| `design-review.md` | How the first design was chosen, moved out of design.md |
+| `eval-triage.md` | What each round of the evaluation's rules was held against, moved out of eval.md |
 | `target-checklist.md` | The checklist the guide's "newcomer" test builds a config against |
 | `public-release.md` | The checklist for making the repository a public project (December 2026) |
 
 Three things to know when reading them:
 
 - "The owner" is the maintainer. These paragraphs were written as a
-  record for him and for whoever works on the code next, and they read
-  that way.
+  record for the maintainer and for whoever works on the code next, and
+  they read that way.
 - A paragraph says what was true when it was written. A later one in
   the same track may reverse it, and the code and
   [`docs/design.md`](../design.md) are what hold now.

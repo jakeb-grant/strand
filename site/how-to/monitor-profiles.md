@@ -181,9 +181,9 @@ this profile** writes the file in this form, ready to edit.
 # Monitor profiles, one per set of monitors.
 
 # At the desk: the Dell on its side, left of the laptop.
-[profiles."BOE | 0x0BCA | BOE 0x0BCA + Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 6Y1ZW13"]
-[[profiles."BOE | 0x0BCA | BOE 0x0BCA + Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 6Y1ZW13".mons]]
-id = "Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 6Y1ZW13"
+[profiles."BOE | 0x0BCA | BOE 0x0BCA + Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 1A2B3C4"]
+[[profiles."BOE | 0x0BCA | BOE 0x0BCA + Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 1A2B3C4".mons]]
+id = "Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 1A2B3C4"
 on = true
 width = 3840
 height = 2160
@@ -193,7 +193,7 @@ y = 0
 scale = 1.5
 transform = "rotate_90"
 
-[[profiles."BOE | 0x0BCA | BOE 0x0BCA + Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 6Y1ZW13".mons]]
+[[profiles."BOE | 0x0BCA | BOE 0x0BCA + Dell Inc. | DELL U2720Q | Dell Inc. DELL U2720Q 1A2B3C4".mons]]
 id = "BOE | 0x0BCA | BOE 0x0BCA"
 on = true
 width = 1920

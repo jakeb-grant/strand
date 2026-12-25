@@ -1,0 +1,35 @@
+rest
+wait 500
+mark workspace
+set workspaces.all [{"id": 1, "name": "1", "focused": false, "active": false, "occupied": true, "urgent": false, "screen": "DP-1", "windows": []}, {"id": 2, "name": "2", "focused": true, "active": true, "occupied": true, "urgent": false, "screen": "DP-1", "windows": []}, {"id": 3, "name": "3", "focused": false, "active": false, "occupied": true, "urgent": false, "screen": "DP-1", "windows": []}]
+set windows.focused {"id": "2", "title": "Notes", "app_id": "notes", "icon": "", "workspace": 2, "focused": true, "minimized": false, "maximized": false, "fullscreen": false, "urgent": false, "app": null, "rect": null}
+wait 900
+mark launcher
+set launcher.open true
+wait 800
+set launcher.query f
+wait 250
+set launcher.query fi
+wait 900
+set launcher.open false
+wait 500
+mark control
+set control.open true
+wait 900
+set audio.sink.volume 0.85
+wait 700
+mark accent
+set system.accent "#a13c1c"
+wait 1200
+set control.open false
+wait 500
+mark toast
+set notifications.popups [{"id": 1, "app": {"name": "Mail", "icon": "mail-unread-symbolic"}, "summary": "Ada Lovelace", "body": "Lunch at noon?", "urgency": "normal"}]
+wait 1500
+mark back
+set notifications.popups []
+set system.accent "#2f6f8f"
+set workspaces.all [{"id": 1, "name": "1", "focused": true, "active": true, "occupied": true, "urgent": false, "screen": "DP-1", "windows": []}, {"id": 2, "name": "2", "focused": false, "active": false, "occupied": true, "urgent": false, "screen": "DP-1", "windows": []}, {"id": 3, "name": "3", "focused": false, "active": false, "occupied": true, "urgent": false, "screen": "DP-1", "windows": []}]
+set windows.focused {"id": "1", "title": "Terminal", "app_id": "terminal", "icon": "", "workspace": 1, "focused": true, "minimized": false, "maximized": false, "fullscreen": false, "urgent": false, "app": null, "rect": null}
+set audio.sink.volume 0.6
+wait 900
