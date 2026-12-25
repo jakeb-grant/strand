@@ -1,12 +1,12 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "p8-bar-tooltips"
 verdict good
-note "growth: read against the reference: the tooltip's popup springs 130 -> 133 -> 135 -> 136 as its text widens (k45-47) where the reference snapped; the surface lifetime is one tick longer for that spring, every other value equal"
-date 2026-10-23
-rev "94d165c6+changes"
+note "gallery: a tooltip's text is the palette's $inverse_fg (f1f0f7 here), where it was always white; every other value equal"
+date 2026-12-25
+rev "c3f13ef9+changes"
 approver "claude"
 scenario 86796d446a70f31c
-seal c1999466235d95c2
+seal 846fa1600f82945d
 S1 0 - "bar Top"
 S2 25 60 "popup tooltip"
 S3 87 104 "popup tooltip"
@@ -52,7 +52,7 @@ k11
 k25 p2
 s2 z=128,21 o=212,32
 n6 srf=2 x=0 y=0 w=128 h=21 bg=2f3036ff
-n7 srf=2 x=8 y=4 w=112 h=13 txt=S ord=1 ink=8,6,112,11 fg=ffffffff gl=["Connected\u0020to\u0020home-5g"]
+n7 srf=2 x=8 y=4 w=112 h=13 txt=S ord=1 ink=8,6,112,11 fg=f1f0f7ff gl=["Connected\u0020to\u0020home-5g"]
 k45
 s2 z=136,21 o=208,32
 n6 x=3 w=130
@@ -108,7 +108,7 @@ k72
 k87 p3
 s3 z=78,21 o=269,32
 n8 srf=3 x=0 y=0 w=78 h=21 bg=2f3036ff
-n9 srf=3 x=8 y=4 w=62 h=13 txt=S ord=1 ink=8,6,62,9 fg=ffffffff gl=["Volume\u002064%"]
+n9 srf=3 x=8 y=4 w=62 h=13 txt=S ord=1 ink=8,6,62,9 fg=f1f0f7ff gl=["Volume\u002064%"]
 k104 p1
 s3 -
 n2 bg=455e9183

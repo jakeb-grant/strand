@@ -1,0 +1,29 @@
+---
+source: crates/strand-compiler/tests/checker.rs
+expression: rendered
+---
+check::unknown_name
+
+  × unknown name `said`
+    ╭─[call_block_let.strand:10:17]
+  9 │   row {
+ 10 │     Chip { tip: said; let said = "x"; text said }
+    ·                 ──┬─
+    ·                   ╰── not in scope here
+ 11 │     Chip { tip: near; on click { picked = said }; let said = "x"; text said }
+    ╰────
+  help: the `said` in this block is `Chip`'s content, declared where its `slot` is; a parameter or
+        handler of the call can't read it: declare `said` before `Chip`
+
+check::unknown_name
+
+  × unknown name `said`
+    ╭─[call_block_let.strand:11:43]
+ 10 │     Chip { tip: said; let said = "x"; text said }
+ 11 │     Chip { tip: near; on click { picked = said }; let said = "x"; text said }
+    ·                                           ──┬─
+    ·                                             ╰── not in scope here
+ 12 │     Chip { tip: near; let near = 3; text num(near, 0) }
+    ╰────
+  help: the `said` in this block is `Chip`'s content, declared where its `slot` is; a parameter or
+        handler of the call can't read it: declare `said` before `Chip`

@@ -2500,6 +2500,42 @@ impl Instance {
         vm.write_place(&self.rt, &tw.place, indices, &env, v)
     }
 
+    /// (gallery) A left press on the element `on` while the `keyboard:
+    /// exclusive` surface `node` is open on another surface: a click away
+    /// from it, which writes its `open` false, unless the click the press
+    /// would end in runs a handler that writes the state `open` is bound
+    /// to. That handler decides then (`on click { menu = !menu }` on a
+    /// bar's button closes the menu it opened; closing it here first
+    /// would have the click open it again), as a popup's anchor does.
+    pub fn press_away(&self, node: NodeId, on: NodeId) -> Result<(), Error> {
+        if self.click_writes_open(node, on) {
+            return Ok(());
+        }
+        self.write(node, SceneProp::Open, PropValue::Bool(false))
+    }
+
+    /// Whether a click on `on` runs a handler (its own, else its nearest
+    /// ancestor's, as `Ctx::route` finds it) that writes the cell `node`'s
+    /// two-way `open` is bound to.
+    fn click_writes_open(&self, node: NodeId, on: NodeId) -> bool {
+        let em = self.ctx.em.borrow();
+        let bound = em.nodes.get(&node).and_then(|e| {
+            let (_, tw, env) = e.two_way.iter().find(|(p, ..)| *p == SceneProp::Open)?;
+            report::place_cell(tw, env)
+        });
+        let Some(bound) = bound else { return false };
+        let mut cur = Some(on);
+        while let Some(e) = cur.and_then(|n| em.nodes.get(&n)) {
+            let clicks = e.events.get("click").map_or(&[][..], Vec::as_slice);
+            let mut runs = clicks.iter().filter(|l| l.active(&self.rt)).peekable();
+            if runs.peek().is_some() {
+                return runs.any(|l| self.rt.write_edge(l.site, bound).is_some());
+            }
+            cur = e.parent.filter(|_| !e.surface);
+        }
+        false
+    }
+
     /// The value of an exported `file.name` (the CLI's `strand get`), or
     /// of a field inside it (`theme.prefs.compact`).
     pub fn get(&self, path: &str) -> Result<Value, Error> {

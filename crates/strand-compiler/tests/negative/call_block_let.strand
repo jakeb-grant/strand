@@ -1,0 +1,14 @@
+// expect: check::unknown_name
+// A `let` in a component call's block belongs to what its `slot` holds:
+// the call's own parameters and handlers, which run in the scope around
+// the call, can't read it.
+export state picked = ""
+component Chip(tip: text) { box { tooltip: tip; slot } }
+component C {
+  let near = "near"
+  row {
+    Chip { tip: said; let said = "x"; text said }
+    Chip { tip: near; on click { picked = said }; let said = "x"; text said }
+    Chip { tip: near; let near = 3; text num(near, 0) }
+  }
+}

@@ -664,3 +664,56 @@ fn a_reopened_surface_has_one_caret() {
     sh.keyboard_to("Form");
     assert_eq!(focused(&sh, &inputs), [inputs[0]], "one caret");
 }
+
+/// (gallery) A bar's button that toggles a `keyboard: exclusive` panel
+/// opens it and closes it: its press is no click away from that panel,
+/// since its `on click` writes the state the panel's `open` is bound to.
+/// The press closed the panel, and the click opened it again. Any other
+/// press on the bar closes the panel, and what it landed on still gets
+/// its click.
+#[test]
+fn a_bars_button_closes_the_exclusive_panel_it_opened() {
+    let mut sh = Shell::new(
+        "state menu = false\n\
+         state other = 0\n\
+         component Tab(name: text) { box { width: 100; height: 30; text name } }\n\
+         bar Top { height: 30\n\
+           row { width: 600; height: 30\n\
+             box { width: 100; height: 30; on click { menu = !menu }; text \"in place\" }\n\
+             Tab \"component\" { on click { menu = !menu } }\n\
+             box { width: 100; height: 30; on click { if other < 10 { menu = !menu } }; text \"in an if\" }\n\
+             box { width: 100; height: 30; on click { other += 1 }; text \"another\" }\n\
+             box { width: 100; height: 30; when other > 9 { on click { menu = true } }; text \"off\" }\n\
+             box { width: 100; height: 30 }\n\
+           }\n\
+         }\n\
+         panel Menu { keyboard: exclusive; anchor: center; width: 200; height: 100; open: <-> menu\n\
+           box { width: 200; height: 100 }\n\
+         }\n",
+    );
+    for (x, how) in [
+        (50.0, "in place"),
+        (150.0, "component"),
+        (250.0, "in an if"),
+    ] {
+        for open in [true, false, true, false] {
+            sh.click(x, 15.0);
+            assert_eq!(truth_of(&sh, "menu"), open, "{how}");
+        }
+    }
+    for (x, what) in [
+        (350.0, "a button of something else"),
+        (450.0, "a handler whose `when` is false"),
+        (550.0, "no button"),
+    ] {
+        sh.click(50.0, 15.0);
+        assert!(truth_of(&sh, "menu"));
+        sh.click(x, 15.0);
+        assert!(!truth_of(&sh, "menu"), "a click away on {what}");
+    }
+    assert_eq!(
+        sh.num("other"),
+        1.0,
+        "the press still clicks what it landed on"
+    );
+}

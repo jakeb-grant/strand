@@ -699,3 +699,38 @@ fn exclusive_sets_the_reserved_space() {
         (Exclusive::Auto, Some(0.0))
     );
 }
+
+/// (gallery) A handler that moves a closed panel to another monitor and
+/// opens it (a bar button on the second monitor): the panel shows there,
+/// and nothing is sent for the one it left.
+#[test]
+fn a_closed_panel_moves_and_opens_in_one_handler() {
+    let src = "export state on = \"DP-1\"\n\
+               export state open = false\n\
+               export state go = 0\n\
+               on change go { on = go % 2 == 1 ? \"HDMI-A-1\" : \"DP-1\"; open = !open }\n\
+               panel P { screens: on; open: <-> open; box { text \"hello\" } }\n";
+    let mut sh = boot(src, &MONITORS, Some(0));
+    for go in 1..=4_i64 {
+        sh.inst.set("shell.go", Value::int(go)).unwrap();
+        let u = sh.inst.flush();
+        assert!(u.errors.is_empty(), "{:?}", u.errors);
+        sh.scene.apply(&u.diff).unwrap();
+        let panels = sh.scene.of_kind(NodeKind::Panel);
+        assert_eq!(panels.len(), 1, "{go}: {}", sh.scene.render());
+        let (there, open) = (if go % 2 == 1 { "HDMI-A-1" } else { "DP-1" }, go % 2 == 1);
+        assert_eq!(
+            sh.spec(panels[0]).screens,
+            strand_scene::Screens::Named(vec![format!("Mock | {there} | Display")]),
+            "{go}"
+        );
+        assert_eq!(
+            sh.scene.prop(panels[0], strand_scene::Prop::Open),
+            Some(&strand_scene::PropValue::Bool(open)),
+            "{go}"
+        );
+        if open {
+            assert_eq!(sh.labels(), ["hello"], "{go}");
+        }
+    }
+}

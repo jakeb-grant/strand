@@ -403,6 +403,46 @@ fn a_tooltip_shows_after_a_rest_and_hides_on_leave() {
     );
 }
 
+/// (gallery) With a palette that has them, a tooltip is drawn in its
+/// `$inverse_surface` and `$inverse_fg`: in a dark one, dark text on a
+/// light tooltip. The text's token was looked up by its Material name,
+/// which no table holds, and stayed white.
+#[test]
+fn a_tooltip_takes_the_palettes_inverse_colours() {
+    let (mut r, n) = bar_shown();
+    let mut table = TokenTable::default();
+    table.insert(
+        "inverse_surface",
+        PropValue::Color(Color::from_rgba8(0xe6, 0xe0, 0xe9, 255)),
+    );
+    table.insert(
+        "inverse_fg",
+        PropValue::Color(Color::from_rgba8(0x20, 0x1c, 0x24, 255)),
+    );
+    let mut d = SceneDiff::new();
+    d.set(n.clock, Prop::Tooltip, text("Calendar"));
+    d.set_tokens(table, Transition::Instant);
+    r.apply(d);
+    r.take_surface_changes();
+    r.set_tooltip_delay(Duration::ZERO);
+    r.set_widget_flag(n.bar, Flag::Hover, true);
+    r.set_widget_flag(n.clock, Flag::Hover, true);
+    r.update();
+    let tip = r.tooltip_popup().expect("shown");
+    let spec = spec_of(&r.take_surface_changes(), tip).expect("a surface for it");
+    let size = Size::new(spec.width.unwrap() as u32, spec.height.unwrap() as u32);
+    r.attach_surface(POP, tip);
+    r.configure_surface(POP, size, Scale::ONE);
+    let mut buf = Buffer::new(size.w, size.h, Scale::ONE);
+    buf.paint(&mut r, POP, 0);
+    let green: Vec<u8> = (0..size.w).map(|x| buf.px(x, size.h / 2)[1]).collect();
+    assert_eq!(green[2], 0xe0, "the light surface");
+    assert!(
+        green.iter().any(|g| *g < 0x60),
+        "dark text on it: {green:?}"
+    );
+}
+
 /// (live-examples) A host on a virtual clock pins the renderer's time
 /// (`Renderer::set_now`, outside eval's hooks): a tooltip's delay and
 /// [`Renderer::next_wake`] run on it, not on the wall clock.

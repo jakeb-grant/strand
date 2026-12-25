@@ -481,6 +481,10 @@ pub(crate) struct Checker<'a> {
 
     pub module: usize,
     pub scopes: Vec<Vec<(String, Binding)>>,
+    /// (gallery) While a component call's parameter or handler is
+    /// checked: the component's name, and the names its block declares,
+    /// which are the content's of its `slot` and not in scope there.
+    pub call_block: Option<(String, Vec<String>)>,
     pub nodes: Vec<NodeCtx<'a>>,
     pub ctx: Ctx,
     /// Lazily checked definitions in progress, for cycle reports.
@@ -641,6 +645,7 @@ impl<'a> Checker<'a> {
             uses: Vec::new(),
             module: 0,
             scopes: Vec::new(),
+            call_block: None,
             nodes: Vec::new(),
             ctx: Ctx::default(),
             stack: Vec::new(),

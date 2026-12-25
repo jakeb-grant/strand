@@ -295,6 +295,12 @@ impl Shell {
                     log::debug!("write to {prop}: {}", self.secrets.redact_error(&e));
                 }
             }
+            ToLogic::PressAway { node, on, input } => {
+                self.press.handled(input);
+                if let Err(e) = inst.press_away(node, on) {
+                    log::debug!("click away: {}", self.secrets.redact_error(&e));
+                }
+            }
             ToLogic::Scroll(at) => {
                 for (node, x, y) in at {
                     inst.set_scroll(node, x, y);

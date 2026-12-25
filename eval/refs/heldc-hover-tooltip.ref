@@ -1,12 +1,12 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "heldc-hover-tooltip"
 verdict good
-note "roll-rate at integration-r4: springs rest once their amplitude is within tolerance; this is roll-rate's approved recording but for the surface origin eval-fa and eval-coverage-2 already changed here"
-date 2026-10-18
-rev "55dc894b+changes"
+note "gallery: a tooltip's text is the palette's $inverse_fg (f1f0f7 here), where it was always white; every other value equal"
+date 2026-12-25
+rev "c3f13ef9+changes"
 approver "claude"
 scenario 5170084351934543
-seal fcce713e3fb2e4ce
+seal 9e54f9c332056095
 S1 0 - "bar Top"
 S2 19 33 "popup tooltip"
 S3 54 68 "popup tooltip"
@@ -49,7 +49,7 @@ n2 bg=9fd0ffff
 k19 p2
 s2 z=99,21 o=0,25
 n5 srf=2 x=0 y=0 w=99 h=21 bg=2f3036ff
-n6 srf=2 x=8 y=4 w=83 h=13 txt=S ord=1 ink=8,6,82,9 fg=ffffffff gl=["Wi-Fi:\u0020connected"]
+n6 srf=2 x=8 y=4 w=83 h=13 txt=S ord=1 ink=8,6,82,9 fg=f1f0f7ff gl=["Wi-Fi:\u0020connected"]
 k33 p1
 s2 -
 n2 bg=96cbfdff
@@ -88,7 +88,7 @@ n1 bg=e2a8f0ff
 k54 p3
 s3 z=78,21 o=4,25
 n7 srf=3 x=0 y=0 w=78 h=21 bg=2f3036ff
-n8 srf=3 x=8 y=4 w=62 h=13 txt=S ord=1 ink=8,6,62,9 fg=ffffffff gl=["Volume\u002040%"]
+n8 srf=3 x=8 y=4 w=62 h=13 txt=S ord=1 ink=8,6,62,9 fg=f1f0f7ff gl=["Volume\u002040%"]
 k68 p1
 s3 -
 n1 bg=dea1edff

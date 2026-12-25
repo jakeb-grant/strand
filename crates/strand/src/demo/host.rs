@@ -409,6 +409,11 @@ fn to_logic(intent: Intent, press: Option<strand_compiler::vm::InputCtx>) -> Opt
             value,
             input: press,
         },
+        Intent::PressAway { node, on } => ToLogic::PressAway {
+            node,
+            on,
+            input: press,
+        },
         Intent::SelectedIndex { list, index, moved } => {
             ToLogic::SelectedIndex { list, index, moved }
         }

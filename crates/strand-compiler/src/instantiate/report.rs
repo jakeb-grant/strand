@@ -35,7 +35,7 @@ use crate::vm::value::Slot;
 /// (report review) The cell a two-way binding writes: a `state`'s
 /// signal or keyed list, or a settings field. `None` for a service's
 /// field.
-fn place_cell(tw: &TwoWay, env: &Rc<Env>) -> Option<CoreId> {
+pub(super) fn place_cell(tw: &TwoWay, env: &Rc<Env>) -> Option<CoreId> {
     let PlaceRoot::Def(d) = tw.place.root else {
         return None;
     };

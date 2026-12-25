@@ -4558,7 +4558,11 @@ impl Ctx {
                 self.keep_handler(rt, env, file, h.span, site);
                 if let Ok(l) = r {
                     let _ = rt.reads_from(l, &[]);
-                    let listener = Listener { queue: q, when };
+                    let listener = Listener {
+                        queue: q,
+                        site,
+                        when,
+                    };
                     let claim = !h.keys.is_empty();
                     if let Some(entry) = self.em.borrow_mut().nodes.get_mut(&el.scene) {
                         if claim {

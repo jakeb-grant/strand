@@ -726,6 +726,9 @@ impl LoopHost for Shell {
                 Intent::Write { node, prop, value } => {
                     let _ = self.inst.write(node, prop, value);
                 }
+                Intent::PressAway { node, on } => {
+                    let _ = self.inst.press_away(node, on);
+                }
                 Intent::SelectedIndex { list, index, moved } => {
                     self.inst.set_selected_index(list, index, moved);
                 }

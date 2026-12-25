@@ -114,7 +114,7 @@ impl Renderer {
 
     /// Shows the waiting tooltip once its delay has passed: a popup under
     /// its node holding its text, styled by the theme's inverse surface
-    /// (`$inverse_surface`, `$inverse_on_surface`, `$radius.sm`,
+    /// (`$inverse_surface`, `$inverse_fg`, `$radius.sm`,
     /// `$font.caption` when the table has them).
     pub(super) fn show_tooltip(&mut self) {
         let Some(t) = &self.tooltip else {
@@ -157,10 +157,7 @@ impl Renderer {
             ),
             entry(
                 Prop::Color,
-                token(
-                    "inverse_on_surface",
-                    PropValue::Color(strand_scene::Color::WHITE),
-                ),
+                token("inverse_fg", PropValue::Color(strand_scene::Color::WHITE)),
             ),
             entry(Prop::Radius, token("radius.sm", PropValue::Number(6.0))),
             entry(

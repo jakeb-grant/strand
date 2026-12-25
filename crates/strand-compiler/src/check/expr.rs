@@ -773,6 +773,14 @@ impl<'a> Checker<'a> {
     /// `screen` outside a `bar`: the elements whose blocks bring `name`
     /// into scope.
     fn element_scope_help(&self, name: &str) -> Option<String> {
+        // (gallery) A `let` of a call's block, read by the call itself.
+        if let Some((call, names)) = &self.call_block
+            && names.iter().any(|n| n == name)
+        {
+            return Some(format!(
+                "the `{name}` in this block is `{call}`'s content, declared where its `slot` is; a parameter or handler of the call can't read it: declare `{name}` before `{call}`"
+            ));
+        }
         // (flex) Inside a panel or OSD on the focused monitor.
         if name == "screen"
             && let Some(k) = self
