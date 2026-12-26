@@ -848,7 +848,7 @@ When something on screen looks wrong, type one command in a terminal, with a few
 
 ## Toward 1.0
 
-Version 0.1.0 was released on 2026-10-30. This document describes `main`, which has gained features since then (the `power` and `drives` services, for example): the changelog lists them under Unreleased, and the `edge` channel installs them. Before 1.0 the language may still change where daily use shows it should, and each change that breaks a config is listed in the changelog. At 1.0 the compatibility policy ([spec.md](spec.md), section 14) takes effect. No date is set for it.
+This document describes `main`, which can be ahead of the newest release: the changelog lists what has landed since under Unreleased, and the `edge` channel installs it. Before 1.0 the language may still change where daily use shows it should, and each change that breaks a config is listed in the changelog. At 1.0 the compatibility policy ([spec.md](spec.md), section 14) takes effect. No date is set for it.
 
 ## Sources
 

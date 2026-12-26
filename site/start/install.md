@@ -18,7 +18,7 @@ strand --version
 ```
 
 prints the version and the commit it was built from, such as
-`strand 0.1.0 (a764f45c0d1e)`.
+`strand 0.2.0 (fe5a9463ace5)`.
 
 These pages describe the newest build of `main`. A release can be older,
 and an example that uses something your release does not have yet gives
@@ -63,9 +63,9 @@ lists its options.
 
 ```text
 ~/.local/share/strand/
-  versions/0.1.0/      strand, strand-auth, strand-dev, strand-eval
+  versions/0.2.0/      strand, strand-auth, strand-dev, strand-eval
                        and their licenses
-  current              -> versions/0.1.0
+  current              -> versions/0.2.0
 ~/.local/bin/
   strand               -> ~/.local/share/strand/current/strand
   strand-dev           -> ~/.local/share/strand/current/strand-dev
@@ -125,7 +125,7 @@ Strand never updates itself and never checks for updates.
 
 There are two channels:
 
-- **Releases** are tagged `v0.1.0` and so on, on GitHub. The script
+- **Releases** are tagged `v0.2.0` and so on, on GitHub. The script
   installs the newest one unless you ask for another.
 - **Edge** is the newest build of `main`. It is replaced as changes land
   there and pass CI.
@@ -137,7 +137,7 @@ curl -fsSL https://strand.jacobgrant.dev/install.sh | sh -s -- --edge
 The script remembers the channel. After `--edge`, running it again
 updates to the newest edge build, until `--release` switches back.
 `--version 0.1.0` installs that release and switches back too. An edge
-build names its channel: `strand 0.1.0 (edge, a764f45c0d1e)`.
+build names its channel: `strand 0.2.0 (edge, fe5a9463ace5)`.
 
 Both channels publish only builds that passed CI. It tests Strand on
 sway, Hyprland, niri and labwc, tests the lock screen, and installs,
