@@ -345,7 +345,10 @@ fn get_toggle_and_a_token_overlay_over_the_socket() {
     }
     let mut d = Desk::start(
         "get",
-        &[("bar.strand", &bar("#112233"))],
+        &[
+            ("bar.strand", &bar("#112233")),
+            ("sound.strand", "export let off = audio.sink.muted\n"),
+        ],
         &[("STRAND_MOCK", "acceptance")],
     );
     // get: text, and `--json` with the layer.
@@ -361,6 +364,20 @@ fn get_toggle_and_a_token_overlay_over_the_socket() {
     assert_eq!(d.ok(&["get", "bar.open"]), "true\n");
     let why = d.refused(&["toggle", "bar.label"]);
     assert!(why.contains("`bar.label` is a text, not a bool"), "{why}");
+    // A service's `rw` bool flips too: the mute key.
+    assert_eq!(d.ok(&["get", "sound.off"]), "false\n");
+    for on in ["true\n", "false\n"] {
+        d.ok(&["toggle", "audio.sink.muted"]);
+        assert_eq!(d.ok(&["get", "sound.off"]), on);
+    }
+    let why = d.refused(&["toggle", "audio.sink.volume"]);
+    assert!(why.contains("not a bool"), "{why}");
+    // `get` reads no service, and says how to read one's field.
+    let why = d.refused(&["get", "audio.sink.muted"]);
+    assert!(
+        why.contains("`export let muted = audio.sink.muted`"),
+        "{why}"
+    );
 
     // The token overlay: the colour springs to it and it is kept.
     d.wait_color("the file's colour", [0x11, 0x22, 0x33]);

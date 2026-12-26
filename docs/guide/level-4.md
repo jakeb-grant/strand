@@ -54,6 +54,7 @@ volume and brightness keys to the command line instead:
 ```
 strand set audio.sink.volume +5%
 strand set audio.sink.volume -5%
+strand toggle audio.sink.muted
 strand set brightness.level +5%
 strand set brightness.level -5%
 ```
@@ -62,7 +63,8 @@ Your compositor's config says which key runs which (how: [Start it
 and bind keys](../../site/start/running.md#start-it-and-bind-keys)).
 `strand set` writes a service field the way a
 handler does. A signed number or percentage is a step from the current
-value, and it never goes below 0.
+value, and it never goes below 0. `strand toggle` flips a service's
+`bool`.
 
 **`osd Level { … }` is a new kind of surface.** A `bar` is on every
 monitor all the time. An `osd` is on the focused monitor, above

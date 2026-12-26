@@ -47,6 +47,9 @@ pub struct Window {
     /// floating tile position): `None` on the protocols alone, and for
     /// a niri window its scrolling layout places.
     pub rect: Option<WinRect>,
+    /// Its column and its tile in it, on niri's scrolling strip. Not a
+    /// schema field: it orders [`Workspace::windows`].
+    pub strip: Option<(u32, u32)>,
     /// Its `ext-foreign-toplevel-list-v1` identifier, when known: the one
     /// the adapter reports (sway 1.10+, Hyprland's `stableId`), or `id`
     /// itself with the protocols alone. Not a schema field: it is how M4's
@@ -86,7 +89,8 @@ pub struct Workspace {
     pub urgent: bool,
     /// The name of the screen (connector) it is on; empty when unknown.
     pub screen: String,
-    /// Its windows, in the order of [`WmState::windows`]. Copies: a
+    /// Its windows, in the order of [`WmState::windows`], on niri in the
+    /// strip's ([`Window::strip`]). Copies: a
     /// window's change (a title) is also an `Update` of its workspace in
     /// the stream. Accepted for now (a handful of windows per workspace);
     /// a store may instead derive this list from `windows.all` by
@@ -244,6 +248,9 @@ impl WmState {
                 .filter(|w| w.workspace == Some(ws.id))
                 .cloned()
                 .collect();
+            // Stable: without a strip (every compositor but niri, and a
+            // floating window) the order is the list's.
+            ws.windows.sort_by_key(|w| (w.strip.is_none(), w.strip));
             ws.occupied = !ws.windows.is_empty();
             ws.urgent |= ws.windows.iter().any(|w| w.urgent);
         }

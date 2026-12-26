@@ -280,9 +280,7 @@ pub fn set_text_with(
 ) -> Result<(), String> {
     let service = path.split('.').next().unwrap_or_default();
     let Some(&record) = s.services.get(service) else {
-        return Err(format!(
-            "nothing is exported as `{path}`: check the name, and that its file marks it `export`"
-        ));
+        return Err(not_exported(path));
     };
     set_field_text(&s.types, record, host, rt, types, path, text)
 }
@@ -302,6 +300,108 @@ pub fn config_service(prog: &strand_compiler::lower::Program, path: &str) -> Opt
         .map(|s| s.record)
 }
 
+/// The service, the fields and the type of the `rw` leaf that `path`
+/// (`audio.sink.volume`) names under `record`; refused, saying why, when
+/// it names none or one that is read-only.
+fn rw_leaf<'p>(
+    decls: &TypeTable,
+    record: RecordId,
+    path: &'p str,
+) -> Result<(&'p str, Vec<&'p str>, strand_compiler::ty::Ty), String> {
+    use strand_compiler::ty::Ty;
+    let mut parts = path.split('.');
+    let service = parts.next().unwrap_or_default();
+    let fields: Vec<&str> = parts.collect();
+    if fields.is_empty() {
+        return Err(format!("`{path}` names a service, not a field"));
+    }
+    let mut rec = record;
+    let mut leaf = None;
+    for (i, f) in fields.iter().enumerate() {
+        let def = decls
+            .record(rec)
+            .fields
+            .iter()
+            .find(|d| d.name == *f)
+            .ok_or_else(|| format!("`{path}` has no field `{f}`"))?;
+        if i + 1 == fields.len() {
+            leaf = Some(def);
+        } else {
+            match def.ty.non_null() {
+                Ty::Record(r) => rec = *r,
+                _ => return Err(format!("`{path}` has no field `{}`", fields[i + 1])),
+            }
+        }
+    }
+    let leaf = leaf.ok_or_else(|| format!("`{path}` has no field"))?;
+    if !leaf.rw {
+        return Err(format!("`{path}` is read-only"));
+    }
+    Ok((service, fields, leaf.ty.clone()))
+}
+
+/// What the service field `fields` reads now.
+fn read_leaf(
+    host: &dyn strand_compiler::vm::ServiceHost,
+    rt: &Runtime,
+    types: &TypeTable,
+    service: &str,
+    fields: &[&str],
+) -> Result<strand_compiler::vm::Value, String> {
+    use strand_compiler::vm::Value;
+    let mut v = host
+        .read(rt, service, fields[0])
+        .map_err(|e| e.to_string())?;
+    for f in &fields[1..] {
+        v = v.field(types, f).cloned().unwrap_or(Value::Null);
+    }
+    Ok(v)
+}
+
+/// `strand toggle audio.sink.muted`: the `rw` bool of a service flipped,
+/// written as [`set_field_text`] writes it. Its new value; a field of
+/// another type is refused, naming it, as `Instance::toggle` does.
+pub fn toggle_field(
+    decls: &TypeTable,
+    record: RecordId,
+    host: &dyn strand_compiler::vm::ServiceHost,
+    rt: &Runtime,
+    types: &TypeTable,
+    path: &str,
+) -> Result<bool, String> {
+    use strand_compiler::ty::{Prim, Ty};
+    let (service, fields, ty) = rw_leaf(decls, record, path)?;
+    if !matches!(ty.non_null(), Ty::Prim(Prim::Bool)) {
+        return Err(format!(
+            "`{path}` is a {}, not a bool: `toggle` flips booleans only",
+            decls.show(&ty)
+        ));
+    }
+    let on = !read_leaf(host, rt, types, service, &fields)?.truthy();
+    let text = if on { "true" } else { "false" };
+    set_field_text(decls, record, host, rt, types, path, text)?;
+    Ok(on)
+}
+
+/// [`toggle_field`] of a field of a service `s` serves.
+pub fn toggle_with(
+    s: &Schema,
+    host: &dyn strand_compiler::vm::ServiceHost,
+    rt: &Runtime,
+    types: &TypeTable,
+    path: &str,
+) -> Result<bool, String> {
+    let service = path.split('.').next().unwrap_or_default();
+    let Some(&record) = s.services.get(service) else {
+        return Err(not_exported(path));
+    };
+    toggle_field(&s.types, record, host, rt, types, path)
+}
+
+fn not_exported(path: &str) -> String {
+    format!("nothing is exported as `{path}`: check the name, and that its file marks it `export`")
+}
+
 /// [`set_text`] of a field of the service whose record is `record` in
 /// `decls` (the served schema's types for a builtin or plugin service,
 /// the program's for the config's own).
@@ -317,35 +417,7 @@ pub fn set_field_text(
     use strand_compiler::ty::{Prim, Ty};
     use strand_compiler::vm::Value;
     use strand_compiler::vm::host::PathSeg;
-    let mut parts = path.split('.');
-    let service = parts.next().unwrap_or_default();
-    let fields: Vec<&str> = parts.collect();
-    if fields.is_empty() {
-        return Err(format!("`{path}` names a service, not a field"));
-    }
-    // The leaf's type, and whether it is writable.
-    let mut rec = record;
-    let mut leaf = None;
-    for (i, f) in fields.iter().enumerate() {
-        let def = decls
-            .record(rec)
-            .fields
-            .iter()
-            .find(|d| d.name == *f)
-            .ok_or_else(|| format!("`{path}` has no field `{f}`"))?;
-        if i + 1 == fields.len() {
-            leaf = Some(def.clone());
-        } else {
-            match def.ty.non_null() {
-                Ty::Record(r) => rec = *r,
-                _ => return Err(format!("`{path}` has no field `{}`", fields[i + 1])),
-            }
-        }
-    }
-    let leaf = leaf.ok_or_else(|| format!("`{path}` has no field"))?;
-    if !leaf.rw {
-        return Err(format!("`{path}` is read-only"));
-    }
+    let (service, fields, ty) = rw_leaf(decls, record, path)?;
     let text = text.trim();
     let number = |t: &str| -> Option<f64> {
         match t.strip_suffix('%') {
@@ -355,17 +427,12 @@ pub fn set_field_text(
     };
     let relative = text.starts_with('+') || text.starts_with('-');
     let current = || -> Result<f64, String> {
-        let mut v = host
-            .read(rt, service, fields[0])
-            .map_err(|e| e.to_string())?;
-        for f in &fields[1..] {
-            v = v.field(types, f).cloned().unwrap_or(Value::Null);
-        }
-        v.as_f64()
+        read_leaf(host, rt, types, service, &fields)?
+            .as_f64()
             .ok_or_else(|| format!("`{path}` has no value to step from"))
     };
-    let value = match leaf.ty.non_null() {
-        _ if text == "null" && matches!(leaf.ty, Ty::Optional(_)) => Value::Null,
+    let value = match ty.non_null() {
+        _ if text == "null" && matches!(ty, Ty::Optional(_)) => Value::Null,
         Ty::Prim(Prim::Float | Prim::Percent) => {
             let n = number(text).ok_or_else(|| format!("`{text}` is not a number"))?;
             Value::float(if relative {
@@ -516,17 +583,34 @@ impl Real {
     /// for (up to [`SET_WAIT`], that service's only), so the step starts
     /// from its real value. It stops 5 s later.
     pub fn set_text(&self, rt: &Runtime, path: &str, text: &str) -> Result<(), String> {
+        let relative = text.trim().starts_with(['+', '-']);
+        self.started_for(rt, path, relative, || {
+            let s = &self.served.schema;
+            set_text_with(s, &*self.host, rt, &self.types, path, text)
+        })
+    }
+
+    /// `strand toggle audio.sink.muted` ([`toggle_field`]): a service
+    /// nobody reads is started for it and its first read waited for, as
+    /// for a step, so what is flipped is its real value.
+    pub fn toggle(&self, rt: &Runtime, path: &str) -> Result<bool, String> {
+        self.started_for(rt, path, true, || {
+            toggle_with(&self.served.schema, &*self.host, rt, &self.types, path)
+        })
+    }
+
+    /// `f` with the service `path` names running, and with `read` its
+    /// first read waited for (up to [`SET_WAIT`]).
+    fn started_for<T>(&self, rt: &Runtime, path: &str, read: bool, f: impl FnOnce() -> T) -> T {
         let name = path.split('.').next().unwrap_or_default();
         let svc = self.served(name);
-        let relative = text.trim().starts_with(['+', '-']);
         if let Some(svc) = &svc {
             svc.acquire(rt);
-            if relative {
+            if read {
                 self.services.wait_ready_of(rt, Some(name), SET_WAIT);
             }
         }
-        let s = &self.served.schema;
-        let r = set_text_with(s, &*self.host, rt, &self.types, path, text);
+        let r = f();
         if let Some(svc) = &svc {
             svc.release(rt);
         }
@@ -641,6 +725,32 @@ pub(crate) mod tests {
         assert!(err("brightness.level", "loud").contains("not a number"));
         assert!(err("brightness.nope", "1").contains("no field"));
         assert!(err("nothing.level", "1").contains("nothing is exported"));
+    }
+
+    /// `strand toggle` on a service field: an `rw` bool flips, a nested
+    /// one too; another type, a read-only field and an unknown name are
+    /// refused.
+    #[test]
+    fn strand_toggle_flips_a_service_field() {
+        let rt = Runtime::new();
+        let types = schema().types.clone();
+        let host = SchemaHost::new(&rt, &types, None);
+        let toggle = |p: &str| toggle_with(schema(), &host, &rt, &types, p);
+        host.set(&rt, "audio.sink.muted", Value::Bool(false))
+            .unwrap();
+        for on in [true, false] {
+            assert_eq!(toggle("audio.sink.muted"), Ok(on));
+            let muted = host.get(&rt, "audio.sink.muted").unwrap();
+            assert_eq!(muted, Value::Bool(on));
+        }
+        host.set(&rt, "network.wifi", Value::Bool(true)).unwrap();
+        assert_eq!(toggle("network.wifi"), Ok(false));
+        let err = |p: &str| toggle(p).unwrap_err();
+        let why = err("audio.sink.volume");
+        assert!(why.contains("is a float, not a bool"), "{why}");
+        assert!(err("brightness.available").contains("read-only"));
+        assert!(err("audio.sink.nope").contains("no field"));
+        assert!(err("nothing.level").contains("nothing is exported"));
     }
 
     /// (power-media-kbd) `strand set power.profile performance`: an enum

@@ -339,7 +339,9 @@ push.
 gets a KMS card), and `scripts/container/hyprland-nested.sh <command>` runs
 a command against a real Hyprland nested in a headless labwc, with only the
 render node, for presenting that only shows there (its monitors are headless,
-not DRM). The lock screen's fault matrix runs only in a QEMU
+not DRM). `scripts/container/niri-nested.sh <command>` does the same with a
+real niri, all in software; `scripts/container/virtual-pointer.py` clicks in
+it. The lock screen's fault matrix runs only in a QEMU
 guest with real PAM: `scripts/container/lockvm.sh bash
 scripts/lockvm/scenarios/all.sh` after `scripts/container/run.sh bash
 scripts/lockvm/scenarios/build.sh` (CI's `lock-vm` job where KVM is

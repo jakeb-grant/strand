@@ -850,7 +850,7 @@ A workspace, from `ext-workspace-v1`, keyed by `id`.
 | `occupied` | `bool` | It holds windows. |
 | `urgent` | `bool` | A window on it asks for attention. |
 | `screen` | `text` | The name of the screen it is on. |
-| `windows` | `[Window]` | Its windows, keyed by `id`. |
+| `windows` | `[Window]` | Its windows, keyed by `id`. On niri they are in the order of the scrolling strip: by column from the left, then down the column, and floating windows last. |
 
 | Method | |
 | --- | --- |

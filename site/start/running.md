@@ -168,6 +168,7 @@ hard reload waits until you unlock.
 strand set theme.look mocha
 strand set audio.sink.volume +5%
 strand toggle launcher.open
+strand toggle audio.sink.muted
 strand get theme.look
 ```
 
@@ -179,9 +180,12 @@ These talk to the running shell:
   number or percentage, such as `+5%`, steps from its current value.
 - `strand toggle <path>` flips an exported `bool` state, a `bool`
   settings field or a `bool` dictionary entry (an absent entry becomes
-  `true`).
+  `true`). It also flips a service's `bool` field you may write, such as
+  `audio.sink.muted`.
 - `strand get <path>` prints an exported value, a settings field or a
-  token.
+  token. It does not read a service: write `export let muted =
+  audio.sink.muted` in `sound.strand`, and `strand get sound.muted`
+  prints it.
 - After a [dictionary](../concepts/language.md#dictionaries), the rest
   of the path is one key: `strand get island.last_win.3` prints one
   entry, and `strand set prefs.scale.org.gnome.Nautilus 0.5` writes one.

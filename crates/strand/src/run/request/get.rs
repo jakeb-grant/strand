@@ -33,9 +33,23 @@ impl Shell {
                         "layer": self.inst.layer(path).map(layer_name),
                     })
                 }
+                Err(_) if self.names_service(path) => {
+                    let name = path.rsplit('.').next().unwrap_or(path);
+                    proto::refused(format!(
+                        "`{path}` is a service's field, and `get` reads what your config \
+                         exports: write `export let {name} = {path}` in a file of it, and get \
+                         `<file>.{name}`"
+                    ))
+                }
                 Err(e) => proto::refused(e.to_string()),
             },
         };
         self.answer(from, ans);
+    }
+
+    /// `path` names a field of a service, the config's own or a served one.
+    fn names_service(&self, path: &str) -> bool {
+        crate::services::config_service(&self.inst.vm().prog, path).is_some()
+            || crate::services::is_service_path(path)
     }
 }

@@ -33,7 +33,10 @@ const COMMANDS: &[(&str, &str)] = &[
         "set",
         "write an exported value, a settings field or an rw service field (strand set theme.look mocha; audio.sink.volume +5%; '$accent' overlays a token)",
     ),
-    ("toggle", "flip an exported boolean"),
+    (
+        "toggle",
+        "flip an exported boolean, a settings field or an rw service field (strand toggle audio.sink.muted)",
+    ),
     (
         "call",
         "invoke a service action (strand call notifications.clear) (--json)",

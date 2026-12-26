@@ -661,6 +661,7 @@ impl State {
                     // Set by `merge` from `toplevel_ids`.
                     toplevel: None,
                     rect,
+                    strip: None,
                 }
             })
             .collect();

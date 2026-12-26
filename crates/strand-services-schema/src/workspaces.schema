@@ -15,7 +15,9 @@ record Workspace key id {
   urgent: bool
   /// The name of the screen it is on.
   screen: text
-  /// Its windows, keyed by `id`.
+  /// Its windows, keyed by `id`. On niri they are in the order of the
+  /// scrolling strip: by column from the left, then down the column, and
+  /// floating windows last.
   windows: [Window]
   /// Switches to it: `on click { ws.focus() }`.
   action focus()

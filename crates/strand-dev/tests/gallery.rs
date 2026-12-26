@@ -211,3 +211,28 @@ fn a_notch_of_the_wheel_is_one_step_and_a_fraction_is_not() {
         }
     }
 }
+
+/// niri says no window has the focus while a panel has the keyboard. The
+/// rail's map, its drawer and its palette go on with the window that had
+/// it, until another one does.
+#[test]
+fn rail_keeps_the_window_in_use_while_a_panel_has_the_keyboard() {
+    let (rt, host, inst) = boot("rail");
+    let window = |id: &str| {
+        host.record(
+            "Window",
+            &[("id", Value::text(id)), ("title", Value::text(id))],
+        )
+    };
+    for (focused, current) in [
+        (window("a"), "a"),
+        (Value::Null, "a"),
+        (window("b"), "b"),
+        (Value::Null, "b"),
+    ] {
+        host.set(&rt, "windows.focused", focused).unwrap();
+        let u = inst.flush();
+        assert!(u.errors.is_empty(), "{:?}", u.errors);
+        assert_eq!(inst.get("line.current").unwrap(), Value::text(current));
+    }
+}

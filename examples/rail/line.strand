@@ -5,15 +5,20 @@
 //
 // The map is the screen turned to run down the rail: left is up. Where the
 // compositor says where each window is (Hyprland, sway) they are drawn in
-// proportion. niri gives no place for a window in its scrolling strip, so there
-// they are a strip of equal tiles in the order they opened, which scrolls to keep
-// the focused one in sight. A click goes to a window, a middle click closes it.
+// proportion. niri says only the order of the windows on its scrolling strip, so there
+// they are a strip of equal tiles in that order, which scrolls to keep the one in
+// use in sight. A click goes to a window, a middle click closes it.
 
 let stop_h  = 24                 // a stop's number
 let map_w   = 36                 // across the rail
 let map_h   = 112                // a whole screen's width, down it
 let tile_h  = 30                 // a tile where no place is known
 let tile_gap = 3
+
+// The window in use, by id. On niri no window has the focus while the drawer or the
+// palette has the keyboard, so the last one that had it is kept.
+export state current = windows.focused?.id ?? ""
+on change windows.focused?.id { current = windows.focused?.id ?? current }
 
 component Line(s: Screen) {
   state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
@@ -87,12 +92,12 @@ fn if_known(r: Rect?, s: Screen) -> Tile? {
 
 component Map(ws: Workspace, s: Screen, room: float) {
   let known = placed(ws)
-  let on = ws.windows.index_of(w => w.focused)
+  let on = ws.windows.index_of(w => w.id == current)
   let len = map_len(ws, s, room)
   let all_len = known ? map_h : strip_len(ws.windows.len)
-  // the strip moved so the focused tile is in the middle, as far as its ends allow
+  // the strip moved so that window's tile is in the middle, as far as its ends allow
   let shift = known ? 0 : clamp((on ?? 0) * (tile_h + tile_gap) + tile_h / 2 - len / 2, 0, max(all_len - len, 0))
-  let lit = ws.windows.filter(w => w.focused).map(w => tile_of(ws, w, on ?? 0, s)).first
+  let lit = ws.windows.filter(w => w.id == current).map(w => tile_of(ws, w, on ?? 0, s)).first
   stack { width: map_w; height: len; clip: true; shrink: 0; margin: 4, 0, 0, 0; radius: 9
     stack { width: map_w; height: all_len; y: -shift ~ theme.glide
       for w in ws.windows key w.id {

@@ -368,7 +368,9 @@ fn lock_helper(parses: &[Parse], helper: HelperLookup) -> Option<Diagnostic> {
 /// `~/.cargo/bin` or on `PATH` for the program passwords are handed to
 /// (whatever a `PATH` entry names would get them), so the hint names the
 /// directory: `cargo install --root` the prefix whose `bin` holds
-/// strand, else a copy of the built helper into strand's directory.
+/// strand, else a copy of the built helper into strand's directory. An
+/// installed release holds the helper already, so one without it is
+/// told to install again.
 pub(crate) fn helper_install_hint(exe: Option<&Path>) -> String {
     let Some(dir) = exe.and_then(Path::parent) else {
         return "build it (`cargo build --release -p strand-auth`) and put \
@@ -376,6 +378,12 @@ pub(crate) fn helper_install_hint(exe: Option<&Path>) -> String {
             .into();
     };
     match dir.parent() {
+        // The install script's `versions/<version>/`, which held it.
+        Some(versions) if versions.file_name().is_some_and(|n| n == "versions") => format!(
+            "run the install script again, which puts it back in {} \
+             (https://strand.jacobgrant.dev/start/install.html)",
+            dir.display()
+        ),
         Some(prefix) if dir.file_name().is_some_and(|n| n == "bin") => format!(
             "from the strand checkout, `cargo install --locked --path crates/strand-auth \
              --root {}` puts it in {}, beside this strand",
@@ -1035,6 +1043,11 @@ mod tests {
             hint.contains("copy target/release/strand-auth into /src/strand/target/release"),
             "{hint}"
         );
+        let hint = helper_install_hint(Some(Path::new(
+            "/home/u/.local/share/strand/versions/0.2.0/strand",
+        )));
+        assert!(hint.contains("run the install script again"), "{hint}");
+        assert!(!hint.contains("cargo"), "{hint}");
         assert!(helper_install_hint(None).contains("cargo build --release -p strand-auth"));
     }
 

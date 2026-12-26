@@ -12,8 +12,9 @@
 //! token was defined (`TokenTable::origin`: `overlay` while overlaid,
 //! `tokens base`, `palette:…`), else null. `--json` prints the answer.
 //!
-//! `toggle` flips an exported boolean (`Instance::toggle`): `{"ok": true,
-//! "value": <new>}`; any other type is refused, naming it.
+//! `toggle` flips an exported boolean (`Instance::toggle`) or a service's
+//! `rw` one (`services::toggle_field`): `{"ok": true, "value": <new>}`; any
+//! other type is refused, naming it.
 
 use std::io::BufReader;
 use std::time::Duration;
@@ -55,7 +56,7 @@ pub(super) fn json_flag(args: &[String]) -> (bool, Vec<&str>) {
 /// `strand get`'s usage.
 pub(crate) const GET_USAGE: &str = "usage: strand get [--json] <file.name | '$token'>";
 /// `strand toggle`'s usage.
-pub(crate) const TOGGLE_USAGE: &str = "usage: strand toggle <file.name>";
+pub(crate) const TOGGLE_USAGE: &str = "usage: strand toggle <file.name | service.field>";
 
 /// `strand get [--json] <path>`: the value as text (`--json`: the
 /// answer, one line).
