@@ -552,6 +552,18 @@ proof  = "crates/strand-compiler/tests/instantiate.rs::strand_get_and_set_reach_
 
 [[claim]]
 page   = "site/start/running.md"
+text   = "`true`). It also flips a service's `bool` field you may write, such as"
+source = ['docs/spec.md "`bool` service field (`audio.sink.muted`), which it writes as"']
+proof  = "crates/strand/src/services/mod.rs::strand_toggle_flips_a_service_field; crates/strand/tests/m5/cli.rs::get_toggle_and_a_token_overlay_over_the_socket (audio.sink.muted twice, over the socket)"
+
+[[claim]]
+page   = "site/start/running.md"
+text   = "token. It does not read a service: write `export let muted ="
+source = ['docs/spec.md "token (`$accent`); a service field is refused, saying to export it"']
+proof  = "crates/strand/tests/m5/cli.rs::get_toggle_and_a_token_overlay_over_the_socket: `get audio.sink.muted` refused, `get sound.off` of an exported let printed"
+
+[[claim]]
+page   = "site/start/running.md"
 text   = "- `strand get <path>` prints an exported value, a settings field or a"
 source = ['docs/spec.md "`strand get path` reads an exported value, a settings field or a"', 'crates/strand/src/ipc/query.rs "field, or a token with the token spelling"']
 proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 2026-10-26 (fact-check)"
@@ -2507,7 +2519,7 @@ proof  = "read"
 [[claim]]
 page   = "site/how-to/launcher.md"
 text   = "`strand toggle` flips an exported `bool` state."
-source = ['crates/strand/src/entry.rs "("toggle", "flip an exported boolean")"', 'docs/spec.md "`strand toggle path` flips an exported `bool` state"']
+source = ['crates/strand/src/entry.rs "flip an exported boolean, a settings field or an rw service field"', 'docs/spec.md "`strand toggle path` flips an exported `bool` state"']
 proof  = "crates/strand-compiler/tests/token_overlay.rs::toggle_flips_booleans_only_and_settings_fields_have_layers"
 
 [[claim]]

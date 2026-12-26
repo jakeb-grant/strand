@@ -166,6 +166,9 @@ Language:
 Tools:
 
 - `strand get`, `set` and `toggle` reach one dictionary entry.
+- `strand toggle` flips a service's field too: bind the mute key to
+  `strand toggle audio.sink.muted`. `strand get` of a service's field
+  says how to export it.
 - `strand check` reports a settings file's problems at its line.
 - The language server knows dictionaries, an action's output and a
   settings file's problems.
@@ -181,6 +184,8 @@ Tools:
   [Strand and your
   compositor](https://strand.jacobgrant.dev/concepts/compositors.html#what-strand-does-about-it)
   says which still resize.
+- niri: a workspace's `windows` are in the order of its scrolling strip,
+  and follow a column that is moved. They were in the order they opened.
 - sway: a new window's `rect` could be 25 px out, and a surface on a
   powered-off output stalled every surface.
 - labwc, wayfire and river: the lock showed on one monitor with

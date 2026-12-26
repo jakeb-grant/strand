@@ -3341,7 +3341,8 @@ people can edit by hand.
   (`$STRAND_SOCKET`, else `$XDG_RUNTIME_DIR/strand-<display>.sock`) and
   over D-Bus:
   - `strand get path` reads an exported value, a settings field or a
-    token (`$accent`); service fields are not read;
+    token (`$accent`); a service field is refused, saying to export it
+    (`export let muted = audio.sink.muted`);
   - `strand set path value` writes an exported `state` or a field of one
     (an ordinary write), a settings field, a token (a runtime overlay;
     section 8.8), or an `rw` service field (a builtin's, a plugin's or
@@ -3362,7 +3363,9 @@ people can edit by hand.
     does it (`strand set path.<key> value`, a handler's `m.remove(k)`). A
     key that does not read as the key type is refused, naming it;
   - `strand toggle path` flips an exported `bool` state, settings field
-    or `bool` dictionary entry (an absent one becomes `true`);
+    or `bool` dictionary entry (an absent one becomes `true`), or an `rw`
+    `bool` service field (`audio.sink.muted`), which it writes as
+    `strand set` does;
   - `strand call target args…` calls a service-level action; the
     actions of the builtin services that take passwords (`auth`,
     `polkit`, `greetd`) are refused, since a password is typed into the

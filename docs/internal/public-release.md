@@ -68,8 +68,8 @@ Read 2026-12-24. What each read found and what was done about it is in
 
 - [x] `SECURITY.md`: what is in scope, how to report, which versions get
       fixes, what the response will be, and that nobody outside has
-      audited the lock. **Needs the maintainer's read:** it promises a
-      first answer within a week
+      audited the lock. Read and agreed by the maintainer (2026-12-25),
+      with its first answer within a week
 - [x] The guide says a config is as trusted as a shell script (level 5,
       "`permit exec`"), and `SECURITY.md` lists what one can do
 
@@ -113,9 +113,11 @@ Read 2026-12-24. What each read found and what was done about it is in
 - [x] A gallery of whole shells to copy (2026-12-25): `examples/` holds
       four, the maintainer's own shell among them, and the site's
       Gallery page shows each in use (`scripts/site/gallery.sh`)
+- [x] The Rail example run on niri itself, nested in a container
+      (`scripts/container/niri-nested.sh`, 2026-12-26)
 - [x] A link to the site shows a title, a description and a picture
-- [ ] A social preview image. **Needs the maintainer:** uploading
-      `site/assets/social.png` in the repository's settings
+- [x] A social preview image: `site/assets/social.png`, uploaded in the
+      repository's settings (2026-12-25)
 - [x] `CHANGELOG.md`, with breaking language changes called out
 
 ## 4. Distribution

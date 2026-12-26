@@ -35,7 +35,7 @@ fn act(id: text, title: text, glyph: text) -> Found {
 }
 
 let everything: [Found] = !rail.palette ? [] :
-  windows.all.sort_by(w => w.focused ? 1 : 0).map(w => Found(kind: window, id: w.id, title: w.title, sub: w.app?.name ?? w.app_id, icon: w.app != null ? w.icon : "", glyph: "web_asset"))
+  windows.all.sort_by(w => w.id == line.current ? 1 : 0).map(w => Found(kind: window, id: w.id, title: w.title, sub: w.app?.name ?? w.app_id, icon: w.app != null ? w.icon : "", glyph: "web_asset"))
   + apps.all.sort_by(a => a.name.lower()).map(a => Found(kind: app, id: a.id, title: a.name, sub: a.comment ?? "", icon: a.icon, glyph: ""))
   + workspaces.all.map(w => Found(kind: space, id: w.screen + "/" + num(w.id, 0), title: "Workspace " + w.name, sub: screens.all.len > 1 ? w.screen : "", icon: "", glyph: "steppers"))
   + actions

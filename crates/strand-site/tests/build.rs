@@ -34,6 +34,17 @@ fn the_site_builds_with_no_problems() {
     ] {
         assert!(report.pages.iter().any(|p| p == page), "no {page}");
     }
+    // Cloudflare leaves every page's text alone (`col@toasts.strand:15`
+    // is no email address).
+    for page in report.pages.iter().filter(|p| p.ends_with(".html")) {
+        let html = std::fs::read_to_string(out.join(page)).unwrap();
+        let body = html.split_once("<body").unwrap().1;
+        let marked = body
+            .split_once("<!--email_off-->")
+            .and_then(|(_, rest)| rest.split_once("<!--/email_off-->"))
+            .unwrap_or_else(|| panic!("{page} is not marked"));
+        assert_eq!(marked.1.trim(), "</body>\n</html>", "{page}");
+    }
     let home = std::fs::read_to_string(out.join("index.html")).unwrap();
     // The check on the home page is computed, not pasted.
     assert!(home.contains("did you mean `percent`"));

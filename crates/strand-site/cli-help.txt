@@ -10,7 +10,7 @@ commands:
   reload            reload the config now (--hard also drops state that is not persisted)
   get               read an exported value, a settings field or a token ('$accent') (--json)
   set               write an exported value, a settings field or an rw service field (strand set theme.look mocha; audio.sink.volume +5%; '$accent' overlays a token)
-  toggle            flip an exported boolean
+  toggle            flip an exported boolean, a settings field or an rw service field (strand toggle audio.sink.muted)
   call              invoke a service action (strand call notifications.clear) (--json)
   clear             drop what strand set put over a token or a read-only settings file (strand clear '$accent')
   new               write a starter shell into [dir] (default $XDG_CONFIG_HOME/strand; refuses a non-empty dir)
@@ -45,7 +45,7 @@ usage: strand get [--json] <file.name | '$token'>
 $ strand set --help
 usage: strand set <file.name | service.field | '$token'> <value>
 $ strand toggle --help
-usage: strand toggle <file.name>
+usage: strand toggle <file.name | service.field>
 $ strand call --help
 usage: strand call [--json] <service.action> [args…]
 $ strand clear --help

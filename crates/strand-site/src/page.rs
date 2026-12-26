@@ -47,6 +47,12 @@ const THEME_SWITCH: &str = "<div class=\"seg theme\" role=\"group\" aria-label=\
 <button type=\"button\" data-theme=\"dark\" title=\"Dark\" aria-label=\"Dark\" aria-pressed=\"false\">\
 <svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z\"/></svg></button></div>";
 
+/// Cloudflare, which serves the site, replaces what looks like an email
+/// address with "[email protected]", and a node's label in a figure
+/// (`col@toasts.strand:15`) looks like one. The site has no address to
+/// hide, so every page's body is marked to be left alone.
+const EMAIL_OFF: &str = "<!--email_off-->\n";
+
 fn head(o: &mut String, title: &str, out: &str, description: &str, markdown: bool) {
     let r = root(out);
     // The page as markdown, for a reader that wants it (llms.rs).
@@ -169,6 +175,7 @@ pub fn doc(p: &Page) -> String {
         true,
     );
     o.push_str("<body class=\"doc\">\n");
+    o.push_str(EMAIL_OFF);
     topbar(&mut o, p.out, section_of(p.out));
     o.push_str("<div class=\"layout\">");
     sidebar(&mut o, p.nav, p.out);
@@ -207,7 +214,7 @@ pub fn doc(p: &Page) -> String {
     let _ = write!(
         o,
         "{llm}</p></main><aside class=\"aside\"><div class=\"aside-in\">{}\
-         <p class=\"page-md\">{llm}</p></div></aside></div>\n</body>\n</html>\n",
+         <p class=\"page-md\">{llm}</p></div></aside></div>\n<!--/email_off-->\n</body>\n</html>\n",
         p.toc
     );
     o
@@ -225,13 +232,14 @@ pub fn home(body: &str, out: &str, nav: &[NavSection]) -> String {
         false,
     );
     o.push_str("<body class=\"home\">\n");
+    o.push_str(EMAIL_OFF);
     topbar(&mut o, out, "");
     sidebar(&mut o, nav, out);
     let _ = write!(
         o,
         "<main class=\"home-main\" id=\"main\">{body}</main>\n<footer class=\"foot\"><div class=\"foot-in\">\
          <span>{MARK}strand</span><span><a href=\"{GITHUB}\">Strand on GitHub</a>. \
-         Every example on these pages is checked each time the site is built.</span></div></footer>\n</body>\n</html>\n"
+         Every example on these pages is checked each time the site is built.</span></div></footer>\n<!--/email_off-->\n</body>\n</html>\n"
     );
     o
 }

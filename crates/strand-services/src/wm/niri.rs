@@ -99,6 +99,15 @@ pub(crate) fn rect(layout: &Value) -> Option<WinRect> {
     })
 }
 
+/// A tiled window's place in its workspace's scrolling strip: the column,
+/// then the tile in it. A floating window has none, nor has one of a niri
+/// that does not say.
+pub(crate) fn strip(layout: &Value) -> Option<(u32, u32)> {
+    let v = layout.get("pos_in_scrolling_layout")?.as_array()?;
+    let at = |i: usize| v.get(i)?.as_u64().and_then(|n| u32::try_from(n).ok());
+    Some((at(0)?, at(1)?))
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 struct NOutput {
     name: String,
@@ -330,8 +339,8 @@ impl State {
                 }
             }
             // (services-round) `{ changes: [[id, layout], …] }`: a
-            // floating window moved or a window resized. Only a change of
-            // place counts.
+            // floating window moved, a window resized or a column moved
+            // along the strip. Only a change of place counts.
             "WindowLayoutsChanged" => {
                 let Some(changes) = body.get("changes").and_then(Value::as_array) else {
                     return Effect::Requery;
@@ -344,9 +353,10 @@ impl State {
                         return Effect::Requery;
                     };
                     if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
-                        let before = w.layout.as_ref().and_then(rect);
+                        let place = |l: &Value| (rect(l), strip(l));
+                        let before = w.layout.as_ref().map(place).unwrap_or_default();
                         w.layout = Some(layout.clone());
-                        if rect(layout) != before {
+                        if place(layout) != before {
                             effect = Effect::Changed;
                         }
                     }
@@ -409,6 +419,7 @@ impl State {
                 focused: w.is_focused,
                 urgent: w.is_urgent,
                 rect: w.layout.as_ref().and_then(rect),
+                strip: w.layout.as_ref().and_then(strip),
                 ..Default::default()
             })
             .collect();
@@ -1074,6 +1085,55 @@ mod tests {
         assert!(!s.snapshot().window_states, "niri's IPC has neither state");
     }
 
+    /// (release-0.2) A workspace's windows are in the order of its strip,
+    /// by column and then by tile, a floating one last; `windows.all`
+    /// stays in the order they opened. A column moved along the strip is
+    /// a change.
+    #[test]
+    fn a_workspaces_windows_are_in_the_order_of_its_strip() {
+        let mut s = State::default();
+        let ev = |s: &mut State, j: &str| s.apply(&serde_json::from_str(j).unwrap());
+        ev(
+            &mut s,
+            r#"{"WorkspacesChanged":{"workspaces":[{"id":1,"idx":1,"name":null,"output":"DP-1","is_urgent":false,"is_active":true,"is_focused":true,"active_window_id":5}]}}"#,
+        );
+        ev(
+            &mut s,
+            r#"{"WindowsChanged":{"windows":[
+            {"id":2,"workspace_id":1,"layout":{"pos_in_scrolling_layout":null}},
+            {"id":3,"workspace_id":1,"layout":{"pos_in_scrolling_layout":[1,1]}},
+            {"id":4,"workspace_id":1,"layout":{"pos_in_scrolling_layout":[3,1]}},
+            {"id":5,"workspace_id":1,"layout":{"pos_in_scrolling_layout":[2,2]}},
+            {"id":6,"workspace_id":1,"layout":{"pos_in_scrolling_layout":[2,1]}}]}}"#,
+        );
+        let ids = |s: &State| {
+            let mut state = s.snapshot().state;
+            state.derive();
+            let ids = |w: &[Window]| w.iter().map(|w| w.id.clone()).collect::<Vec<_>>();
+            (ids(&state.workspaces[0].windows), ids(&state.windows))
+        };
+        let opened = ["2", "3", "4", "5", "6"].map(String::from).to_vec();
+        assert_eq!(
+            ids(&s),
+            (
+                ["3", "6", "5", "4", "2"].map(String::from).to_vec(),
+                opened.clone()
+            )
+        );
+        // The last column moved to the front.
+        assert_eq!(
+            ev(
+                &mut s,
+                r#"{"WindowLayoutsChanged":{"changes":[[4,{"pos_in_scrolling_layout":[1,1]}],[3,{"pos_in_scrolling_layout":[2,1]}],[6,{"pos_in_scrolling_layout":[3,1]}],[5,{"pos_in_scrolling_layout":[3,2]}]]}}"#
+            ),
+            Effect::Changed
+        );
+        assert_eq!(
+            ids(&s),
+            (["4", "3", "6", "5", "2"].map(String::from).to_vec(), opened)
+        );
+    }
+
     /// (services-round) A floating window's place from its `layout`
     /// (the tile in the workspace's view plus the window in the tile); a
     /// tiled one has none; `WindowLayoutsChanged` counts only a change of
@@ -1130,6 +1190,9 @@ mod tests {
         );
         // A layout of a shape this adapter does not know is no place.
         assert_eq!(rect(&json!({"tile_pos_in_workspace_view": "here"})), None);
+        for odd in [json!({}), json!([1]), json!([-1, 1]), json!(["a", "b"])] {
+            assert_eq!(strip(&json!({"pos_in_scrolling_layout": odd})), None);
+        }
 
         assert_eq!(
             ev(
