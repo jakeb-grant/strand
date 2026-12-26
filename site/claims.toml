@@ -41,8 +41,8 @@ proof  = "scripts/release/test-install.sh nolibs and oldglibc: refused, nothing 
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "`strand 0.1.0 (a764f45c0d1e)`."
-source = ['crates/strand/src/entry.rs "`strand 0.1.0 (a764f45c0d1e)`."', 'crates/strand/build.rs "println!("cargo:rustc-env=STRAND_COMMIT={value}");"', 'Cargo.toml "version = "0.1.0""']
+text   = "`strand 0.2.0 (fe5a9463ace5)`."
+source = ['crates/strand/src/entry.rs "`strand 0.2.0 (fe5a9463ace5)`."', 'crates/strand/build.rs "println!("cargo:rustc-env=STRAND_COMMIT={value}");"', 'Cargo.toml "version = "0.2.0""']
 proof  = "crates/strand/src/entry.rs::tests::the_version_names_the_commit_and_the_channel"
 
 [[claim]]

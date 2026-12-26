@@ -4,9 +4,14 @@ Newest first. A change that can stop a config from working as it did on
 the release before is listed under **Changed, and may need an edit**.
 The language may still change before 1.0.
 
-## Unreleased
+## 0.2.0 (2026-12-26)
 
-Everything on `main` since 0.1.0, which the `edge` channel installs.
+Adds power profiles and removable drives, dictionaries in the language
+and in settings files, keyboard control of buttons, sliders and lists,
+and four whole shells to copy in [`examples/`](examples). It also fixes
+security problems in the lock screen, the admin password dialog,
+notifications and saved reports, so update from 0.1.0. Some configs need
+an edit: run `strand check` after you update.
 
 ### Changed, and may need an edit
 

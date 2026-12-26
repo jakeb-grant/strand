@@ -76,7 +76,8 @@ Install it, or update to it, with:
 
     curl -fsSL $SITE/install.sh | sh
 
-See $SITE/start/install.html."
+What changed: https://github.com/$GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md
+Other ways to install: $SITE/start/install.html"
   if gh release view "$tag" >/dev/null 2>&1; then
     gh release upload "$tag" "$archive.sha256" "$archive" "$DIST/install.sh" --clobber
   else
