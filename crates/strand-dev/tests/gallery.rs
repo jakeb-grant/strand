@@ -236,3 +236,35 @@ fn rail_keeps_the_window_in_use_while_a_panel_has_the_keyboard() {
         assert_eq!(inst.get("line.current").unwrap(), Value::text(current));
     }
 }
+
+/// Pocket's poster is numbered, and arranged, by the workspace's own name,
+/// as its bar is. sway and Hyprland list only the workspaces in use, so by
+/// its place in the list workspace 2 was "Workspace 1" once 1 was empty.
+#[test]
+fn pockets_poster_goes_by_the_workspaces_name() {
+    let (rt, host, inst) = boot("pocket");
+    let poster = || inst.dump(None).unwrap().to_string();
+    let all = poster();
+    assert!(all.contains("\"Workspace 2\""), "{all}");
+    let workspace = |name: &str| {
+        host.record(
+            "Workspace",
+            &[
+                ("id", Value::int(2)),
+                ("name", Value::text(name)),
+                ("active", Value::Bool(true)),
+                ("focused", Value::Bool(true)),
+                ("screen", Value::text("DP-1")),
+            ],
+        )
+    };
+    for (name, says) in [("2", "\"Workspace 2\""), ("web", "\"Workspace web\"")] {
+        host.set(&rt, "workspaces.all", Value::list(vec![workspace(name)]))
+            .unwrap();
+        let u = inst.flush();
+        assert!(u.errors.is_empty(), "{:?}", u.errors);
+        let now = poster();
+        assert!(now.contains(says), "{name}: {now}");
+        assert!(!now.contains("\"Workspace 1\""), "{name}: {now}");
+    }
+}

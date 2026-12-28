@@ -72,7 +72,9 @@ component Poster(s: Screen) {
   let edge = 40
   let top = 52            // the line of text above the grid
   let cell = min((s.width - edge * 2) / 4, (s.height - bar_h - top - 24) / 2)
-  let at = workspaces.on(s).index_of(w => w.active) ?? 0
+  let name = workspaces.on(s).find(w => w.active)?.name ?? "1"
+  // the number in its name, or else its place in the list: some compositors list only those in use
+  let at = (max(1, number(name) ?? (workspaces.on(s).index_of(w => w.active) ?? 0) + 1) - 1).floor()
   let l = layouts[at % layouts.len]
   // a digit fills its cell. Text is drawn at 512 pixels at most, and scaled up from there
   let tall = cell * 1.26
@@ -80,7 +82,7 @@ component Poster(s: Screen) {
   stack { width: s.width; height: s.height; clip: true; bg: $surface; color: $fg; font: $font.ui
     stack { x: edge; y: below ? 0 : bar_h
       row { y: 12; height: 18
-        for t in [clock.format("%A"), clock.format("%-d %B %Y"), "Week " + clock.format("%V"), "Workspace " + num(at + 1, 0)] key t { text t { width: cell } }
+        for t in [clock.format("%A"), clock.format("%-d %B %Y"), "Week " + clock.format("%V"), "Workspace " + name] key t { text t { width: cell } }
       }
       box { width: s.width - edge * 2; height: 2; y: 38; bg: $fg }
       stack { y: top
