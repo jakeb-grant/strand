@@ -1,5 +1,5 @@
-// cards.strand: new notifications, as cards that slide out of the rail beside the bell, the
-// newest at the bottom and three at most. A click opens one, a right click clears it. One
+// cards.strand: new notifications: the frame's lower corner opens to hold them, beside the
+// bell, the newest at the bottom and three at most. A click opens one, a right click clears it. One
 // left alone goes after its time, but not while the pointer is on it, and stays listed in
 // the drawer. No cards show while the drawer or the palette is open.
 //
@@ -9,7 +9,7 @@
 export state open_key = false
 export state clear_key = false
 
-let card_w = 332
+let card_w = 384
 let most = 3                 // cards at once
 let stay = 6s                // an ordinary one; an urgent one waits for you
 
@@ -17,38 +17,51 @@ let up = drawer.wanted || rail.palette ? [] : notifications.popups.sort_by(n => 
 on change open_key { for n in up.skip(max(up.len - 1, 0).round()) { n.activate() } }
 on change clear_key { for n in up.skip(max(up.len - 1, 0).round()) { n.dismiss() } }
 
+let side = theme.on_left ? -1 : 1
+
 panel Cards {
   screens: focused; layer: overlay; anchor: theme.on_left ? bottom_left : bottom_right; margin: 0
   keyboard: none; hit: none; open: up.len > 0
-  color: $fg; font: theme.ui 13px 500
-  col { id: cards_box; width: card_w + 24; pad: 12, theme.on_left ? 14 : 10, 14, theme.on_left ? 10 : 14; gap: 8
-    for n in up key n.id { Card n }
+  color: $fg; font: theme.ui 13.5px 500
+  col { hit: none; align: theme.on_left ? start : end
+    x: 0 ~ theme.slide_out
+    enter { x: side * (card_w + theme.bend) }
+    exit { x: side * (card_w + theme.bend) }
+    Nook { turn: theme.on_left ? 270deg : 180deg }
+    row { align: end; hit: none
+      if !theme.on_left { Nook { turn: 180deg } }
+      col { id: cards_box; width: card_w; pad: 8; gap: 4; bg: theme.ground; clip: true
+        radius: theme.on_left ? 0 : 26, theme.on_left ? 26 : 0, 0, 0
+        for n in up key n.id { Card n }
+      }
+      if theme.on_left { Nook { turn: 270deg } }
+    }
   }
 }
 
 component Card(n: Notification) {
-  col { id: card; width: 100%; radius: 16; corners: squircle; pad: 12, 14; gap: 10; cursor: pointer
-    bg: theme.ground; border: 1, n.urgency == critical ? $error.alpha(0.6) : theme.hair; shadow: $elevation.md
-    enter { x: theme.on_left ? -(card_w + 24) : card_w + 24 }
-    exit { x: theme.on_left ? -(card_w + 24) : card_w + 24 }
+  col { id: card; width: 100%; radius: 18; corners: squircle; pad: 14, 14; gap: 12; cursor: pointer
+    bg: (n.urgency == critical ? $error.alpha(0.14) : card.hover ? theme.lift : theme.fill) ~ 90ms
+    enter { x: side * card_w; opacity: 0 }
+    exit { x: side * card_w; opacity: 0 }
     after n.timeout != null && (n.timeout ?? stay) > 0ms ? n.timeout ?? stay : stay while !card.hover && n.urgency != critical { n.expire() }
     on click { n.activate() }
     on secondary { n.dismiss() }
-    row { width: 100%; gap: 12
-      Sender n { size: 34 }
-      col { grow: 1; shrink: 1; gap: 2
-        row { width: 100%; gap: 8; align: center
-          text n.summary { grow: 1; shrink: 1; ellipsis: end; font: theme.ui 13px 650 }
-          text n.app.name { color: theme.faint; font: theme.ui 11px 550; shrink: 0; max_width: 100; ellipsis: end }
+    row { width: 100%; gap: 14
+      Sender n { size: 42 }
+      col { grow: 1; shrink: 1; gap: 3
+        row { width: 100%; gap: 10; align: center
+          text n.summary { grow: 1; shrink: 1; ellipsis: end; font: theme.ui 14.5px 660 }
+          text n.app.name { color: theme.faint; font: theme.ui 12px 520; shrink: 0; max_width: 100; ellipsis: end }
         }
-        if n.body != "" { text n.body { markup: basic; max_lines: 3; ellipsis: end; color: theme.quiet; font: theme.ui 12.5px 450 } }
+        if n.body != "" { text n.body { markup: basic; max_lines: 3; ellipsis: end; color: theme.quiet; font: theme.ui 13.5px 450 } }
       }
     }
     if n.progress != null { meter n.progress ?? 0 { width: 100%; height: 5; radius: full; track: theme.lift; color: $accent } }
     if n.actions.len > 0 {
-      row { width: 100%; gap: 6
+      row { width: 100%; gap: 8
         for a in n.actions.take(3) key a.id {
-          text a.label { id: press; grow: 1; height: 30; radius: 10; align: center; cursor: pointer; ellipsis: end; font: theme.ui 12px 600
+          text a.label { id: press; grow: 1; height: 36; radius: 12; corners: squircle; align: center; cursor: pointer; ellipsis: end; font: theme.ui 13px 600
             bg: (press.hover ? theme.lift : theme.fill) ~ 90ms
             on click { a.invoke() } }
         }

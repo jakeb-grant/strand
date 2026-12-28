@@ -244,7 +244,11 @@ advance the clock.
 
 **Input**
 
-- `pointer X,Y [on <surface>]`.
+- `pointer X,Y [on <surface>]`. In this step and in `click`, `glide` and
+  `drag`, `on screen` counts the points from the focused screen's corner:
+  the pointer goes to the surface in front there that takes input, as a
+  compositor sends it, and stays on the surface a button went down on
+  until it is let go (gallery-polish).
 - `press` and `release`, each with `left`, `right` or `middle`.
 - `click X,Y [left|right|middle] [on <surface>]`.
 - `scroll DY` turns the wheel `DY` notches (positive down; fractions
@@ -360,6 +364,8 @@ advance the clock.
 - `text("…")` selects a node whose text is exactly that.
 - A kind path from a surface root, such as `bar>row>box[2]`, counts `[n]`
   from 0 among siblings of that kind.
+- `screen` stands for the whole focused screen. Only a pointer step's `on`
+  takes it; it names no node.
 
 A selector resolves against the nodes mounted when its step runs. When it
 matches none of those, it matches the nodes seen earlier in the run (so

@@ -1,67 +1,112 @@
-// ui.strand: the pieces the drawer's pages, the palette and the cards are made of.
+// ui.strand: the pieces the rail, the drawer's pages, the palette and the cards are made of.
 
 // a symbol from the icon font, by its name at fonts.google.com/icons
 component Symbol(name: text, size: length = 20, color: color = $fg) {
   text name { font: theme.symbols size 400; color: color; shrink: 0 }
 }
 
+// the inside of a corner, filled: where two edges of the frame meet, or where the frame
+// opens into something. As drawn it is the top left one; `turn` makes it another
+component Nook(turn: angle = 0deg) {
+  canvas { width: theme.bend; height: theme.bend; shrink: 0; hit: none; rotate: turn
+    draw: (c) => {
+      let r = c.width
+      c.move(0, 0); c.to(r, 0); c.arc(r, r, r, from: -90deg, to: -180deg); c.close(); c.fill(theme.ground)
+    }
+  }
+}
+
+// --- scales -----------------------------------------------------------------------
+
+export let tens = [0, 1, 2, 3, 4]
+export let ones = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+// fifty marks from one end to the other, a longer one at every tenth
+component Marks(color: color) {
+  canvas { width: 100%; height: 100%; hit: none
+    draw: (c) => {
+      let step = (c.width - 2) / 50
+      for a in tens { for b in ones {
+        let h = c.height * (b == 0 ? 1 : b == 5 ? 0.72 : 0.46)
+        c.rect((a * 10 + b) * step, c.height - h, 1.5, h)
+      } }
+      c.rect(50 * step, 0, 1.5, c.height)
+      c.fill(color)
+    }
+  }
+}
+
+// a level on a scale: the marks lit as far as it goes, and a needle there. A `slider`
+// given to it takes the pointer
+component Scale(value: float, wide: length, tall: length = 18, off: bool = false) {
+  let at = clamp(value, 0, 1) * (wide - 2)
+  let lit = off ? theme.faint : $accent
+  stack { width: wide; height: tall + 8; shrink: 0
+    box { width: wide; height: tall; y: 4; Marks theme.mark }
+    box { width: at + 1 ~ theme.glide; height: tall; y: 4; clip: true; box { width: wide; height: tall; Marks lit } }
+    box { width: 3; height: tall + 8; radius: full; bg: lit; x: at - 0.5 ~ theme.glide }
+    slot
+  }
+}
+
+// --- the drawer's pages -----------------------------------------------------------
+
 // a page: its name, a line under it, its body, and what the keys do
 component Sheet(title: text, sub: text = "", hint: text = "") {
-  col { width: 100%; height: 100%; pad: 20, 14, 12, 14; gap: 14
-    row { width: 100%; pad: 0, 6; gap: 10; align: center; shrink: 0
-      col { grow: 1; shrink: 1; gap: 2
-        text title { font: theme.ui 22px 700; ellipsis: end }
-        if sub != "" { text sub { color: theme.quiet; font: theme.ui 12px 500; ellipsis: end } }
-      }
+  col { width: 100%; height: 100%; pad: 26, 16, 14, 16; gap: 18
+    col { width: 100%; pad: 0, 8; gap: 3; shrink: 0
+      text title { font: theme.ui 26px 720; ellipsis: end }
+      text sub != "" ? sub : " " { color: theme.quiet; font: theme.ui 13px 480; ellipsis: end }
     }
-    col { width: 100%; grow: 1; shrink: 1; min_height: 0; gap: 14; slot }
-    if hint != "" { text hint { pad: 0, 6; color: theme.faint; font: theme.ui 11px 500; shrink: 0 } }
+    col { width: 100%; grow: 1; shrink: 1; min_height: 0; gap: 12; slot }
+    if hint != "" { text hint { pad: 0, 8; color: theme.faint; font: theme.ui 11.5px 480; shrink: 0 } }
   }
 }
 
 // a small name over a group of rows
 component Group(name: text) {
-  text name { pad: 10, 10, 4, 10; color: theme.quiet; font: theme.ui 11px 650 }
+  text name { pad: 12, 12, 4, 12; color: theme.faint; font: theme.ui 11.5px 620 }
 }
 
 // a row to choose or press: a symbol or a picture, a name, a line under it, and
 // whatever the page puts at its end
-component Item(title: text, sub: text = "", glyph: text = "", icon: text? = null, on: bool = false, warn: bool = false) {
-  row { id: it; width: 100%; min_height: 44; pad: 6, 12, 6, 10; gap: 12; align: center; radius: 12; corners: squircle; cursor: pointer
+component Item(title: text, sub: text = "", glyph: text = "", icon: text? = null, on: bool = false, warn: bool = false, tight: bool = false) {
+  row { id: it; width: 100%; min_height: tight ? 40 : 48; pad: 6, 14, 6, 12; gap: 14; align: center; radius: 14; corners: squircle; cursor: pointer
     bg: (it.hover || (drawer.open && it.selected) ? theme.lift : $fg.alpha(0)) ~ 90ms
-    if icon != null { image icon { size: 24; shrink: 0 } }
-    else if glyph != "" { Symbol glyph { color: warn ? $error : on ? $accent : $fg.alpha(0.8) } }
+    if icon != null { image icon { size: 26; shrink: 0 } }
+    else if glyph != "" { Symbol glyph { size: 22; color: warn ? $error : on ? theme.warm : $fg.alpha(0.78) } }
     col { grow: 1; shrink: 1; gap: 1
-      text title { ellipsis: end; color: warn ? $error : $fg; font: theme.ui 13px (on ? 650 : 500) }
-      if sub != "" { text sub { ellipsis: end; color: theme.quiet; font: theme.ui 11.5px 450 } }
+      text title { ellipsis: end; color: warn ? $error : $fg; font: theme.ui 13.5px (on ? 650 : 500) }
+      if sub != "" { text sub { ellipsis: end; color: theme.quiet; font: theme.ui 12px 450 } }
     }
     slot
   }
 }
 
-// a row with a level: a symbol or an icon, a name, the number, and the slider given
-component Level(title: text, glyph: text, value: float, off: bool = false, icon: text? = null) {
-  col { id: lv; width: 100%; pad: 8, 12, 10, 10; gap: 7; radius: 12; corners: squircle
+// a level on a card: a symbol or an icon, a name, the figure, and the scale given
+component Level(title: text, glyph: text, value: float, off: bool = false, icon: text? = null, large: bool = false) {
+  let digits = large ? 30px : 15px
+  col { id: lv; width: 100%; pad: large ? 16 : 12, 16, large ? 14 : 10, 16; gap: large ? 10 : 8; radius: 16; corners: squircle
     bg: (drawer.open && lv.selected ? theme.lift : theme.fill) ~ 90ms
-    row { width: 100%; gap: 10; align: center
-      if icon != null { image icon { size: 20; shrink: 0; opacity: off ? 0.45 : 1 } } else { Symbol glyph { color: off ? theme.faint : $fg.alpha(0.85) } }
-      text title { grow: 1; shrink: 1; ellipsis: end }
-      text off ? "off" : num(value * 100, 0) { color: theme.quiet; font: theme.ui 12px 650 }
+    row { width: 100%; gap: 12; align: center
+      if icon != null { image icon { size: 22; shrink: 0; opacity: off ? 0.45 : 1 } } else { Symbol glyph { size: 22; color: off ? theme.faint : $fg.alpha(0.85) } }
+      text title { grow: 1; shrink: 1; ellipsis: end; font: theme.ui 13.5px 560 }
+      text off ? "off" : num(value * 100, 0) { color: off ? theme.faint : $fg; font: theme.mono digits 450; roll: true }
     }
     slot
   }
 }
 
 component Switch(on: bool) {
-  box { width: 38; height: 22; radius: full; shrink: 0; bg: (on ? $accent : $fg.alpha(0.18)) ~ 140ms
-    box { width: 16; height: 16; radius: full; y: 3; x: (on ? 19 : 3) ~ theme.glide; bg: on ? $on_accent : $fg }
+  box { width: 42; height: 24; radius: full; shrink: 0; bg: (on ? $accent : $fg.alpha(0.18)) ~ 140ms
+    box { width: 18; height: 18; radius: full; y: 3; x: (on ? 21 : 3) ~ theme.glide; bg: on ? $on_accent : theme.ground }
   }
 }
 
 // nothing here: said in the middle of the page
 component Empty(glyph: text, line: text) {
-  col { width: 100%; grow: 1; align: center; justify: center; gap: 10
-    Symbol glyph { size: 40; color: $fg.alpha(0.28) }
+  col { width: 100%; grow: 1; align: center; justify: center; gap: 12
+    Symbol glyph { size: 44; color: $fg.alpha(0.22) }
     text line { color: theme.quiet; max_width: 240; align: center }
   }
 }

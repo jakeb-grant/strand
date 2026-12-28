@@ -1,39 +1,54 @@
-// style.strand: the control centre's Style page: light or dark, and the accent
-// everything is coloured from. What you pick is written to settings.toml, which
-// also lists the accents offered.
+// style.strand: the control centre's Style page: light or dark, the wallpaper
+// and the accent. The colours follow the wallpaper until you pick an accent.
+// What you pick is written to settings.toml, which also lists the accents.
 
 component StylePage {
-  col { width: control.inner; gap: $space.4
+  let half = (control.inner - 10) / 2
+  col { width: control.inner; gap: $space.3
     PageTop "Style"
-    row { gap: $space.2
+    row { gap: 10
       LookCard Look.auto { label: "Automatic"; glyph: "routine" }
       LookCard Look.light { label: "Light"; glyph: "light_mode" }
       LookCard Look.dark { label: "Dark"; glyph: "dark_mode" }
     }
     col { gap: $space.2
-      Heading "Accent"
-      row { justify: space_between
-        for c in settings.prefs.accents.take(8) key hex(c) {
-          let on = hex(c) == hex(theme.seed)
-          row { size: 36; radius: full; align: center; justify: center; cursor: pointer; border: 2, on ? $fg.alpha(0.6) : $fg.alpha(0)
-            on click { settings.prefs.accent = c }
-            box { size: 26; radius: full; bg: c; scale: self.hover ? 1.08 : 1 }
+      Heading "Wallpaper"
+      grid { columns: 2; gap: 10
+        for s in settings.scenes key s.id {
+          let on = settings.prefs.wallpaper == s.id
+          stack { width: half; height: half * 0.6; radius: 14; clip: true; cursor: pointer; align: end
+            on click { settings.prefs.wallpaper = s.id; settings.prefs.accent = null }
+            image wallpaper.picture(s.id) { width: 100%; height: 100%; fit: cover; scale: self.hover ? 1.06 : 1 }
+            row { width: 100%; height: 44; pad: 14, 10, 0, 10; align: center; bg: linear(180deg, $shadow.alpha(0), $shadow.alpha(0.5)); color: $white
+              text s.name { grow: 1; font: $font.strong }
+              if on { Sym "check_circle" { sized: 18 } }
+            }
+            box { width: 100%; height: 100%; radius: 14; border: 2.5, on ? $white.alpha(0.95) : $white.alpha(0); hit: none }
           }
         }
       }
     }
-    if settings.prefs.wallpaper == "" {
-      text "The wallpaper is drawn from the accent. For a picture, set wallpaper in settings.toml." { font: $font.caption; color: $fg.muted; pad: 0, $space.1 }
+    col { gap: $space.2
+      Heading "Accent"
+      row { justify: space_between; pad: 0, 4, 4, 4
+        for c in settings.prefs.accents.take(8) key hex(c) {
+          let on = hex(c) == hex(theme.seed)
+          row { size: 34; radius: full; align: center; justify: center; cursor: pointer; border: 2, on ? c : c.alpha(0)
+            on click { settings.prefs.accent = c }
+            box { size: 24; radius: full; bg: linear(180deg, c.mix($white, 0.25), c); scale: self.hover ? 1.1 : 1; shadow: 0 1px 3px $shadow.alpha(0.3) }
+          }
+        }
+      }
     }
   }
 }
 
 component LookCard(look: Look, label: text = "", glyph: text = "") {
   let on = settings.prefs.look == look
-  col { grow: 1; width: 0; height: 84; radius: $radius.lg; align: center; justify: center; gap: $space.2; cursor: pointer
-    bg: on ? $accent : $card; color: on ? $on_accent : $fg
+  col { grow: 1; width: 0; height: 72; radius: 16; align: center; justify: center; gap: 6; cursor: pointer
+    bg: on ? $accent : $card; color: on ? $on_accent : $fg; border: 1, linear(180deg, $edge, $edge.alpha(0))
     on click { settings.prefs.look = look }
-    Sym glyph { sized: 24 }
-    text label
+    Sym glyph { sized: 22 }
+    text label { font: $font.caption; weight: 580 }
   }
 }

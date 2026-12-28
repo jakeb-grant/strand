@@ -1,36 +1,55 @@
-// theme.strand: colours, type, shape and motion. The whole palette is made
-// from one accent colour, light or dark; to use a scheme of your own, give
-// `use palette` an `import("catppuccin:mocha")`.
+// theme.strand: colours, type, shape and motion. Everything is glass over the
+// wallpaper: a see-through fill, the compositor's blur behind it, a lit edge
+// and a soft shadow. The palette is made from the accent, light or dark; to use
+// a scheme of your own, give `use palette` an `import("catppuccin:mocha")`.
 
 export let dark = match settings.prefs.look { auto => system.dark, light => false, dark => true }
-// the accent: the settings', else the system's, else the first one offered
-export let seed: color? = settings.prefs.accent ?? system.accent ?? settings.prefs.accents.first
+
+// the accent: the settings', else the wallpaper's, else the system's
+export let seed: color = settings.prefs.accent ?? settings.scene?.accent ?? system.accent ?? settings.scenes[0].accent
+
+// a picture of your own gives the whole palette, once it has been read
+let own = settings.prefs.accent == null && settings.scene == null && settings.prefs.wallpaper != ""
+let made = material(seed: seed, dark: dark, contrast: system.contrast)
+let vivid = palette(from: made, accent: dark ? seed.lighten(0.08) : seed, on_accent: #ffffff)
+let scheme: Palette = own ? material(image: settings.prefs.wallpaper, dark: dark) ?? made : vivid
 
 tokens desktop {
   space  { 1: 4px; 2: 8px; 3: 12px; 4: 16px; 5: 24px }
-  radius { sm: 8px; md: 12px; lg: 18px; xl: 26px; full: 999px }
+  radius { sm: 7px; md: 11px; lg: 16px; xl: 24px; full: 999px }
   font {
-    ui: "Adwaita Sans" 13px 450; strong: "Adwaita Sans" 13px 600; caption: "Adwaita Sans" 11.5px 450
-    title: "Adwaita Sans" 15px 650; big: "Adwaita Sans" 24px 650; mono: "Adwaita Mono" 12px
+    ui: "Adwaita Sans" 13px 460; strong: "Adwaita Sans" 13px 620; caption: "Adwaita Sans" 11.5px 480
+    title: "Adwaita Sans" 15px 680; big: "Adwaita Sans" 26px 720; mono: "Adwaita Mono" 12px
     glyph: "Material Symbols Rounded" 20px
   }
-  motion { spatial: spring(900, 1); effects: spring(1200, 1); bouncy: spring(420, 0.7) }
+  motion { spatial: spring(620, 0.86); effects: spring(1200, 1); bouncy: spring(420, 0.7) }
   elevation {
     md: 0 2px 8px $shadow.alpha(0.16)
-    lg: 0 6px 20px $shadow.alpha(0.2), 0 1px 2px $shadow.alpha(0.14)
-    xl: 0 14px 40px $shadow.alpha(0.28), 0 1px 3px $shadow.alpha(0.16)
+    lg: 0 0 1px $shadow.alpha(0.5), 0 3px 8px $shadow.alpha(0.12), 0 14px 36px $shadow.alpha(0.24)
+    xl: 0 0 1px $shadow.alpha(0.5), 0 4px 12px $shadow.alpha(0.12), 0 24px 64px $shadow.alpha(0.32)
   }
-  // three steps: the bar and the dock, a panel, and a card on a panel
-  strip:            $surface
-  panel:            $surface_container
-  card:             dark ? $surface_highest : $surface_lowest
+  white:            #ffffff
+  // the glass: the bar's and the dock's, a panel's, and a card's on a panel
+  strip:            dark ? $surface_lowest.alpha(0.38) : $surface_lowest.alpha(0.46)
+  panel:            dark ? $surface_low.alpha(0.6) : $surface_lowest.mix($fg, 0.035).alpha(0.66)
+  card:             dark ? $white.alpha(0.08) : $white.alpha(0.56)
+  // a level's filled part, and the symbol on it
+  fill:             dark ? $white.alpha(0.92) : $white
+  on_fill:          $shadow.alpha(0.72)
+  // its edge, lit from above
+  lit:              dark ? $white.alpha(0.24) : $white.alpha(0.85)
+  unlit:            dark ? $white.alpha(0.07) : $white.alpha(0.25)
+  edge:             dark ? $white.alpha(0.1) : $white.alpha(0.5)    // a card's
   surface.hi:       $surface.mix($fg, 8%)
-  fg.muted:         $fg.alpha(0.72)
-  fg.faint:         $fg.alpha(0.42)
+  fg.muted:         $fg.alpha(0.66)
+  fg.faint:         $fg.alpha(0.36)
   accent.hover:     $accent.mix($on_accent, 8%)
-  accent.container: $accent.alpha(0.2)
-  border:           $fg.alpha(0.08)
+  accent.container: $accent.alpha(dark ? 0.3 : 0.16)
+  border:           $fg.alpha(0.09)
 }
 
 use tokens desktop
-use palette material(seed: seed ?? #4b8b6f, dark: dark, contrast: system.contrast)
+use palette scheme
+
+// how far the compositor blurs what is behind the glass
+export let frost = 32

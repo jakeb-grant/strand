@@ -1,7 +1,8 @@
 // dock.strand: the dock at the bottom of every monitor: the app grid's button,
-// the apps kept in dock.toml, then whatever else is running. A click opens an
-// app, goes to its window, or steps through several; a middle click opens
-// another window; a right click has the rest. Drag a kept icon to move it.
+// the apps kept in dock.toml, then whatever else is running. Icons grow under
+// the pointer. A click opens an app, goes to its window, or steps through
+// several; a middle click opens another window; a right click has the rest.
+// Drag a kept icon to move it.
 
 export state pins from "dock.toml" { apps: [text] = ["firefox", "org.gnome.Nautilus", "org.gnome.Console"] }
 
@@ -10,72 +11,112 @@ let kept = pins.apps.filter(id => apps.all.get(id) != null)
 let running = windows.all.map(w => app_of(w)).distinct().filter(id => !kept.contains(id))
 
 let size = settings.prefs.dock_icon
-let pad = 8                      // around an icon
+let zoom = settings.prefs.dock_zoom
+let tall = size + 20             // the glass
+let split_at = 13                // the room of the line before the running apps
 
 fn app_of(w: Window) -> text { w.app?.id ?? w.app_id }
 
-keyframes hop { 0%, 100% { y: 0 }; 40% { y: -12 }; duration: 480ms }
+keyframes hop { 0%, 100% { y: 0 }; 40% { y: -16 }; duration: 520ms }
 
 bar Dock {
-  edge: bottom; height: size + 24; margin: 0, 0, $space.2, 0; exclusive: settings.prefs.dock_reserve
+  edge: bottom; height: size * zoom + 34; margin: 0, 0, 6, 0; exclusive: settings.prefs.dock_reserve ? tall + 2 : 0
   bg: $strip.alpha(0); hit: none   // beside the dock, clicks reach the window behind
   // with more apps than fit, every icon shrinks
-  let room = (screen.width - 80) / (kept.len + running.len + 1)
-  let cell = min(size + pad * 2, max(room, 28))
-  row { grow: 1; justify: center; hit: none
-    row { height: size + 24; pad: 0, $space.2; radius: $radius.xl; align: center
-      bg: $strip; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.lg
-      row { width: cell; height: size + 24; align: center; justify: center; cursor: pointer; tooltip: "Apps"
-        on click { panels.asked = screen.name; launcher.open = !launcher.open }
-        row { id: tile; size: cell - pad * 2; radius: $radius.md; align: center; justify: center; bg: $accent.container; color: $accent
-          when launcher.open && screen.name == panels.monitor { bg: $accent; color: $on_accent }
-          Sym "apps" { sized: 26 }
+  let count = kept.len + running.len + 1
+  let cell = min(size + 10, max((screen.width - 80) / count, 26))
+  let gap = running.len > 0 && kept.len > 0 ? split_at : 0
+  // where the pointer is along the icons as they lie at rest, 0 at the first one's left edge
+  let rest = cell * count + gap
+  let near = floor.pointer == null ? null : (floor.pointer?.x ?? 0) - (screen.width - rest) / 2
+  stack { id: floor; width: 100%; height: 100%; align: end; hit: none
+    row { width: 100%; justify: center; hit: none
+      row { height: tall; pad: 0, $space.2; radius: $radius.xl; align: end; color: $fg; font: $font.ui
+        x: leaning(near, cell, rest) ~ $motion.spatial
+        bg: $strip; blur: theme.frost; border: 1, linear(180deg, $lit, $unlit); shadow: $elevation.lg
+        Swell { near: near; centre: cell * 0.5; cell: cell; tip: "Apps"
+          on click { panels.asked = screen.name; launcher.open = !launcher.open }
+          let lit = launcher.open && screen.name == panels.monitor
+          row { width: 100%; height: 100%; radius: 12; corners: squircle; align: center; justify: center; color: $white; scale: 0.87
+            bg: linear(180deg, $accent.mix($white, lit ? 0 : 0.24), lit ? $accent.mix($shadow, 0.2) : $accent); shadow: 0 2px 5px $shadow.alpha(0.24)
+            border: 1, linear(180deg, $white.alpha(0.4), $white.alpha(0))
+            canvas { width: 100%; height: 100%; draw: (c) => {
+              for x in [0.29, 0.5, 0.71] { for y in [0.29, 0.5, 0.71] { c.circle(c.width * x, c.height * y, c.width * 0.068); c.fill($white) } }
+            } }
+          }
         }
-      }
-      row { align: center
-        on drop(id: text, at: int) { pins.apps = moved(id, at) }
-        for id in kept key id { DockIcon id { cell: cell; pinned: true } }
-      }
-      if running.len > 0 {
-        if kept.len > 0 { box { width: 1; height: size - 12; margin: 0, 5; bg: $fg.alpha(0.14) } }
-        for id in running key id { DockIcon id { cell: cell } }
+        row { align: end
+          on drop(id: text, at: int) { pins.apps = moved(id, at) }
+          for id in kept key id { DockIcon id { near: near; cell: cell; pinned: true } }
+        }
+        if running.len > 0 {
+          if kept.len > 0 { row { width: split_at; height: tall; align: center; justify: center; box { width: 1; height: size * 0.8; bg: $fg.alpha(0.18) } } }
+          for id in running key id { DockIcon id { near: near; cell: cell } }
+        }
       }
     }
   }
 }
 
-component DockIcon(id: text, cell: float = 60, pinned: bool = false) {
+let reach = 2.5                  // how many icons off the pointer still lifts one
+
+// how much an icon grows with the pointer `away` from its middle
+fn swell(away: float, cell: float) -> float {
+  (zoom - 1) * (1 + cos(clamp(away.abs() / (cell * reach), 0, 1) * 180deg)) / 2
+}
+
+// what the icons on one side of the pointer grow by together, with `room` icons there
+fn grown(room: float) -> float {
+  let r = clamp(room, 0, reach)
+  (zoom - 1) * size * (r + reach / 3.1416 * sin(r / reach * 180deg)) / 2
+}
+
+// the row grows from its middle, so near an end it is moved to keep the icon
+// under the pointer where it is
+fn leaning(near: float?, cell: float, rest: float) -> float {
+  let at = near ?? 0
+  near == null ? 0 : (grown((rest - at) / cell) - grown(at / cell)) / 2
+}
+
+// an icon's place in the dock, which widens as it grows; what it holds fills it
+component Swell(near: float?, centre: float, cell: float, tip: text = "") {
+  let by = 1 + (near == null ? 0 : swell((near ?? 0) - centre, cell))
+  let icon = min(size, cell - 6)
+  row { width: cell - icon + icon * by ~ $motion.spatial; height: icon * by + 10 ~ $motion.spatial; pad: 0, 0, 10, 0
+    align: start; justify: center; cursor: pointer; tooltip: tip
+    box { size: icon * by ~ $motion.spatial; slot }
+  }
+}
+
+component DockIcon(id: text, near: float?, cell: float = 60, pinned: bool = false) {
   state menu = false
+  let at = (kept + running).index_of(k => k == id) ?? 0
   let app = apps.all.get(id)
   let wins = windows.all.filter(w => app_of(w) == id)
   let on = wins.any(w => w.focused)
   let name = app?.name ?? wins.first?.title ?? id
 
-  stack { width: cell; height: size + 24; cursor: pointer; tooltip: menu ? "" : name
-    enter { opacity: 0; scale: 0.5 }
+  stack { align: end; enter { opacity: 0; scale: 0.5 }
     when pinned { drag: id }
-    on click {
-      play hop
-      // the window after the focused one, round to the first; none open: the app
-      let at = wins.index_of(w => w.focused) ?? -1
-      if wins.len == 0 { app?.launch() } else { (wins[at + 1] ?? wins.first)?.focus() }
-    }
-    on middle { play hop; app?.launch() }
-    on secondary { menu = true }
-    row { width: 100%; height: 100%; align: center; justify: center
-      image app?.icon ?? wins.first?.icon ?? "application-x-executable" { size: cell - pad * 2
-        y: self.hover || menu ? -5 : 0 ~ $motion.bouncy
+    Swell { near: near; centre: cell * (at + 1.5) + (pinned || kept.len == 0 ? 0 : split_at); cell: cell; tip: menu ? "" : name
+      on click {
+        play hop
+        // the window after the focused one, round to the first; none open: the app
+        let front = wins.index_of(w => w.focused) ?? -1
+        if wins.len == 0 { app?.launch() } else { (wins[front + 1] ?? wins.first)?.focus() }
       }
+      on middle { play hop; app?.launch() }
+      on secondary { menu = true }
+      image app?.icon ?? wins.first?.icon ?? "application-x-executable" { width: 100%; height: 100% }
     }
-    // running: a dot for each window, up to three; the focused app's is long
-    row { width: 100%; height: size + 20; align: end; justify: center; gap: 3; hit: none
-      for w in wins.take(3) { box { height: 4; width: on && wins.len == 1 ? 16 : w.focused ? 12 : 4; radius: full; enter: popin(0)
-        bg: w.urgent ? $orange : on ? $accent : $fg.alpha(0.5)
+    // running: a dot for each window, up to three; the focused app's is lit
+    row { width: 100%; height: 7; align: start; justify: center; gap: 3; hit: none
+      for w in wins.take(3) { box { size: 4; radius: full; enter: popin(0)
+        bg: w.urgent ? $orange : on ? $fg.alpha(0.95) : $fg.alpha(0.42)
       } }
     }
     popup { open: <-> menu; anchor: top; enter { opacity: 0; y: 6 }
-      col { width: 248; pad: $space.2; radius: $radius.lg; bg: $panel; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.lg
-        on click { menu = false }
+      Menu { on click { menu = false }
         Heading name
         for w in wins.take(8) { Line w.title { glyph: w.focused ? "radio_button_checked" : "web_asset"; on click { w.focus(); propagate() } } }
         if wins.len > 0 { Rule }

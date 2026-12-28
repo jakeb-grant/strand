@@ -14,8 +14,16 @@ follows.
 That is the shell you build in the
 [guide](https://strand.jacobgrant.dev/guide/index.html).
 [The gallery](https://strand.jacobgrant.dev/gallery.html) has four
-complete shells to copy, from [`examples/`](examples). A first bar takes
-eight lines:
+complete shells to copy, from [`examples/`](examples), and films of them
+in use:
+
+| [![A dark glass launcher over dunes, open on a playing song](site/assets/gallery/island-small.jpg)](https://strand.jacobgrant.dev/gallery.html#island) | [![A desktop with a dock and two windows over a bright wallpaper](site/assets/gallery/desktop-small.jpg)](https://strand.jacobgrant.dev/gallery.html#desktop) |
+|---|---|
+| [Island](https://strand.jacobgrant.dev/gallery.html#island): a pill that opens into everything else | [Desktop](https://strand.jacobgrant.dev/gallery.html#desktop): a bar, a dock and a control centre |
+| [![A dark frame with a drawer of settings open beside two windows](site/assets/gallery/rail-small.jpg)](https://strand.jacobgrant.dev/gallery.html#rail) | [![The time in huge black figures beside a red disc](site/assets/gallery/pocket-small.jpg)](https://strand.jacobgrant.dev/gallery.html#pocket) |
+| [Rail](https://strand.jacobgrant.dev/gallery.html#rail): a frame round the screen, for niri | [Pocket](https://strand.jacobgrant.dev/gallery.html#pocket): a poster of the time, in one file |
+
+A first bar takes eight lines:
 
 ```
 bar Top {

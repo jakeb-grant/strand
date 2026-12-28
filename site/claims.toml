@@ -3367,7 +3367,7 @@ proof  = "crates/strand-compiler/tests/focus.rs::a_display_slider_ignores_its_ke
 [[claim]]
 page   = "site/how-to/keys.md"
 text   = "A pointer's click runs `on activate` only on a `list`'s row"
-source = ['crates/strand-render/src/input.rs "let activate = if event == NodeEvent::Click { list_row(scene.tree(), &under)"', '''crates/strand-compiler/src/schema/builtin.schema "/// `input` and pages a `scroll` or `list`. A pointer's click runs it only on a"''']
+source = ['crates/strand-render/src/input.rs "let activate = if event == NodeEvent::Click && !slid {"', '''crates/strand-compiler/src/schema/builtin.schema "/// `input` and pages a `scroll` or `list`. A pointer's click runs it only on a"''']
 proof  = "crates/strand-compiler/tests/focus.rs::a_pointers_click_runs_no_activate_off_a_list_row"
 
 [[claim]]
@@ -4661,7 +4661,7 @@ proof  = "scripts/release/test-install.sh (CI's package job) installs with --fro
 page   = "site/gallery.md"
 text   = "Four complete shells to run, copy and change."
 source = ['crates/strand-dev/tests/gallery.rs "fn every_shell_of_the_gallery_checks"', "examples/island/island.strand", "examples/desktop/bar.strand", "examples/rail/rail.strand", "examples/pocket/shell.strand"]
-proof  = "crates/strand-dev/tests/gallery.rs::every_shell_of_the_gallery_checks: each folder has no error, no warning and is formatted; each run under eval and headless sway, 2026-12-25"
+proof  = "crates/strand-dev/tests/gallery.rs::every_shell_of_the_gallery_checks: each folder has no error, no warning and is formatted; each run under eval, Island and Desktop on Hyprland and in the lock VM, Rail on niri, 2026-12-28"
 
 [[claim]]
 page   = "site/gallery.md"
@@ -4683,9 +4683,27 @@ proof  = "seen: the four shells drawn by eval without the font, 2026-12-25; an i
 
 [[claim]]
 page   = "site/gallery.md"
-text   = "one file of 339 lines"
+text   = "one file of about 400 lines"
 source = ['examples/pocket/shell.strand "// pocket: a whole shell in one file."']
-proof  = "wc -l examples/pocket/shell.strand"
+proof  = "wc -l examples/pocket/shell.strand: 409, 2026-12-28"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "It comes with four wallpapers, each in light and dark"
+source = ['examples/desktop/settings.toml "# One of wallpapers/ by name (dawn, lagoon, iris, ember), or the path of a"', "examples/desktop/wallpaper.strand"]
+proof  = "examples/desktop/wallpapers: a -light and a -dark picture for each of the four"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "Where the compositor can't, they are drawn less see-through"
+source = ['crates/strand/src/run/shell.rs "draws its tint fallback (alpha + 0.15; `blur_fallback: none` turns it off)"']
+proof  = "Island on sway in the lock VM warns and draws the tint; on Hyprland 0.57 nested, Island and Desktop are blurred, 2026-12-28"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "the rail turns into one while"
+source = ['examples/rail/gauge.strand "wheel changes one, the rail becomes a scale from its foot to its top, lit to the level,"']
+proof  = "the film, from 9 s, drawn by eval from examples/rail"
 
 [[claim]]
 page   = "site/gallery.md"

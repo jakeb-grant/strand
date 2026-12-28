@@ -1994,3 +1994,76 @@ expect visible #line_heard
     assert!(drawn_last(&t, "pct_set"));
     assert!(drawn_last(&t, "line_heard"));
 }
+
+/// (gallery-polish) `on screen` takes the screen's points and routes them
+/// as a compositor does: to the surface in front there that takes input,
+/// through a `hit: none` one, off every surface where there is none, and
+/// a held button keeps the surface it went down on.
+#[test]
+fn a_pointer_on_the_screen_goes_to_the_surface_in_front() {
+    let t = go(r##"id = "on-screen"
+screen = { width = 300, height = 200, scale = 1.0 }
+
+=== shell.strand
+panel Wall { layer: background; anchor: top_left; width: 300; height: 150
+  box { width: 100%; height: 100%; bg: #102030; when hover { bg: #203040 } }
+}
+bar Top { height: 30; hit: none; bg: #00000000
+  row { height: 30; align: center; hit: none
+    box { id: chip; width: 40; height: 30; bg: #ff0000; when hover { bg: #aa0000 } }
+  }
+}
+panel Card { layer: overlay; anchor: top_left; margin: 100, 0, 0, 20; width: 80; height: 40
+  box { id: card; width: 80; height: 40; bg: #00ff00; when hover { bg: #00aa00 } }
+}
+
+=== steps
+rest
+pointer 10,10 on screen
+frames 1
+pointer 200,10 on screen
+frames 1
+pointer 30,140 on screen
+frames 1
+pointer 200,140 on screen
+frames 1
+pointer 200,190 on screen
+frames 1
+drag 30,140 -> 200,140 over 100 on screen
+frames 1
+pointer 200,140 on screen
+frames 2
+"##);
+    let name = |s: u32| {
+        let s = t.surfaces.iter().find(|x| x.id == s).unwrap();
+        s.label.clone()
+    };
+    let mut seen: Vec<(Option<String>, [f32; 2])> = Vec::new();
+    for f in &t.frames {
+        let at = f.ptr.as_ref().map(|p| (Some(name(p.s)), p.at));
+        let at = at.unwrap_or((None, [0.0, 0.0]));
+        if seen.last() != Some(&at) {
+            seen.push(at);
+        }
+    }
+    let on = |n: &str, x: f32, y: f32| (Some(n.to_string()), [x, y]);
+    let has = |p: &(Option<String>, [f32; 2])| seen.contains(p);
+    assert!(has(&on("bar Top", 10.0, 10.0)), "{seen:?}");
+    // The bar lets it through beside the chip, onto nothing: the panels
+    // start under the bar.
+    assert_eq!(seen[2].0, None, "{seen:?}");
+    assert!(has(&on("panel Card", 10.0, 10.0)), "{seen:?}");
+    assert!(has(&on("panel Wall", 200.0, 110.0)), "{seen:?}");
+    // The drag stays on the card it began on, past its edge (a frame is
+    // painted as the card's hover ends there).
+    let past = seen
+        .iter()
+        .any(|(s, at)| s.as_deref() == Some("panel Card") && at[0] > 80.0);
+    assert!(past, "{seen:?}");
+    // Let go, it is on what is there.
+    assert_eq!(
+        seen.last(),
+        Some(&on("panel Wall", 200.0, 110.0)),
+        "{seen:?}"
+    );
+}

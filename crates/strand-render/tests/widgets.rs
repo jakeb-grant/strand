@@ -9,7 +9,7 @@ mod common;
 
 use common::*;
 use strand_render::widgets::Caret;
-use strand_render::{Flag, InputScene, Intent, Renderer, Router};
+use strand_render::{Flag, InputScene, Intent, NodeEvent, Renderer, Router};
 use strand_scene::input::button;
 use strand_scene::*;
 
@@ -598,6 +598,56 @@ fn a_slider_follows_a_drag_and_writes_its_value() {
     out.extend(router.handle(&motion(s, x + 40.0, y), &mut r));
     out.extend(router.handle(&press(s, x + 40.0, y, ButtonState::Released), &mut r));
     assert!(writes(&out, c.dragged).is_empty(), "{out:?}");
+}
+
+/// (gallery-polish) A drag of a slider in a list's row is the slider's: its
+/// release does not activate the row (a volume's row whose Return mutes it
+/// muted on every drag). A click beside the slider still does.
+#[test]
+fn a_slider_dragged_in_a_list_row_does_not_activate_the_row() {
+    let mut r = renderer();
+    let mut b = Builder::default();
+    let col = panel(&mut b, 220.0, 120.0);
+    let list = b.node(NodeKind::List, Some(col), vec![(Prop::Width, num(200.0))]);
+    let row = b.node(
+        NodeKind::Col,
+        Some(list),
+        vec![(Prop::Width, num(200.0)), (Prop::Height, num(80.0))],
+    );
+    let slider = b.node(
+        NodeKind::Slider,
+        Some(row),
+        vec![
+            (Prop::Width, num(200.0)),
+            (Prop::Value, num(0.5)),
+            (Prop::TwoWay, PropValue::List(vec![kw("value")])),
+        ],
+    );
+    let (root, _buf) = show(&mut r, b.diff);
+    let mut router = Router::new();
+    let s = SurfaceId(1);
+    router.attached(s, root);
+    let activated = |out: &[Intent]| {
+        out.iter().any(
+            |m| matches!(m, Intent::Event { node, event: NodeEvent::Activate } if *node == row),
+        )
+    };
+    let sb = r.boxes(s).unwrap().rects[&slider];
+    let rb = r.boxes(s).unwrap().rects[&row];
+    let y = sb.y + sb.h / 2.0;
+    let mut out = router.handle(&press(s, sb.x + 40.0, y, ButtonState::Pressed), &mut r);
+    out.extend(router.handle(&motion(s, sb.x + 120.0, y), &mut r));
+    out.extend(router.handle(&press(s, sb.x + 120.0, y, ButtonState::Released), &mut r));
+    assert!(
+        !writes(&out, slider).is_empty(),
+        "the slider moved: {out:?}"
+    );
+    assert!(!activated(&out), "{out:?}");
+    // Beside it, a click is the row's.
+    let below = rb.y + rb.h - 5.0;
+    let mut out = router.handle(&press(s, rb.x + 40.0, below, ButtonState::Pressed), &mut r);
+    out.extend(router.handle(&press(s, rb.x + 40.0, below, ButtonState::Released), &mut r));
+    assert!(activated(&out), "{out:?}");
 }
 
 /// (slider-shape) Sliders 200 wide at half, each with the shape props

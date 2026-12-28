@@ -676,7 +676,9 @@ impl TypeTable {
                     | (Color, Paint)
                     | (Text, Path)
                     | (Path, Text)
-                    | (Int | Float | Length | Percent, Insets | Corners)
+                    // Corners are a share of the box; insets have no share.
+                    | (Int | Float | Length, Insets)
+                    | (Int | Float | Length | Percent, Corners)
                     | (Shadow, Shadow)
             ),
             _ => false,

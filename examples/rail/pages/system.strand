@@ -1,8 +1,10 @@
 // system.strand: the drawer's System page: the battery, the brightness of the screen and the
-// keyboard, the power profile, light or dark, the rail's side, and the commands that lock,
+// keyboard, the power profile, light or dark, the rail's side, the accent, and the commands that lock,
 // sleep or end the session. Left and Right change a row's level or choice; Enter runs a
 // command.
 
+let wide = theme.drawer_w - 64
+let accents = rail.prefs.accents
 let looks: [Look] = [auto, light, dark]
 let show_profile = power.available && power.profiles.len > 1
 let look_at = (brightness.available ? 1 : 0) + (keyboard_lit ? 1 : 0) + (show_profile ? 1 : 0)
@@ -21,16 +23,17 @@ component SystemPage {
       }
       if i == look_at { rail.prefs.look = looks.skip(clamp((looks.index_of(l => l == rail.prefs.look) ?? 0) + by, 0, 2).round()).first ?? auto }
       if i == look_at + 1 { rail.prefs.side = by < 0 ? left : right }
+      if i == look_at + 2 { rail.prefs.accent = accents.skip(clamp((accents.index_of(a => a == rail.prefs.accent) ?? 0) + by, 0, accents.len - 1).round()).first ?? rail.prefs.accent }
     }
     if battery.present { Charge }
-    list { id: rows; focus: true; selected_index: 0; grow: 1; width: 100%; gap: 4; wrap: true
+    list { id: rows; focus: true; selected_index: 0; grow: 1; width: 100%; gap: 5; wrap: true
       if brightness.available {
         Level "Screen" { glyph: "light_mode"; value: brightness.level
-          Bar { slider { value: <-> brightness.level; range: 0.02, 1; width: 100%; track_width: 6; knob: 14; track: theme.lift; color: $accent } } }
+          Scale brightness.level { wide: wide; tall: 18; slider { value: <-> brightness.level; range: 0.02, 1; width: 100%; height: 100%; knob: 0; color: $fg.alpha(0); track: $fg.alpha(0) } } }
       }
       if keyboard_lit {
         Level "Keyboard light" { glyph: "keyboard"; value: brightness.keyboard
-          Bar { slider { value: <-> brightness.keyboard; width: 100%; track_width: 6; knob: 14; track: theme.lift; color: $accent } } }
+          Scale brightness.keyboard { wide: wide; tall: 13; slider { value: <-> brightness.keyboard; width: 100%; height: 100%; knob: 0; color: $fg.alpha(0); track: $fg.alpha(0) } } }
       }
       if show_profile {
         Pick "Power" { glyph: "bolt"
@@ -41,8 +44,12 @@ component SystemPage {
       Pick "Rail" { glyph: theme.on_left ? "dock_to_right" : "dock_to_left"
         Option "Left" { on: theme.on_left; on click { rail.prefs.side = left } }
         Option "Right" { on: !theme.on_left; on click { rail.prefs.side = right } } }
+      Pick "Accent" { glyph: "palette"
+        for a in accents key hex(a) { box { id: dab; width: 26; height: 26; radius: full; cursor: pointer; border: 2.5, a == rail.prefs.accent ? $fg.alpha(0.9) : $fg.alpha(0); bg: $fg.alpha(0)
+          box { width: 18; height: 18; x: 4; y: 4; radius: full; bg: a; scale: (dab.hover ? 1.15 : 1) ~ 90ms }
+          on click { rail.prefs.accent = a } } } }
       for c in leave.commands key c.id {
-        Item (leave.armed == c.id ? c.name + "? Enter again" : c.name) { glyph: c.glyph; warn: leave.armed == c.id
+        Item (leave.armed == c.id ? c.name + "? Enter again" : c.name) { glyph: c.glyph; tight: true; warn: leave.armed == c.id
           on activate { leave.ask = c.id } }
       }
     }
@@ -50,30 +57,31 @@ component SystemPage {
 }
 
 component Charge {
-  row { width: 100%; pad: 12, 14; gap: 14; align: center; radius: 16; corners: squircle; bg: theme.fill
-    stack { width: 54; height: 54; align: center; justify: center; shrink: 0
-      arc { width: 54; height: 54; value: battery.percent; stroke: 6, battery.percent <= 0.15 && !battery.charging ? $error : $accent; track: theme.lift }
-      Symbol battery.charging ? "bolt" : "battery_horiz_075" { size: 20 }
+  let low = battery.percent <= 0.15 && !battery.charging
+  row { width: 100%; pad: 14, 18; gap: 18; align: center; radius: 16; corners: squircle; bg: theme.fill
+    stack { width: 72; height: 72; align: center; justify: center; shrink: 0
+      arc { width: 72; height: 72; value: battery.percent ~ theme.slide_out; stroke: 11, low ? $error : $accent { dash: 2, 3; cap: butt }; track: theme.mark }
+      Symbol battery.charging ? "bolt" : "battery_horiz_075" { size: 24; color: $fg.alpha(0.8) }
     }
-    col { grow: 1; shrink: 1; gap: 1
-      text pct(battery.percent) { font: theme.ui 20px 700 }
+    col { grow: 1; shrink: 1; gap: 2
+      text num(battery.percent * 100, 0) { font: theme.mono 34px 450; height: 40; roll: true }
       text (battery.charging ? (battery.time_left != null ? dur(battery.time_left ?? 0s) + " until full" : "Charging")
-        : battery.on_battery && battery.time_left != null ? dur(battery.time_left ?? 0s) + " left" : battery.on_battery ? "On battery" : "Plugged in") { color: theme.quiet; ellipsis: end; font: theme.ui 12px 500 }
+        : battery.on_battery && battery.time_left != null ? dur(battery.time_left ?? 0s) + " left" : battery.on_battery ? "On battery" : "Plugged in") { color: theme.quiet; ellipsis: end; font: theme.ui 13px 480 }
     }
   }
 }
 
 // a row of a few choices
 component Pick(title: text, glyph: text) {
-  row { id: pk; width: 100%; min_height: 44; pad: 6, 8, 6, 12; gap: 10; align: center; radius: 12; corners: squircle
+  row { id: pk; width: 100%; min_height: 48; pad: 6, 10, 6, 16; gap: 12; align: center; radius: 16; corners: squircle
     bg: (drawer.open && pk.selected ? theme.lift : theme.fill) ~ 90ms
-    Symbol glyph { color: $fg.alpha(0.85) }
-    text title { grow: 1; shrink: 1; ellipsis: end }
+    Symbol glyph { size: 22; color: $fg.alpha(0.85) }
+    text title { grow: 1; shrink: 1; ellipsis: end; font: theme.ui 13.5px 560 }
     row { gap: 2; shrink: 0; slot }
   }
 }
 component Option(name: text, on: bool) {
-  text name { id: o; height: 28; pad: 0, 10; radius: 9; align: center; cursor: pointer; font: theme.ui 12px 650
+  text name { id: o; height: 32; pad: 0, 11; radius: 10; align: center; cursor: pointer; font: theme.ui 12.5px 620
     bg: (on ? $accent : o.hover ? theme.lift : $fg.alpha(0)) ~ 120ms
     color: on ? $on_accent : theme.quiet
   }

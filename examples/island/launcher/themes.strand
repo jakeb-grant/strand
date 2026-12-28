@@ -41,8 +41,8 @@ let shipped: [Theme] = [
     orange: #d08770, yellow: #ebcb8b, green: #a3be8c, cyan: #8fbcbb, blue: #81a1c1, pink: #b48ead),
 ]
 export state look from "look.toml" {
-  theme: text = "Catppuccin Mocha"
-  wallpaper: path = ""            // none: whatever draws your wallpaper now goes on doing so
+  theme: text = "Gruvbox"
+  wallpaper: path = "wallpapers/dunes.jpg"  // "" for none: whatever draws yours now goes on doing so
   mine: [Theme] = []
 }
 let all_themes = shipped + look.mine
@@ -92,18 +92,16 @@ component ThemeRow(m: Match<Theme>) {
   Row {
     on activate { look.theme = m.item.name }
     if on { Glyph "check" { on: true } } else {
-      row { width: 20; shrink: 0; justify: center
-        row { width: 14; height: 14; radius: full; clip: true; border: 1, $fg.alpha(0.2)
-          box { width: 7; height: 14; bg: m.item.base }
-          box { width: 7; height: 14; bg: m.item.accent }
-        }
+      row { width: ui.tile; height: ui.tile; radius: 8; corners: squircle; clip: true; shrink: 0; border: 1, $fg.alpha(0.16)
+        box { width: 13; height: ui.tile; bg: m.item.base }
+        box { width: 13; height: ui.tile; bg: m.item.accent }
       }
     }
     text m.item.name { color: $fg; marks: m.ranges; mark_color: $accent; grow: 1; ellipsis: end }
     if on { Aside "in use" }
     row { gap: 4; shrink: 0; align: center
       for c in [m.item.base, m.item.blue, m.item.red, m.item.green, m.item.yellow, m.item.third] key c {
-        box { width: 12; height: 12; radius: full; bg: c; border: 1, $fg.alpha(0.25) }
+        box { width: 13; height: 13; radius: full; bg: c; border: 1, $fg.alpha(0.18) }
       }
     }
   }
@@ -113,7 +111,7 @@ component WallRow(m: Match<File>) {
   let on = m.item.path == look.wallpaper
   Row {
     on activate { look.wallpaper = m.item.path }
-    image m.item.path { width: 40; height: 24; radius: 4; fit: cover; clip: true }
+    image m.item.path { width: 46; height: 28; radius: 7; corners: squircle; fit: cover; clip: true }
     text wall_name(m.item.path) { color: $fg; marks: m.ranges; mark_color: $accent; grow: 1; ellipsis: end }
     if on { Aside "in use" }
   }
@@ -143,12 +141,12 @@ component ThemePane(t: Theme) {
     Detail join(" · ", t.dark ? "Dark" : "Light", t.name == look.theme ? "in use" : null)
     spacer {}
     row { gap: 14; align: center
-      row { radius: 6; clip: true; shrink: 0; border: 1, $fg.alpha(0.12)
-        for c in [t.base, t.raised, t.high, t.line, t.soft, t.text].distinct() key c { box { width: 20; height: 20; bg: c } }
+      row { radius: 8; corners: squircle; clip: true; shrink: 0; border: 1, $fg.alpha(0.12)
+        for c in [t.base, t.raised, t.high, t.line, t.soft, t.text].distinct() key c { box { width: 24; height: 24; bg: c } }
       }
       row { gap: 6
         for c in [t.red, t.orange, t.yellow, t.green, t.cyan, t.blue, t.second, t.third, t.pink].distinct() key c {
-          box { width: 18; height: 18; radius: full; bg: c }
+          box { width: 22; height: 22; radius: full; bg: c }
         }
       }
     }
@@ -160,18 +158,18 @@ component Desk(picture: path) {
   let total = max(screens.all.sum(s => s.width), 1)
   let tallest = screens.all.sort_by(s => -s.height).first?.height ?? 1080
   // as wide as the pane, or as low as leaves room for the name and the colours
-  let room = min(launcher.pane_box_w - launcher.list_w - 1 - 16 - 40 - (screens.all.len - 1) * 8, 104 * total / max(tallest, 1))
+  let room = min(launcher.pane_box_w - launcher.list_w - 14 - 44 - (screens.all.len - 1) * 8, 140 * total / max(tallest, 1))
   row { gap: 8; align: end; justify: center
     for s in screens.all key s.name {
       let w = room * s.width / total
       col { gap: 5; shrink: 0; align: center
-        stack { width: w; height: w * s.height / s.width; radius: 6; clip: true; shrink: 0; align: start
-          bg: $surface; border: 1, $fg.alpha(0.14)
-          shadow: 0 4px 12px $shadow.alpha(0.3)
+        stack { width: w; height: w * s.height / s.width; radius: 12; corners: squircle; clip: true; shrink: 0; align: start
+          bg: $surface; border: 1, $fg.alpha(0.18)
+          shadow: 0 6px 18px $shadow.alpha(0.35)
           if picture != "" { image picture { width: w; height: w * s.height / s.width; fit: cover } }
           // the island on it, in proportion
-          row { width: w; height: 9; justify: center; align: end
-            box { width: w * 0.42; height: 5; radius: 2; bg: $surface_lowest }
+          row { width: w; height: 11; justify: center; align: end
+            box { width: w * 0.42; height: 7; radius: full; bg: $surface_lowest }
           }
         }
         text s.name { color: $fg.alpha(0.4); font: mono 10px 500 }

@@ -13,21 +13,21 @@ component NotesPage {
       on click { notifications.dnd = !notifications.dnd }
       Switch notifications.dnd }
     if waiting.len == 0 { Empty "notifications_none" { line: "Nothing is waiting for you" } }
-    list { id: rows; focus: true; selected_index: 0; grow: waiting.len == 0 ? 0 : 1; width: 100%; gap: 6; wrap: true
+    list { id: rows; focus: true; selected_index: 0; grow: waiting.len == 0 ? 0 : 1; width: 100%; gap: 8; wrap: true
       for n in waiting key n.id {
-        row { id: it; width: 100%; pad: 10, 12; gap: 12; radius: 12; corners: squircle; cursor: pointer
+        row { id: it; width: 100%; pad: 14, 16; gap: 14; radius: 16; corners: squircle; cursor: pointer
           bg: (it.hover || (drawer.open && it.selected) ? theme.lift : theme.fill) ~ 90ms
           exit { opacity: 0; x: 40 }
           on activate { n.activate(); if n.can_activate { drawer.open = false } }
           on secondary { n.dismiss() }
-          Sender n { size: 28 }
+          Sender n { size: 36 }
           col { grow: 1; shrink: 1; gap: 2
             row { width: 100%; gap: 8
-              text n.app.name { grow: 1; shrink: 1; ellipsis: end; color: theme.quiet; font: theme.ui 11px 600 }
-              text n.time.format("%H:%M") { color: theme.faint; font: theme.ui 11px 500; shrink: 0 }
+              text n.app.name { grow: 1; shrink: 1; ellipsis: end; color: theme.quiet; font: theme.ui 12px 560 }
+              text n.time.format("%H:%M") { color: theme.faint; font: theme.mono 11.5px 500; shrink: 0 }
             }
-            text n.summary { ellipsis: end; font: theme.ui 13px 650 }
-            if n.body != "" { text n.body { markup: basic; max_lines: 3; ellipsis: end; color: theme.quiet; font: theme.ui 12px 450 } }
+            text n.summary { ellipsis: end; font: theme.ui 14px 650 }
+            if n.body != "" { text n.body { markup: basic; max_lines: 3; ellipsis: end; color: theme.quiet; font: theme.ui 13px 450 } }
           }
         }
       }

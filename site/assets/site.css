@@ -88,13 +88,15 @@ svg {
   max-width: 100%;
 }
 
-/* a shell of the gallery in use */
+/* a shell of the gallery in use, at the size of the film */
 video.clip {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r-box);
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  background: var(--raised-2);
+  box-shadow: 0 0 0 1px var(--line), 0 24px 60px -28px rgb(0 0 0 / 0.45);
 }
 
 a {
@@ -751,6 +753,102 @@ pre {
 
 .prose td code {
   white-space: nowrap;
+}
+
+/* ---- Gallery --------------------------------------------------------- */
+
+/* The page gives the contents column to the films, and its words keep
+   their measure. */
+@media (min-width: 1181px) {
+  .layout:has(video.clip) {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+  .layout:has(video.clip) > .aside {
+    display: none;
+  }
+}
+
+.prose:has(video.clip) {
+  max-width: 1120px;
+}
+
+/* Markdown puts a film in a paragraph of its own */
+.prose:has(video.clip) > :not(.shots, .table, :has(> video.clip)) {
+  max-width: var(--measure);
+}
+
+.prose:has(video.clip) > h2 {
+  font-size: 1.75rem;
+  margin-top: 3.2em;
+}
+
+.prose > h2 + p:has(> video.clip) {
+  margin-top: 1em;
+}
+
+.prose:has(video.clip) > .table {
+  max-width: 48rem;
+}
+
+/* moments of a film, or the four shells, side by side */
+.shots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.shots.four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 20px;
+  margin-top: 24px;
+}
+
+.shots figure {
+  margin: 0;
+}
+
+.shots a {
+  display: block;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.shots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-box);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.shots a:hover img {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.shots figcaption,
+.shots span {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.shots b {
+  display: block;
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.shots b + span {
+  margin-top: 2px;
+}
+
+@media (max-width: 720px) {
+  .shots,
+  .shots.four {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---- Code ------------------------------------------------------------ */
@@ -1540,6 +1638,12 @@ pre {
   color: var(--ink-2);
   font-size: var(--t-small);
   line-height: 1.45;
+}
+
+.home-main .shells {
+  margin-top: 72px;
+  padding-top: 40px;
+  border-top: 1px solid var(--line);
 }
 
 .home-main .note {

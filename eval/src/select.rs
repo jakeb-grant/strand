@@ -5,7 +5,8 @@
 //!   (`Instance::origin`), `[n]` its sibling index among copies;
 //! - `text("…")`: a node whose text is exactly that;
 //! - a kind path from a surface root, `bar>split>end>row>box[2]`, `[n]`
-//!   the index among siblings of that kind (from 0).
+//!   the index among siblings of that kind (from 0);
+//! - `screen`: in a pointer step's `on`, no node but the whole screen.
 //!
 //! A selector resolves against the nodes mounted when its step runs
 //! ([`NodeView`]); one that matches nothing is a typed error at the
@@ -27,6 +28,9 @@ pub enum Selector {
     },
     Text(String),
     Path(Vec<PathSeg>),
+    /// (gallery-polish) `screen`: a pointer step's points are the focused
+    /// screen's, and the surface is the one under them.
+    Screen,
 }
 
 /// One step of a kind path.
@@ -107,6 +111,9 @@ impl Selector {
                 .ok_or_else(|| format!("`{s}`: write `text(\"…\")`"))?;
             return Ok(Selector::Text(unescape(inner)));
         }
+        if s == "screen" {
+            return Ok(Selector::Screen);
+        }
         let mut segs = Vec::new();
         for part in s.split('>') {
             let (name, nth) = nth_suffix(part.trim())?;
@@ -151,6 +158,7 @@ impl Selector {
                 .filter(|n| n.text.as_deref() == Some(t))
                 .map(|n| n.node)
                 .collect(),
+            Selector::Screen => Vec::new(),
             Selector::Path(segs) => {
                 let get = |id: NodeId| nodes.iter().find(|n| n.node == id);
                 let pick = |cands: &[NodeId], seg: &PathSeg| -> Vec<NodeId> {
@@ -218,6 +226,7 @@ impl fmt::Display for Selector {
                 Ok(())
             }
             Selector::Text(t) => write!(f, "text({t:?})"),
+            Selector::Screen => f.write_str("screen"),
             Selector::Path(segs) => {
                 for (i, s) in segs.iter().enumerate() {
                     if i > 0 {

@@ -153,7 +153,7 @@ use crate::select::Selector;
 use crate::steps::{
     Button, ExpectKind, Intention, KeyMods, KeyPhase, Point, REST_MAX, Step, StepKind, Via,
 };
-use crate::surfaces::{Change, Surfaces, to_rgba};
+use crate::surfaces::{Change, Shown, Surfaces, to_rgba};
 use crate::text::TextRules;
 use crate::trace::{
     BlurRec, BuildInfo, CommandRec, Cost, EventRec, ExpectRec, Frame, HeldRec, IntendRec, PoseRec,
@@ -1246,7 +1246,8 @@ enum Plan {
         from: Point,
         to: Point,
         n: u32,
-        surface: SurfaceId,
+        /// `None`: the points are the screen's (`on screen`).
+        surface: Option<SurfaceId>,
         drag: bool,
     },
     /// (integration-r4) A swipe: `dy` spread over `n` ticks, one axis
@@ -1280,6 +1281,8 @@ impl Span {
 /// Input a time step sends at the start of a tick.
 enum Input {
     Move(SurfaceId, LogicalPoint),
+    /// (gallery-polish) To a point of the focused screen.
+    MoveOnScreen(Point),
     Button(Button, ButtonState),
     /// A touchpad axis frame: logical px, and whether the fingers lift.
     Swipe(f64, bool),
@@ -2684,8 +2687,55 @@ impl Harness {
     /// first shown; (fidelity) of those, one on the focused output (a
     /// `screen` step's) first: a `bar` named once is on every screen.
     fn surface_for(&mut self, on: &Option<Selector>, line: u32) -> Result<SurfaceId, Error> {
+        if on == &Some(Selector::Screen) {
+            return Err(self.err(line, "`on screen` takes no one surface".into()));
+        }
         let focused = self.surfaces.focused;
         self.surface_on(on, focused, line)
+    }
+
+    /// (gallery-polish) The pointer moved to `at` of the focused screen,
+    /// as a compositor routes it: to the surface in front there that
+    /// takes input at that point, off every surface where none does, and
+    /// while a button is held to the surface it went down on, wherever
+    /// the pointer goes.
+    fn move_on_screen(&mut self, at: Point, time: u32) -> Vec<InputEvent> {
+        let local =
+            |s: &Shown| LogicalPoint::new(at.x as f32 - s.origin[0], at.y as f32 - s.origin[1]);
+        let grabbed = self.pointer.surface.filter(|_| self.pointer.held > 0);
+        let found = match grabbed.and_then(|id| self.surfaces.get(id)) {
+            Some(s) => Some((s.id, local(s))),
+            None => self.surfaces.front_to_back().into_iter().find_map(|s| {
+                let p = local(s);
+                let holds = |x: f32, y: f32, w: f32, h: f32| {
+                    p.x >= x && p.y >= y && p.x < x + w && p.y < y + h
+                };
+                let takes = match Painter::input_region(&self.r, s.id) {
+                    Some(v) => v.iter().any(|r| holds(r.x, r.y, r.w, r.h)),
+                    None => holds(0.0, 0.0, s.logical[0], s.logical[1]),
+                };
+                takes.then_some((s.id, p))
+            }),
+        };
+        match found {
+            Some((s, p)) => self.pointer.move_to(s, p, time),
+            None => self.pointer.leave().into_iter().collect(),
+        }
+    }
+
+    /// The events of a `pointer` or `click` step's move to `at`.
+    fn move_for(
+        &mut self,
+        at: &Point,
+        on: &Option<Selector>,
+        line: u32,
+        time: u32,
+    ) -> Result<Vec<InputEvent>, Error> {
+        if on == &Some(Selector::Screen) {
+            return Ok(self.move_on_screen(*at, time));
+        }
+        let s = self.surface_for(on, line)?;
+        Ok(self.pointer.move_to(s, lp(*at), time))
     }
 
     /// (fidelity) The index of screen `name` among the outputs.
@@ -2996,14 +3046,12 @@ impl Harness {
             }
             StepKind::Pointer { at, on } => {
                 self.event(step);
-                let s = self.surface_for(on, line)?;
-                let ev = self.pointer.move_to(s, lp(*at), ms(t));
+                let ev = self.move_for(at, on, line, ms(t))?;
                 self.send(ev)?;
             }
             StepKind::Click { at, on, button } => {
                 self.event(step);
-                let s = self.surface_for(on, line)?;
-                let mut ev = self.pointer.move_to(s, lp(*at), ms(t));
+                let mut ev = self.move_for(at, on, line, ms(t))?;
                 ev.extend(self.pointer.button(*button, ButtonState::Pressed, ms(t)));
                 ev.extend(self.pointer.button(*button, ButtonState::Released, ms(t)));
                 self.send(ev)?;
@@ -3399,7 +3447,10 @@ impl Harness {
                     from: *from,
                     to: *to,
                     n: self.clock.ticks_for(*ms),
-                    surface: self.surface_for(on, step.line)?,
+                    surface: match on {
+                        Some(Selector::Screen) => None,
+                        on => Some(self.surface_for(on, step.line)?),
+                    },
                     drag: matches!(step.kind, StepKind::Drag { .. }),
                 }
             }
@@ -3477,14 +3528,15 @@ impl Harness {
                     x: from.x + (to.x - from.x) * f,
                     y: from.y + (to.y - from.y) * f,
                 };
+                let to = |p: Point| s.map_or(Input::MoveOnScreen(p), |s| Input::Move(s, lp(p)));
                 let mut input = Vec::new();
                 if i == 0 && (n > 1 || drag) {
-                    input.push(Input::Move(s, lp(from)));
+                    input.push(to(from));
                 }
                 if i == 0 && drag {
                     input.push(Input::Button(Button::Left, ButtonState::Pressed));
                 }
-                input.push(Input::Move(s, lp(at)));
+                input.push(to(at));
                 if i + 1 == n && drag {
                     input.push(Input::Button(Button::Left, ButtonState::Released));
                 }
@@ -3640,6 +3692,7 @@ impl Harness {
         for i in input {
             let ev = match i {
                 Input::Move(s, at) => self.pointer.move_to(s, at, ms(t)),
+                Input::MoveOnScreen(at) => self.move_on_screen(at, ms(t)),
                 Input::Button(b, state) => {
                     self.pointer.button(b, state, ms(t)).into_iter().collect()
                 }

@@ -2542,7 +2542,19 @@ impl<'a> Checker<'a> {
                     .help = Some("top, right, bottom, left — as in CSS".into());
                 }
                 for i in items {
-                    parts.push(self.expect(i, &Ty::LENGTH, what));
+                    let part = self.expect(i, &Ty::LENGTH, what);
+                    // A percentage fits a length, but an inset has none.
+                    if part.ty == Ty::PERCENT && t == Ty::Prim(Prim::Insets) {
+                        self.error(
+                            "check::type_mismatch",
+                            format!("{what} takes lengths, not percentages"),
+                            i.span,
+                            "this is `percent`",
+                        )
+                        .help =
+                            Some("work it out from a size, such as `screen.height * 0.1`".into());
+                    }
+                    parts.push(part);
                 }
                 t
             }

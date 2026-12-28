@@ -2307,6 +2307,26 @@ fn actions_are_checked_like_calls_and_against_permit_exec() {
     );
 }
 
+/// The renderer has no share to take a percentage of in an inset, so one
+/// there is a load error and not a prop that is quietly dropped; a corner's
+/// is a share of the box.
+#[test]
+fn an_inset_takes_no_percentage() {
+    for prop in ["pad: 9%", "pad: 9%, 0", "margin: 0, 4%"] {
+        assert_eq!(
+            codes(&format!("panel P {{ box {{ {prop} }} }}")),
+            ["check::type_mismatch"],
+            "{prop}"
+        );
+    }
+    for prop in ["pad: 9, 0", "radius: 50%", "radius: 50%, 0"] {
+        assert!(
+            codes(&format!("panel P {{ box {{ {prop} }} }}")).is_empty(),
+            "{prop}"
+        );
+    }
+}
+
 /// (M6) A `from dbus` service's actions against its object's methods: a
 /// missing method (with a did-you-mean), another number of arguments, and
 /// a parameter that does not convert to its argument's D-Bus type.

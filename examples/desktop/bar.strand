@@ -5,24 +5,26 @@
 
 bar Bar {
   let here = screen.name == panels.monitor   // a button is lit where its panel opened
-  edge: top; height: 38; bg: $strip; color: $fg; font: $font.ui
+  edge: top; height: 32; color: $fg; font: $font.ui
+  bg: $strip; blur: theme.frost
   inhibit_idle: control.awake
   split { pad: 0, $space.2
-    start { align: center; gap: $space.1
+    start { align: center; gap: 2
       Chip { tip: "Apps"; lit: launcher.open && here; on click { panels.asked = screen.name; launcher.open = !launcher.open }
-        Sym "apps"
+        Sym "apps" { sized: 18 }
       }
       Spaces
       if screen.focused || screens.all.len == 1 { FocusedWindow }
     }
     center {
       Chip { lit: today.open && here; on click { panels.asked = screen.name; today.open = !today.open }
-        text clock.format(settings.prefs.clock_24h ? "%a %e %b   %H:%M" : "%a %e %b   %l:%M %p") { font: $font.strong }
-        if notifications.dnd { Sym "notifications_off" { sized: 16; tint: $fg.muted } }
-        else if notifications.count > 0 { box { size: 7; radius: full; bg: $accent; enter: popin(0.3) } }
+        text clock.format("%a %-d %b") { weight: 560 }
+        text clock.format(settings.prefs.clock_24h ? "%H:%M" : "%-I:%M %p") { font: $font.strong }
+        if notifications.dnd { Sym "notifications_off" { sized: 15; tint: $fg.muted } }
+        else if notifications.count > 0 { box { size: 6; radius: full; bg: $accent; enter: popin(0.3) } }
       }
     }
-    end { align: center; gap: $space.1
+    end { align: center; gap: 2
       TrayIcons
       Status
     }
@@ -31,10 +33,10 @@ bar Bar {
 
 // a part of the bar you can click; `lit` while what it opens is open
 component Chip(tip: text = "", lit: bool = false) {
-  row { height: 30; min_width: 34; pad: 0, $space.3; gap: $space.2; radius: full; shrink: 0
+  row { height: 24; min_width: 32; pad: 0, 10; gap: $space.2; radius: $radius.sm; shrink: 0
     align: center; justify: center; cursor: pointer; tooltip: tip
-    when hover { bg: $fg.alpha(0.08) }
-    when lit { bg: $accent.container }
+    when hover { bg: $fg.alpha(0.09) }
+    when lit { bg: $fg.alpha(0.14) }
     slot
   }
 }
@@ -50,7 +52,7 @@ component Spaces {
   // Hyprland and sway make a workspace when you go to it, so they get a button for one more
   let grows = wm.name == "Hyprland" || wm.name == "sway"
   if here.len > 0 {
-    row { id: strip; height: 38; align: center; margin: 0, $space.1
+    row { id: strip; height: 32; align: center; margin: 0, $space.1
       on scroll(dy) {
         turned += dy
         if turned >= 1 { here[at + 1]?.focus(); turned = 0 }
@@ -59,7 +61,7 @@ component Spaces {
       for ws in here { Space ws }
       if grows {
         // its room is kept while it is hidden, so nothing beside it moves
-        box { opacity: strip.hover ? 1 : 0; Round "add" { sized: 24; glyph_size: 16; tip: "New workspace"
+        box { opacity: strip.hover ? 1 : 0; Round "add" { sized: 22; glyph_size: 15; tip: "New workspace"
           on click { workspaces.focus(workspaces.all.reduce(0, (most, w) => w.id > most ? w.id : most) + 1) }
         } }
       }
@@ -68,12 +70,12 @@ component Spaces {
 }
 
 component Space(ws: Workspace) {
-  row { height: 38; width: ws.active ? 34 : 20; align: center; justify: center; cursor: pointer; shrink: 0
+  row { height: 32; width: ws.active ? 30 : 16; align: center; justify: center; cursor: pointer; shrink: 0
     tooltip: join(": ", "Workspace " + ws.name, ws.windows.len > 0 ? ws.windows.map(w => w.app?.name ?? w.app_id).distinct().join(", ") : null)
     on click { ws.focus() }
-    box { height: 8; width: ws.active ? 26 : 8; radius: full
-      bg: ws.urgent ? $orange : ws.active ? $accent : ws.occupied ? $fg.alpha(0.55) : $fg.alpha(0.22)
-      scale: self.hover || ws.active ? 1 : 0.9
+    box { height: 7; width: ws.active ? 22 : 7; radius: full
+      bg: ws.urgent ? $orange : ws.active ? $fg.alpha(0.9) : ws.occupied ? $fg.alpha(0.5) : $fg.alpha(0.2)
+      scale: self.hover && !ws.active ? 1.25 : 1
     }
   }
 }
@@ -85,11 +87,10 @@ component FocusedWindow {
   state menu = false
   let win = windows.focused
   if win != null {
-    row { height: 30; pad: 0, $space.3; gap: $space.2; radius: full; align: center; cursor: pointer; max_width: 380; shrink: 1
-      when hover || menu { bg: $fg.alpha(0.08) }
+    row { height: 24; pad: 0, 10; gap: $space.2; radius: $radius.sm; align: center; cursor: pointer; max_width: 420; shrink: 1
+      when hover || menu { bg: $fg.alpha(0.09) }
       on click { menu = !menu }
-      image win?.icon { size: 18; shrink: 0 }
-      text win?.app?.name ?? win?.app_id ?? "" { font: $font.strong; shrink: 0 }
+      text win?.app?.name ?? win?.app_id ?? "" { font: "Adwaita Sans" 13px 720; shrink: 0 }
       text win?.title ?? "" { color: $fg.muted; shrink: 1; ellipsis: end; max_lines: 1 }
       popup { open: <-> menu; enter { opacity: 0; y: -4 }
         WindowMenu win { on click { menu = false } }
@@ -100,7 +101,7 @@ component FocusedWindow {
 
 component WindowMenu(win: Window?) {
   let big = win?.maximized ?? false
-  col { width: 240; pad: $space.2; radius: $radius.lg; bg: $panel; border: 1, $border; shadow: $elevation.lg
+  Menu {
     Line big ? "Restore" : "Maximise" { glyph: big ? "collapse_content" : "expand_content"; on click { win?.maximize(); propagate() } }
     Line (win?.fullscreen ?? false) ? "Leave full screen" : "Full screen" { glyph: "fullscreen"; on click { win?.fullscreen(); propagate() } }
     Line "Minimise" { glyph: "remove"; on click { win?.minimize(); propagate() } }
@@ -125,19 +126,20 @@ component Status {
   let link = !network.available || !network.connected ? "Not connected" : network.ssid ?? "Wired network"
   let charge = battery.present ? pct(battery.percent) + (battery.charging ? ", charging" : "") : null
   let said = join(" · ", link, "Volume " + pct(audio.sink.volume), charge)
-  Chip { tip: said; lit: control.open && screen.name == panels.monitor
+  let lit = control.open && screen.name == panels.monitor
+  Chip { tip: lit ? "" : said; lit: lit
     on click { panels.asked = screen.name; control.open = !control.open }
     on scroll(dy) { audio.sink.volume = clamp(audio.sink.volume - dy * 0.05, 0, 1) }
-    if control.awake { Sym "coffee" { sized: 18 } }
+    if control.awake { Sym "coffee" { sized: 17 } }
+    if bluetooth.powered && bluetooth.devices.any(d => d.connected) { Sym "bluetooth_connected" { sized: 17 } }
+    Sym volume_glyph(audio.sink.volume, audio.sink.muted) { sized: 17 }
     if network.available {
-      Sym network.connecting != null ? "sync" : !network.connected ? "signal_wifi_off" : network.kind == ConnectionKind.wifi || network.ssid != null ? wifi_glyph(network.strength) : "lan" { sized: 18 }
+      Sym network.connecting != null ? "sync" : !network.connected ? "signal_wifi_off" : network.kind == ConnectionKind.wifi || network.ssid != null ? wifi_glyph(network.strength) : "lan" { sized: 17 }
     }
-    if bluetooth.powered && bluetooth.devices.any(d => d.connected) { Sym "bluetooth_connected" { sized: 18 } }
-    Sym volume_glyph(audio.sink.volume, audio.sink.muted) { sized: 18 }
     if battery.present {
-      row { gap: 1; align: center; color: battery.percent <= 0.15 && !battery.charging ? $error : $fg
-        Sym battery_glyph(battery.percent, battery.charging) { sized: 18 }
+      row { gap: 6; align: center
         text pct(battery.percent) { font: $font.caption; weight: 600 }
+        Cell { sized: 22 }
       }
     }
   }

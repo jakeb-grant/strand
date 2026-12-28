@@ -11,14 +11,14 @@ component SoundPage {
         for d in audio.sinks { Line d.description { glyph: device_kind(d); picked: d.default; on click { d.make_default() }; if d.default { Sym "check" { sized: 18; tint: $accent } } } }
         Level { muted: audio.sink.muted; said: pct(audio.sink.volume)
           Round volume_glyph(audio.sink.volume, audio.sink.muted) { tip: audio.sink.muted ? "Unmute" : "Mute"; on click { audio.sink.muted = !audio.sink.muted } }
-          slider { grow: 1; height: 24; value: <-> audio.sink.volume; track_width: 6; knob: 16; track: $fg.alpha(0.14) }
+          slider { grow: 1; height: 24; value: <-> audio.sink.volume; track_width: 6; knob: 18; track: $fg.alpha(0.14) }
         }
         if audio.sources.len > 0 {
           Heading "Input"
           for d in audio.sources { Line d.description { glyph: "mic"; picked: d.default; on click { d.make_default() }; if d.default { Sym "check" { sized: 18; tint: $accent } } } }
           Level { muted: audio.source.muted; said: pct(audio.source.volume)
             Round audio.source.muted ? "mic_off" : "mic" { tip: audio.source.muted ? "Unmute" : "Mute"; on click { audio.source.muted = !audio.source.muted } }
-            slider { grow: 1; height: 24; value: <-> audio.source.volume; track_width: 6; knob: 16; track: $fg.alpha(0.14) }
+            slider { grow: 1; height: 24; value: <-> audio.source.volume; track_width: 6; knob: 18; track: $fg.alpha(0.14) }
           }
         }
         if playing.len > 0 {

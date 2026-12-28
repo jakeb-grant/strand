@@ -1,5 +1,5 @@
-// notify.strand: notifications. The island on the focused monitor grows into a card with the
-// sender's icon, the summary and one line of the body. A new one takes the place of the one
+// notify.strand: notifications. The island on the focused monitor gathers into a card with the
+// sender's icon, the summary and two lines of the body. A new one takes the place of the one
 // showing. Each goes after `wait` (an urgent one after `urgent_wait`), but not while the
 // pointer is on it. A click opens it, a right click clears it. Until then it is kept on the
 // launcher's Notifications page, and the island shows a bell.
@@ -12,16 +12,16 @@ export state open_key = false
 export state clear_key = false
 export state clear_all_key = false
 
-// shape: the island's (island.strand), so it swells out of it
-let note_w   = island.island_w  // the island's width: it only grows down
-let note_h   = 64
-let face     = 36
+// shape: it starts as the island (island.strand) and swells out of it
+let note_w   = 440
+let note_h   = 84
+let face     = 48
 let sans     = island.sans
 let mono     = island.mono
 
 // time (the swell and settle are the island's Swell)
 let fill   = 140ms             // the text appears this long after the card starts to grow
-let fold   = 360ms             // the card is gone this long after it starts to close
+let fold   = 340ms             // the card is gone this long after it starts to close
 let wait   = 5s                // how long one shows, at most
 let urgent_wait = 10s          // an urgent one
 
@@ -50,7 +50,8 @@ state filled = false
 on change has {
   if has { shown = true; grown = true } else { filled = false }
 }
-on change has after fill { if has { filled = true } else { grown = false } }
+on change has after fill { if has { filled = true } }
+on change has after island.let_go { if !has { grown = false } }
 on change has after fold { if !has { shown = false } }
 // the launcher opening takes the island at once
 on change launcher.open { if launcher.open { shown = false; grown = false; filled = false } }
@@ -63,7 +64,7 @@ panel Notify {
   open: shown
 
   // the surface keeps its size, with room for the swell's give, so only the box moves
-  row { width: note_w + 24; height: note_h + 12; justify: center; align: start; hit: none
+  row { width: max(note_w, island.island_w) + 48; height: note_h + 24; justify: center; align: start; hit: none
     Swell grown { w: note_w; h: note_h; alert: current?.urgency == critical
       stack { opacity: (filled ? 1 : 0) ~ (filled ? 220ms : 90ms)
         // keyed, so a new one slides in over the one it replaces
@@ -81,25 +82,28 @@ fn life_of(n: Notification) -> duration {
 }
 
 component Note(n: Notification) {
-  row { id: c; width: note_w; height: note_h; pad: 0, 18, 0, 14; gap: 12; align: center
+  row { id: c; width: note_w; height: note_h; pad: 0, 22, 0, 18; gap: 14; align: center
     cursor: pointer
-    enter { opacity: 0; y: 8 }
-    exit { opacity: 0; y: -8 }
+    enter { opacity: 0; y: 10 }
+    exit { opacity: 0; y: -10 }
     after life_of(n) while !c.hover { n.expire() }
     on click { n.activate() }
     on secondary { n.dismiss() }
 
     Face n
-    col { grow: 1; shrink: 1; gap: 2
-      text n.summary { color: $fg; ellipsis: end }
+    col { grow: 1; shrink: 1; gap: 3
+      row { gap: 10; align: center
+        text n.summary { color: $fg; grow: 1; shrink: 1; ellipsis: end; font: sans 15px 600 }
+        text n.app.name { color: island.faint; shrink: 0; max_width: 120; ellipsis: end; font: sans 12px 500 }
+      }
       if n.body != "" {
-        text n.body.replace("\n", " ") { markup: basic; max_lines: 1; ellipsis: end; color: island.faint
-          font: sans 12px 400 }
+        text n.body.replace("\n", " ") { markup: basic; max_lines: 2; ellipsis: end; color: $fg.alpha(0.72)
+          font: sans 13px 450 }
       }
     }
     if n.progress != null {
       text num((n.progress ?? 0) * 100, 0) + "%" { color: $fg.alpha(0.55); shrink: 0
-        font: mono 11px 600 }
+        font: mono 12px 700 }
     }
   }
 }
@@ -107,11 +111,11 @@ component Note(n: Notification) {
 // the sender's image, else its app's icon, else a bell
 component Face(n: Notification) {
   if (n.image ?? n.app.icon) != "" {
-    image n.image ?? n.app.icon { size: face; radius: 9; corners: squircle; shrink: 0 }
+    image n.image ?? n.app.icon { size: face; radius: 13; corners: squircle; shrink: 0 }
   } else {
-    row { width: face; height: face; radius: 9; corners: squircle; justify: center; align: center; shrink: 0
-      bg: (n.urgency == critical ? $red : $accent).alpha(0.16)
-      text "notifications" { font: "Material Symbols Rounded" 18
+    row { width: face; height: face; radius: 13; corners: squircle; justify: center; align: center; shrink: 0
+      bg: (n.urgency == critical ? $red : $accent).alpha(0.18)
+      text "notifications" { font: "Material Symbols Rounded" 25
         color: n.urgency == critical ? $red : $accent }
     }
   }

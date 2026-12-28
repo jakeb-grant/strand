@@ -12,7 +12,7 @@
 ## Start
 - [Install](start/install.md)
 - [Running a shell](start/running.md)
-- [Whole shells to copy](gallery.md)
+- [Gallery](gallery.md)
 
 ## Guide
 - [Overview](../docs/guide/README.md)

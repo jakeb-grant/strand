@@ -13,14 +13,14 @@ on change brightness.level { if !control.open { what = Shown.light; up = true } 
 on change audio.sink.volume, audio.sink.muted, audio.source.muted, brightness.level after hold { up = false }
 
 osd Levels {
-  open: up; anchor: bottom; margin: 0, 0, $space.4, 0
-  enter { opacity: 0; y: 12 }
+  open: up; anchor: bottom; margin: 0, 0, $space.5, 0
+  enter { opacity: 0; y: 10; scale: 0.96 }
   let level = match what { volume => audio.sink.volume, mic => audio.source.volume, light => brightness.level }
   let muted = match what { volume => audio.sink.muted, mic => audio.source.muted, light => false }
-  row { width: 260; height: 48; pad: 0, $space.4; gap: $space.3; radius: full; align: center
-    bg: $strip; color: $fg; font: $font.strong; border: 1, $border; shadow: $elevation.lg
+  row { width: 268; height: 46; pad: 0, 18, 0, 14; gap: $space.3; radius: full; align: center; color: $fg; font: $font.strong
+    bg: $panel; blur: theme.frost; border: 1, linear(180deg, $lit, $unlit); shadow: $elevation.lg
     Sym match what { volume => volume_glyph(level, muted), mic => muted ? "mic_off" : "mic", light => level > 0.5 ? "brightness_high" : "brightness_low" } { sized: 22 }
-    meter muted ? 0 : level { grow: 1; height: 6; track: $fg.alpha(0.14) }
+    meter muted ? 0 : level { grow: 1; height: 6; color: $fg; track: $fg.alpha(0.16) }
     text muted ? "Off" : pct(level) { width: 38; align: end }
   }
 }

@@ -1,25 +1,26 @@
 // control.strand: the control centre, opened from the bar's right end or with
-// `strand toggle control.open`. This file is its first page: tiles, levels,
-// what is playing, the battery and power. A tile's arrow opens a page of its
-// own: wifi.strand, bluetooth.strand, sound.strand, style.strand and
-// power.strand. A tile whose hardware is missing isn't drawn.
+// `strand toggle control.open`. This file is its first page: what is connected,
+// four things to switch, what is playing, the levels, the style, the battery
+// and power. An arrow or a name opens a page of its own: wifi.strand,
+// bluetooth.strand, sound.strand, style.strand and power.strand. What the
+// machine lacks isn't drawn.
 
 export state open = false
 export state awake = false       // keeps the screen on (bar.strand's inhibit_idle reads it)
 enum View { main, wifi, bluetooth, sound, style, power }
 export state view = View.main
 
-let wide = 400                   // the panel
-export let inner = wide - 32            // inside its edge
+let wide = 376                   // the panel
+export let inner = wide - 24            // inside its edge
 
 panel Control {
   screens: panels.monitor; layer: overlay; anchor: top_right; margin: $space.2; keyboard: exclusive
   open: <-> open
-  enter { opacity: 0; y: -10 }
+  enter { opacity: 0; y: -12; scale: 0.98 }
   on show { view = View.main }
   on key "escape" { if view == View.main { open = false } else { view = View.main } }
-  col { width: wide; height: auto ~ $motion.spatial; pad: $space.4; radius: $radius.xl; clip: true
-    bg: $panel; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.xl
+  col { width: wide; height: auto ~ $motion.spatial; pad: $space.3; radius: 28; clip: true; color: $fg; font: $font.ui
+    bg: $panel; blur: theme.frost; border: 1, linear(180deg, $lit, $unlit); shadow: $elevation.xl
     pages current: view {
       page main { Main }
       page wifi { WifiPage }
@@ -32,64 +33,84 @@ panel Control {
 }
 
 component Main {
-  col { width: inner; gap: $space.3
-    grid { columns: 2; gap: $space.2
-      if network.wifi_present {
-        Tile "Wi-Fi" { glyph: network.wifi ? "wifi" : "wifi_off"; on: network.wifi; to: View.wifi
-          said: !network.wifi ? "Off" : network.connecting != null ? "Connecting…" : network.ssid ?? "Not connected"
-          on click { network.wifi = !network.wifi }
-        }
-      }
-      if network.available && network.kind == ConnectionKind.ethernet {
-        Tile "Wired" { glyph: "lan"; on: network.connected; said: network.connected ? "Connected" : "Not connected" }
-      }
-      if bluetooth.available {
-        let near = bluetooth.devices.filter(d => d.connected)
-        Tile "Bluetooth" { glyph: bluetooth.powered ? "bluetooth" : "bluetooth_disabled"; on: bluetooth.powered; to: View.bluetooth
-          said: !bluetooth.powered ? "Off" : near.len > 1 ? num(near.len) + " devices" : near.first?.name ?? "On"
-          on click { bluetooth.powered = !bluetooth.powered }
-        }
-      }
-      Tile "Dark style" { glyph: theme.dark ? "dark_mode" : "light_mode"; on: theme.dark; to: View.style
-        said: settings.prefs.look == Look.auto ? "Automatic" : theme.dark ? "On" : "Off"
-        on click { settings.prefs.look = theme.dark ? Look.light : Look.dark }
-      }
-      Tile "Do not disturb" { glyph: notifications.dnd ? "notifications_off" : "notifications"; on: notifications.dnd
-        said: notifications.dnd ? "On" : "Off"
-        on click { notifications.dnd = !notifications.dnd }
-      }
-      if power.available {
-        Tile "Power mode" { glyph: power_glyph(power.profile); on: power.profile != PowerProfile.balanced; said: power_name(power.profile)
-          tip: power.degraded ?? "Click for the next mode"
-          on click {
-            let at = power.profiles.index_of(p => p == power.profile) ?? 0
-            power.profile = power.profiles[at + 1] ?? power.profiles.first ?? PowerProfile.balanced
+  let half = (inner - 10) / 2
+  let wired = network.available && network.kind == ConnectionKind.ethernet
+  // with no network and no Bluetooth to show, the tiles take the whole row
+  let links = network.wifi_present || wired || bluetooth.available
+  let across: int = links ? 2 : power.available ? 4 : 3
+  let tile_w = ((links ? half : inner) - 10 * (across - 1)) / across
+  col { width: inner; gap: 10
+    row { gap: 10; align: stretch
+      if links { Card { wide: half; pad: 8; gap: 4
+        if network.wifi_present {
+          Link "Wi-Fi" { to: View.wifi
+            said: !network.wifi ? "Off" : network.connecting != null ? "Connecting…" : network.ssid ?? "Not connected"
+            Disc network.wifi ? "wifi" : "wifi_off" { on: network.wifi; on click { network.wifi = !network.wifi } }
           }
         }
-      }
-      Tile "Stay awake" { glyph: "coffee"; on: awake; said: awake ? "The screen stays on" : "Off"; on click { awake = !awake } }
-    }
-    col { gap: $space.2
-      row { gap: $space.2; align: center
-        stack { grow: 1; height: 40
-          slider { width: 100%; height: 40; value: <-> audio.sink.volume; track_width: 40; knob: 0; radius: $radius.lg
-            color: audio.sink.muted ? $fg.alpha(0.25) : $accent; track: $card
-          }
-          LevelGlyph volume_glyph(audio.sink.volume, audio.sink.muted) { over: audio.sink.volume > 0.09 && !audio.sink.muted; tip: audio.sink.muted ? "Unmute" : "Mute"
-            on click { audio.sink.muted = !audio.sink.muted }
+        if wired {
+          Link "Wired" { said: network.connected ? "Connected" : "Not connected"; Disc "lan" { on: network.connected } }
+        }
+        if bluetooth.available {
+          let near = bluetooth.devices.filter(d => d.connected)
+          Link "Bluetooth" { to: View.bluetooth
+            said: !bluetooth.powered ? "Off" : near.len > 1 ? num(near.len) + " devices" : near.first?.name ?? "On"
+            Disc bluetooth.powered ? "bluetooth" : "bluetooth_disabled" { on: bluetooth.powered; on click { bluetooth.powered = !bluetooth.powered } }
           }
         }
-        Round "chevron_right" { tip: "Sound devices and apps"; on click { view = View.sound } }
-      }
-      if brightness.available {
-        stack { height: 40
-          slider { width: 100%; height: 40; value: <-> brightness.level; track_width: 40; knob: 0; radius: $radius.lg; color: $accent; track: $card }
-          LevelGlyph brightness.level > 0.5 ? "brightness_high" : "brightness_low" { over: brightness.level > 0.09 }
+      } }
+      grid { columns: across; gap: 10
+        Tile "Dark" { glyph: theme.dark ? "dark_mode" : "light_mode"; on: theme.dark; wide: tile_w
+          tip: settings.prefs.look == Look.auto ? "Follows the system" : ""
+          on click { settings.prefs.look = theme.dark ? Look.light : Look.dark }
         }
+        Tile "Focus" { glyph: notifications.dnd ? "do_not_disturb_on" : "notifications"; on: notifications.dnd; wide: tile_w
+          tip: notifications.dnd ? "Notifications wait in the clock's panel" : "Do not disturb"
+          on click { notifications.dnd = !notifications.dnd }
+        }
+        if power.available {
+          Tile power_name(power.profile) { glyph: power_glyph(power.profile); on: power.profile != PowerProfile.balanced; wide: tile_w
+            tip: power.degraded ?? "Power mode: click for the next"
+            on click {
+              let at = power.profiles.index_of(p => p == power.profile) ?? 0
+              power.profile = power.profiles[at + 1] ?? power.profiles.first ?? PowerProfile.balanced
+            }
+          }
+        }
+        Tile "Awake" { glyph: "coffee"; on: awake; wide: tile_w; tip: awake ? "The screen stays on" : "Keep the screen on"; on click { awake = !awake } }
       }
     }
     if media.title != null || media.player != null { MediaCard }
-    row { align: center; gap: $space.1; height: 34
+    Card { wide: inner; pad: 14; gap: 12
+      row { gap: $space.2; align: center
+        stack { grow: 1; height: 30
+          slider { width: 100%; height: 30; value: <-> audio.sink.volume; track_width: 30; knob: 0; radius: full; track: $fg.alpha(0.1)
+            color: audio.sink.muted ? $fg.alpha(0.25) : $fill
+          }
+          FaderGlyph volume_glyph(audio.sink.volume, audio.sink.muted) { off: audio.sink.muted; tip: audio.sink.muted ? "Unmute" : "Mute"
+            on click { audio.sink.muted = !audio.sink.muted }
+          }
+        }
+        Round "chevron_right" { sized: 28; tip: "Sound devices and apps"; on click { view = View.sound } }
+      }
+      if brightness.available {
+        stack { height: 30
+          slider { width: 100%; height: 30; value: <-> brightness.level; track_width: 30; knob: 0; radius: full; track: $fg.alpha(0.1); color: $fill }
+          FaderGlyph brightness.level > 0.5 ? "brightness_high" : "brightness_low"
+        }
+      }
+    }
+    Card { wide: inner; pad: 8; link: true; on click { view = View.style }
+      row { gap: $space.3; align: center
+        image wallpaper.file { width: 64; height: 40; radius: 10; clip: true; fit: cover; shrink: 0 }
+        col { grow: 1; shrink: 1; gap: 1
+          text "Style" { font: $font.strong }
+          text settings.scene?.name ?? "Your picture" { font: $font.caption; color: $fg.muted }
+        }
+        Sym "chevron_right" { tint: $fg.muted }
+      }
+    }
+    row { align: center; gap: $space.1; height: 34; pad: 0, 2, 0, 6
       if battery.present { BatteryLine } else { text system.hostname { grow: 1; color: $fg.muted; pad: 0, $space.1; ellipsis: end } }
       Round "lock" { tip: "Lock"; on click { open = false; session.lock() } }
       Round "power_settings_new" { tip: "Suspend, restart, power off"; on click { view = View.power } }
@@ -97,35 +118,59 @@ component Main {
   }
 }
 
-// One thing to switch on or off. A click on it switches; its arrow, when it has
-// one, opens the page `to`.
-component Tile(label: text, glyph: text = "", said: text = "", on: bool = false, to: View = View.main, tip: text = "") {
-  row { height: 60; pad: 0, $space.2, 0, 14; gap: 10; radius: $radius.lg; align: center; cursor: pointer; width: (inner - 8) / 2; tooltip: tip
-    bg: on ? $accent : $card; color: on ? $on_accent : $fg
-    when hover { bg: on ? $accent.mix($on_accent, 0.08) : $card.mix($fg, 0.05) }
-    Sym glyph
-    col { grow: 1; shrink: 1; gap: 1
+component Card(wide: length, pad: length = 0, gap: length = 0, link: bool = false) {
+  col { width: wide; pad: pad; gap: gap; justify: center; radius: 18; cursor: link ? pointer : default
+    bg: $card; border: 1, linear(180deg, $edge, $edge.alpha(0))
+    when link && hover { bg: $card.mix($fg, 0.05) }
+    slot
+  }
+}
+
+// One thing the machine is connected by. The disc given switches it on or off;
+// the rest of the line opens the page `to`.
+component Link(label: text, said: text = "", to: View = View.main) {
+  row { height: 52; pad: 0, 6; gap: 10; radius: $radius.md; align: center
+    when to != View.main { cursor: pointer }
+    when hover && to != View.main { bg: $fg.alpha(0.06) }
+    on click { if to != View.main { view = to } }
+    slot
+    col { grow: 1; shrink: 1; gap: 0
       text label { font: $font.strong; max_lines: 1; ellipsis: end }
-      text said { font: $font.caption; max_lines: 1; ellipsis: end; opacity: 0.78 }
-    }
-    if to != View.main {
-      row { width: 28; height: 44; margin: 0, -2, 0, -8; radius: $radius.md; align: center; justify: center; shrink: 0; tooltip: join(" ", label, "settings")
-        when hover { bg: on ? $on_accent.alpha(0.16) : $fg.alpha(0.08) }
-        on click { view = to }
-        Sym "chevron_right"
-      }
+      text said { font: $font.caption; color: $fg.muted; max_lines: 1; ellipsis: end }
     }
   }
 }
 
+// a symbol in a disc, filled while what it stands for is on
+component Disc(glyph: text, on: bool = false, tip: text = "", sized: length = 36) {
+  row { size: sized; radius: full; align: center; justify: center; shrink: 0; cursor: pointer; tooltip: tip
+    bg: on ? $accent : $fg.alpha(0.1); color: on ? $on_accent : $fg
+    when hover { bg: on ? $accent.hover : $fg.alpha(0.16) }
+    Sym glyph
+  }
+}
+
+// one thing to switch on or off with a click
+component Tile(label: text, glyph: text = "", on: bool = false, tip: text = "", wide: length = 78) {
+  col { width: wide; height: 64; radius: 18; align: center; justify: center; gap: 3; cursor: pointer; tooltip: tip
+    bg: on ? $accent : $card; color: on ? $on_accent : $fg; border: 1, linear(180deg, $edge, $edge.alpha(0))
+    when hover { bg: on ? $accent.hover : $card.mix($fg, 0.05) }
+    Sym glyph { sized: 22 }
+    text label { font: $font.caption; weight: 580 }
+  }
+}
+
 // the symbol lying on a level's left end
-component LevelGlyph(glyph: text, over: bool = true, tip: text = "") {
-  row { width: 42; height: 40; align: center; justify: center; cursor: pointer; tooltip: tip; color: over ? $on_accent : $fg.muted; Sym glyph }
+component FaderGlyph(glyph: text, off: bool = false, tip: text = "") {
+  row { width: 34; height: 30; align: center; justify: center; tooltip: tip; color: off ? $fg.muted : $on_fill
+    when tip != "" { cursor: pointer }
+    Sym glyph { sized: 18 }
+  }
 }
 
 component BatteryLine {
-  row { grow: 1; align: center; gap: $space.2; pad: 0, $space.1
-    Sym battery_glyph(battery.percent, battery.charging) { tint: battery.percent <= 0.15 && !battery.charging ? $error : $fg }
+  row { grow: 1; align: center; gap: 10
+    Cell { sized: 27 }
     text pct(battery.percent) { font: $font.strong }
     text battery.charging ? (battery.time_left != null ? join(" ", dur(battery.time_left), "to full") : "Charging") : battery.time_left != null ? join(" ", dur(battery.time_left), "left") : "" {
       color: $fg.muted; shrink: 1; ellipsis: end; max_lines: 1
@@ -135,28 +180,41 @@ component BatteryLine {
 
 // --- what is playing ---------------------------------------------------------
 
+// the album's picture, blurred, is the card
 component MediaCard {
-  col { pad: $space.3; gap: $space.3; radius: $radius.lg; bg: $card
-    row { gap: $space.3; align: center
-      if media.art != null { image media.art { size: 48; radius: $radius.sm; clip: true; fit: cover; shrink: 0 } }
-      else { row { size: 48; radius: $radius.sm; bg: $accent.container; color: $accent; align: center; justify: center; shrink: 0; Sym "music_note" { sized: 24 } } }
-      col { grow: 1; shrink: 1; gap: 2
-        text media.title ?? media.player ?? "" { font: $font.strong; max_lines: 1; ellipsis: end }
-        text media.artist ?? media.player ?? "" { color: $fg.muted; max_lines: 1; ellipsis: end }
+  stack { width: 100%; height: 132; radius: 18; clip: true; color: $white; bg: $accent.mix($shadow, 0.35)
+    if media.art != null { image media.art { width: 100%; height: 100%; fit: cover; scale: 1.4; filter: [blur(28), saturate(1.4)] } }
+    box { width: 100%; height: 100%; bg: linear(180deg, $shadow.alpha(0.16), $shadow.alpha(0.46)) }
+    col { width: 100%; height: 100%; pad: 14; justify: space_between
+      row { gap: $space.3; align: center
+        if media.art != null { image media.art { size: 58; radius: 11; clip: true; fit: cover; shrink: 0; shadow: 0 4px 12px $shadow.alpha(0.4) } }
+        else { row { size: 58; radius: 11; bg: $white.alpha(0.2); align: center; justify: center; shrink: 0; Sym "music_note" { sized: 28 } } }
+        col { grow: 1; shrink: 1; gap: 2
+          text media.title ?? media.player ?? "" { font: $font.title; max_lines: 1; ellipsis: end }
+          text media.artist ?? media.player ?? "" { color: $white.alpha(0.75); max_lines: 1; ellipsis: end }
+        }
+        row { gap: $space.1; align: center; shrink: 0
+          if media.can_previous { Key "skip_previous" { tip: "Previous"; on click { media.previous() } } }
+          Key media.playing ? "pause" : "play_arrow" { big: true; tip: media.playing ? "Pause" : "Play"; on click { media.play_pause() } }
+          if media.can_next { Key "skip_next" { tip: "Next"; on click { media.next() } } }
+        }
       }
-      row { gap: 0; align: center; shrink: 0
-        if media.can_previous { Round "skip_previous" { tip: "Previous"; on click { media.previous() } } }
-        Round media.playing ? "pause" : "play_arrow" { tip: media.playing ? "Pause" : "Play"; on: true; sized: 36; on click { media.play_pause() } }
-        if media.can_next { Round "skip_next" { tip: "Next"; on click { media.next() } } }
+      if media.length != null {
+        row { gap: 10; align: center; font: "Adwaita Sans" 11px 560; color: $white.alpha(0.8)
+          text dur(media.elapsed, clock: true) { width: 28 }
+          slider { grow: 1; height: 16; value: <-> media.position; track_width: 5; knob: 0; color: $white; track: $white.alpha(0.28) }
+          text dur(media.length, clock: true) ?? "" { width: 28; align: end }
+        }
       }
     }
-    if media.length != null {
-      row { gap: $space.2; align: center; font: $font.caption; color: $fg.muted
-        text dur(media.elapsed, clock: true) { width: 34 }
-        slider { grow: 1; height: 16; value: <-> media.position; track_width: 4; knob: 12; track: $fg.alpha(0.14) }
-        text dur(media.length, clock: true) ?? "" { width: 34; align: end }
-      }
-    }
+  }
+}
+
+component Key(glyph: text, tip: text = "", big: bool = false) {
+  row { size: big ? 40 : 32; radius: full; align: center; justify: center; cursor: pointer; tooltip: tip; shrink: 0
+    bg: big ? $white.alpha(0.24) : $white.alpha(0)
+    when hover { bg: $white.alpha(big ? 0.34 : 0.16) }
+    text glyph { font: "Material Symbols Rounded" (big ? 26 : 24) }
   }
 }
 
@@ -164,15 +222,15 @@ component MediaCard {
 
 // a page's top line: back, its name, and what the caller puts at its end
 component PageTop(label: text) {
-  row { align: center; gap: $space.2; height: 34; shrink: 0
-    Round "arrow_back" { tip: "Back"; on click { view = View.main } }
+  row { align: center; gap: $space.2; height: 34; pad: 0, 4, 0, 0; shrink: 0
+    Round "chevron_left" { tip: "Back"; glyph_size: 24; on click { view = View.main } }
     text label { grow: 1; font: $font.title }
     slot
   }
 }
 
 fn power_name(p: PowerProfile) -> text {
-  let name = match p { power_saver => "Power saver", balanced => "Balanced", performance => "Performance" }
+  let name = match p { power_saver => "Saver", balanced => "Balanced", performance => "Boost" }
   name
 }
 fn power_glyph(p: PowerProfile) -> text {

@@ -55,7 +55,6 @@ state hidden_name = ""          // that name
 state hidden = false            // `asking` is a hidden network: joined by name, a password optional
 state typed_pin = ""            // a Bluetooth device's PIN or passkey, only ever sent to its request
 state results_at = 0            // the selected row, for the preview beside the list
-let wash = island.is_dark ? 1.0 : 2.0  // the selection's accent wash
 export state notice = ""              // the last thing that went well, shown in the hint row
 state tray_open = ""            // the tray item whose menu the Tray page shows
 state tray_sub: int? = null      // and the entry of it whose submenu is open
@@ -64,26 +63,31 @@ state tray_leave = ""           // a tray item just activated: the launcher goes
 // shape: the closed sizes match the island, so it opens out of it
 let closed_w = island.island_w
 let closed_h = island.island_h
-let corner   = island.corner   // the island's corners, kept as it grows: only its size changes
 let sans = island.sans         // names and prose
 let mono = island.mono         // numbers, times, sizes, code, keys
 let box_w    = island.island_w
-export let pane_box_w = 960           // the box on a page with a preview beside its list
-export let list_w   = 380             // and that list
+export let pane_box_w = 1000          // the box on a page with a preview beside its list
+export let list_w   = 400             // and that list
 let row_h    = ui.row_h
 let rows     = 8
-let hint_h   = 28
+let head_h   = 58              // the search, once it is open
+let hint_h   = 42
+export let pane_h   = rows * row_h - 4  // a preview
 let hint_fade = 140ms          // the page's keys and the pages' letters, crossfading on Alt
-let box_h    = closed_h + rows * row_h + hint_h
+// a search at home shows as many rows as it finds; every page keeps its full height
+let rows_now = is_sum ? 1 : view == home && query != ""
+  ? clamp(found_parts.len + hit_list.len + found_rec.len + found_todo.len + spaces.found_spaces.len + found_powers.len, 1, rows) : rows
+let box_h    = head_h + rows * row_h + hint_h
+let box_now  = head_h + rows_now * row_h + hint_h
 let away_close = 1s            // the pointer gone from the box this long closes it
 
 // time: it opens as the island widening, then dropping down; it closes the other
 // way round, rolling up and then narrowing back into the island
-let widen   = spring(1600, 1)  // and narrowing
-let drop    = spring(700, 1)
-let roll_up = spring(1600, 1)
-let turn    = 110ms             // one half this far along before the other starts
-let fold    = 300ms             // closing, from rolling up to back in the island
+let widen   = spring(900, 0.9)  // and narrowing
+let drop    = spring(460, 0.84)
+let roll_up = spring(1100, 1)
+let turn    = 60ms              // one half this far along before the other starts
+let fold    = 320ms             // closing, from rolling up to back in the island
 
 let powers: [Command] = [
   Command(id: "lock", name: "Lock", glyph: "lock"),
@@ -223,6 +227,7 @@ on change query { by_pointer = false }
 // `open` is what is asked for; the surface stays up while the box folds back into
 // the island, and goes once it is there
 state shown = false
+export let covers = shown && !lock_next  // it stands where the island is, which hides under it
 state wide = false
 state dropped = false
 on change open {
@@ -253,7 +258,6 @@ on clipboard.failed(action, error) { problem = error }
 panel Launcher {
   screens: focused; layer: overlay; anchor: top; margin: island.gap_top - island.island_zone, 0, 0
   keyboard: exclusive; open: <-> shown; size: auto; hit: none
-  exit { opacity: 0 }
   // reset once gone, unless something opened it again meanwhile
   on hide { if !open { if tray_open != "" { tray.items.find(i => i.id == tray_open)?.menu?.close() }; tray_open = ""; tray_sub = null; view = home; query = ""; armed = ""; problem = ""; asking = ""; secret = ""; naming = false; hidden_name = ""; by_pointer = false; wide = false; dropped = false } }
 
@@ -382,246 +386,236 @@ panel Launcher {
   }
 
   // the surface keeps its size (Strand holds it and the shadow's room), so only the box moves
-  row { width: pane_box_w; height: box_h; justify: center; align: start; hit: none
+  row { width: pane_box_w + 48; height: box_h + 24; justify: center; align: start; hit: none
     col { id: card; clip: true
       width: (wide ? (has_pane ? pane_box_w : box_w) : closed_w) ~ widen
-      height: (dropped ? box_h : closed_h) ~ (dropped ? drop : roll_up)
+      height: (dropped ? box_now : closed_h) ~ (dropped ? drop : roll_up)
       // Lock: the box fades as it folds, so the lock screen grows out of a clear island
-      opacity: (lock_next ? 0 : 1) ~ fold
-      bg: $surface_lowest; border: 1, $fg.alpha(0.09)
-      radius: corner; corners: squircle
+      opacity: (lock_next ? 0 : 1) ~ (shown ? fold : 60ms)
+      exit { opacity: 0 }
+      bg: island.ink; blur: island.frost; border: 1, island.edge
+      radius: (dropped ? island.corner_open : island.corner) ~ roll_up; corners: squircle
       // the island's shadow, deepening as it drops
-      shadow: 0 3px 10px $shadow.alpha(0.3)
-      when dropped { shadow: 0 12px 40px $shadow.alpha(0.35) }
+      shadow: (dropped ? $elevation.xl : $elevation.md) ~ roll_up
       font: sans 14px 500
-      enter { width: closed_w }
+      enter { width: island.now_w; height: island.now_h; radius: min(island.now_h / 2, island.corner_open) }
 
-      if asked {
-        // what the pairing device asks, in place of the search
-        row { height: closed_h; shrink: 0; pad: 0, 14; gap: 8; align: center
-          text "bluetooth" { font: "Material Symbols Rounded" 16; color: $fg.alpha(0.7); width: 16; shrink: 0 }
-          text bluetooth.request?.device?.name ?? "" { color: $accent; shrink: 0; max_width: 220; ellipsis: end }
-          if kind == pin || kind == passkey {
-            input { type: password; text: <-> typed_pin; focus: true; grow: 1; color: $fg
-              placeholder: kind == pin ? "PIN" : "Passkey"
-              on activate { if typed_pin != "" { problem = ""; bluetooth.request?.respond(typed_pin); typed_pin = "" } }
+      col { width: 100%; shrink: 0
+        // what it holds, in as it drops and out before it is the island again
+        opacity: (dropped ? 1 : 0) ~ (dropped ? 160ms : 90ms)
+        if asked {
+          // what the pairing device asks, in place of the search
+          row { height: head_h; shrink: 0; pad: 0, 20; gap: 12; align: center; font: sans 17px 500
+            text "bluetooth" { font: "Material Symbols Rounded" 21; color: $fg.alpha(0.6); width: 21; shrink: 0 }
+            text bluetooth.request?.device?.name ?? "" { color: $accent; shrink: 0; max_width: 220; ellipsis: end }
+            if kind == pin || kind == passkey {
+              input { type: password; text: <-> typed_pin; focus: true; grow: 1; color: $fg
+                placeholder: kind == pin ? "PIN" : "Passkey"
+                on activate { if typed_pin != "" { problem = ""; bluetooth.request?.respond(typed_pin); typed_pin = "" } }
+              }
+            } else {
+              text match kind ?? confirm {
+                confirm => "shows"
+                display => "type"
+                service => "wants"
+                _ => ""
+              } { color: $fg.alpha(0.55); shrink: 0 }
+              text kind == service ? bluetooth.request?.service ?? "" : bluetooth.request?.code ?? "" {
+                color: $fg; shrink: 1; ellipsis: end }
+              if kind == display && (bluetooth.request?.entered ?? 0) > 0 {
+                text num(bluetooth.request?.entered ?? 0, 0) + " typed" { color: $fg.alpha(0.45); shrink: 0 }
+              }
+              spacer {}
             }
-          } else {
-            text match kind ?? confirm {
-              confirm => "shows"
-              display => "type"
-              service => "wants"
-              _ => ""
-            } { color: $fg.alpha(0.55); shrink: 0 }
-            text kind == service ? bluetooth.request?.service ?? "" : bluetooth.request?.code ?? "" {
-              color: $fg; shrink: 1; ellipsis: end }
-            if kind == display && (bluetooth.request?.entered ?? 0) > 0 {
-              text num(bluetooth.request?.entered ?? 0, 0) + " typed" { color: $fg.alpha(0.45); shrink: 0 }
+          }
+        } else if naming {
+          // a hidden network's name, in place of the search; Return asks its password
+          row { height: head_h; shrink: 0; pad: 0, 20; gap: 12; align: center; font: sans 17px 500
+            text "wifi_find" { font: "Material Symbols Rounded" 21; color: $fg.alpha(0.6); width: 21; shrink: 0 }
+            input { text: <-> hidden_name; focus: true; grow: 1; color: $fg
+              placeholder: "Hidden network's name"
+              on activate {
+                if hidden_name != "" { asking = hidden_name; hidden = true; secret = ""; naming = false; hidden_name = "" }
+              }
             }
+          }
+        } else if asking != "" {
+          // a Wi-Fi network's password, in place of the search; Return joins
+          row { height: head_h; shrink: 0; pad: 0, 20; gap: 12; align: center; font: sans 17px 500
+            text "lock" { font: "Material Symbols Rounded" 21; color: $fg.alpha(0.6); width: 21; shrink: 0 }
+            text asking { color: $accent; shrink: 0; max_width: 220; ellipsis: end }
+            input { type: password; text: <-> secret; focus: true; grow: 1; color: $fg
+              placeholder: hidden ? "Password, or none" : "Password"
+              on activate {
+                if secret != "" || hidden {
+                  problem = ""
+                  tried = asking
+                  if hidden { network.join(asking, secret) }
+                  else { network.access_points.find(a => a.ssid == asking)?.connect_with(secret) }
+                  secret = ""
+                  asking = ""
+                  hidden = false
+                }
+              }
+            }
+          }
+        } else {
+          row { height: head_h; shrink: 0; pad: 0, 20; gap: 12; align: center; font: sans 17px 500
+            text is_sum ? "calculate" : "search" { font: "Material Symbols Rounded" 21; color: $fg.alpha(0.6); width: 21; shrink: 0 }
+            if view != home && !is_sum {
+              text view_name() { color: $accent; shrink: 0; pad: 4, 11; radius: full; bg: $accent.alpha(0.17); font: sans 13px 600 }
+            }
+            input { text: <-> query; focus: true; nav: results; grow: 1; color: $fg
+              placeholder: view == home ? "Search everything, or = for a sum" : "Search" }
+          }
+        }
+
+        row { height: rows_now * row_h ~ drop; align: start; shrink: 0; clip: true
+          stack { width: has_pane ? list_w : box_w; height: rows * row_h; shrink: 0; clip: true
+            Picked results.selected_index { scrolled: results.scroll_y }
+            // the Themes page opens on the theme in use, the Media page on the player
+            // the island follows
+            list { id: results; height: rows * row_h; shrink: 0; wrap: true
+              width: has_pane ? list_w : box_w
+              selected_index: view == theme_list ? themes.theme_at : view == media_list ? media_at : null
+              if is_sum { SumRow {} }
+              else {
+                if view == home && query == "" {
+                  for m in found_parts key m.item.letter { Part m.item }
+                  RecordRow {}
+                  TodoLaunch {}
+                }
+                if view == home && query != "" {
+                  for m in lead_parts key m.item.letter { Part m.item }
+                  for h in hits { AppRow h }
+                  for m in late_parts key m.item.letter { Part m.item }
+                  for m in found_rec key m.item.id { RecordRow {} }
+                  for m in found_todo key m.item.id { TodoLaunch {} }
+                  for m in spaces.found_spaces key m.item.id { SpaceRow m }
+                  for m in found_powers key m.item.id { PowerRow m }
+                }
+                if view == app_list { for h in hits { AppRow h } }
+                if view == spaces { for m in spaces.found_spaces key m.item.id { SpaceRow m } }
+                if view == wifi {
+                  WifiSwitch {}
+                  if network.wifi {
+                    for m in found_aps key m.item.ssid { WifiRow m }
+                    if query == "" { HiddenRow {} }
+                  }
+                }
+                if view == bt {
+                  BtSwitch {}
+                  if bluetooth.powered {
+                    for m in found_paired key m.item.address { BtRow m }
+                    for m in found_nearby key m.item.address { NearbyRow m }
+                  }
+                }
+                if view == sound {
+                  MuteRow {}
+                  for m in found_sinks key m.item.id { SinkRow m }
+                  // where each program plays, while there is more than one place to play
+                  if audio.sinks.len > 1 { for m in found_playing key m.item.id { StreamRow m } }
+                  // the microphone: the same again, for what records
+                  MicRow {}
+                  for m in found_sources key m.item.id { SourceRow m }
+                  if audio.sources.len > 1 { for m in found_recording key m.item.id { RecordingRow m } }
+                }
+                if view == clips { for m in clips.found_clips key m.item.id { ClipRow m } }
+                if view == notes {
+                  DndSwitch {}
+                  ClearRow {}
+                  for m in notes.found_notes key m.item.id { NoteRow m }
+                }
+                if view == power {
+                  if show_profile { ProfileSwitch {} }
+                  if show_battery { BatteryRow {} }
+                  for m in found_powers key m.item.id { PowerRow m }
+                  if query == "" { AwakeSwitch {} }
+                }
+                if view == theme_list { for m in themes.found_themes key m.item.name { ThemeRow m } }
+                if view == wall_list {
+                  for m in themes.found_walls key m.item.path { WallRow m }
+                  if themes.found_walls.len == 0 && query == "" { NoWalls {} }
+                }
+                if view == media_list {
+                  for m in found_players key m.item.id { PlayerRow m }
+                  if show_pvol { PlayerVolRow {} }
+                  if media.players.len == 0 && query == "" { Row { Glyph "music_note"; text "Nothing playing" { color: $fg.alpha(0.5); grow: 1 } } }
+                }
+                if view == tray_list {
+                  if tray_item == null {
+                    for m in found_tray key m.item.id { TrayRow m }
+                    if tray.items.len == 0 && query == "" { Row { Glyph "widgets"; text "Nothing in the tray" { color: $fg.alpha(0.5); grow: 1 } } }
+                  } else {
+                    TrayBack {}
+                    for m in found_entries key m.item.id { EntryRow m }
+                  }
+                }
+                if view == drives_list {
+                  if drives.all.len == 0 && query == "" { NoDrives {} }
+                  // each drive's filesystems, then the drive itself to eject
+                  for m in volumes.found_drives key m.item.device {
+                    for v in m.item.volumes key v.device { VolumeRow v }
+                    if m.item.can_eject { EjectRow m.item }
+                  }
+                }
+              }
+            }
+          }
+          if has_pane {
+            if view == wall_list && themes.picked_wall != "" { WallPane themes.picked_wall }
+            if view == theme_list { ThemePane themes.colors }
+            if view == clips { ClipPane clips.picked_clip }
+            if view == spaces { SpacePane spaces.picked_space }
+            if view == notes { NotePane notes.picked_note }
+            if view == media_list { MediaPane picked_player ?? lead_player }
+          }
+        }
+
+        // the keys of the page, and while Alt is held every page's letter in their
+        // place: one over the other, crossfading, so neither moves the other
+        stack { height: hint_h; shrink: 0
+          box { width: 100%; height: 1; bg: $fg.alpha(0.07) }
+          // Alt held: every page's letter (a click goes there too); at home the
+          // pages' rows carry their own, lit
+          row { height: hint_h; pad: 0, 20; gap: 16; align: center
+            opacity: (keyboard.alt ? 1 : 0) ~ hint_fade
+            when !keyboard.alt { hit: none }
+            if view == home {
+              Cap "Alt"
+              text "and a page's letter opens it" { color: $fg.alpha(0.5); font: sans 12px 500 }
+            } else {
+              Cap "Alt"
+              for p in open_pages key p.letter { Jump p.letter { glyph: p.glyph; to: p.view } }
+            }
+          }
+          row { height: hint_h; pad: 0, 20; gap: 16; align: center
+            opacity: (keyboard.alt ? 0 : 1) ~ hint_fade
+            when keyboard.alt { hit: none }
+            let enter_what = asked ? asked_does(kind) : on_hidden ? "name it" : enter_does(picked_ap, results.selected_index ?? 0)
+            if enter_what != "" { Hint "Enter" { what: enter_what } }
+            Hint "Esc" { what: (asked ? "refuse" : asking != "" || naming ? "cancel"
+              : query != "" ? "clear" : view != home ? "back" : "close") }
+            // the page's own keys
+            if picked_win != null { Hint "⇧ Enter" { what: "go to it" } }
+            if picked_ap?.known ?? false { Hint "Del" { what: "forget" } }
+            if picked_bt != null { Hint "Del" { what: "forget" } }
+            if volumes.picked_volume?.mounted ?? false { Hint "→" { what: "open" } }
+            if view == clips && clips.picked_clip != null { Hint "Del" { what: "remove" } }
+            if view == sound && !is_sum { Hint "← →" { what: "level" } }
+            if picked_player != null { Hint "← →" { what: "track" }; if picked_player?.can_seek_by ?? false { Hint "⇧ ← →" { what: "15 s" } } }
+            if on_pvol { Hint "← →" { what: "level" } }
+            if (picked_tray?.menu?.items?.len ?? 0) > 0 { Hint "→" { what: "menu" } }
+            if tray_item != null && !is_sum { Hint "←" { what: "back" } }
+            if view == power && show_profile && (results.selected_index ?? -1) == 0 && !is_sum { Hint "← →" { what: "profile" } }
             spacer {}
-          }
-        }
-      } else if naming {
-        // a hidden network's name, in place of the search; Return asks its password
-        row { height: closed_h; shrink: 0; pad: 0, 14; gap: 8; align: center
-          text "wifi_find" { font: "Material Symbols Rounded" 16; color: $fg.alpha(0.7); width: 16; shrink: 0 }
-          input { text: <-> hidden_name; focus: true; grow: 1; color: $fg
-            placeholder: "Hidden network's name"
-            on activate {
-              if hidden_name != "" { asking = hidden_name; hidden = true; secret = ""; naming = false; hidden_name = "" }
+            if problem != "" {
+              text problem { color: $red; ellipsis: end; shrink: 1; font: sans 12px 600 }
+            } else if notice != "" {
+              text notice { color: $green; ellipsis: end; shrink: 1; font: sans 12px 600 }
+            } else {
+              row { gap: 5; shrink: 0; align: center; Cap "Alt"; text "pages" { color: $fg.alpha(0.4); font: sans 12px 500 } }
             }
-          }
-        }
-      } else if asking != "" {
-        // a Wi-Fi network's password, in place of the search; Return joins
-        row { height: closed_h; shrink: 0; pad: 0, 14; gap: 8; align: center
-          text "lock" { font: "Material Symbols Rounded" 16; color: $fg.alpha(0.7); width: 16; shrink: 0 }
-          text asking { color: $accent; shrink: 0; max_width: 220; ellipsis: end }
-          input { type: password; text: <-> secret; focus: true; grow: 1; color: $fg
-            placeholder: hidden ? "Password, or none" : "Password"
-            on activate {
-              if secret != "" || hidden {
-                problem = ""
-                tried = asking
-                if hidden { network.join(asking, secret) }
-                else { network.access_points.find(a => a.ssid == asking)?.connect_with(secret) }
-                secret = ""
-                asking = ""
-                hidden = false
-              }
-            }
-          }
-        }
-      } else {
-        row { height: closed_h; shrink: 0; pad: 0, 14; gap: 8; align: center
-          text is_sum ? "calculate" : "search" { font: "Material Symbols Rounded" 16; color: $fg.alpha(0.7); width: 16; shrink: 0 }
-          if view != home && !is_sum {
-            text view_name() { color: $accent; shrink: 0; pad: 2, 8; radius: 6; bg: $accent.alpha(0.15); font: sans 13px 600 }
-          }
-          input { text: <-> query; focus: true; nav: results; grow: 1; color: $fg
-            placeholder: view == home ? "Search everything, or = for a sum" : "Search" }
-        }
-      }
-
-      row { height: rows * row_h; shrink: 0
-        stack { width: has_pane ? list_w : box_w; height: rows * row_h; shrink: 0; clip: true
-          // the selection: a gradient of the accent from the left edge, a bright line at that
-          // edge, and a faint highlight that drifts across. It is one element under the rows,
-          // which moves to the selected one
-          stack { width: has_pane ? list_w : box_w; height: row_h; clip: true
-            y: (results.selected_index ?? 0) * row_h - results.scroll_y
-            opacity: results.selected_index == null ? 0 : 1
-            // eased out over the whole width, so it has no edge where it ends; twice
-            // as strong on a light palette, where a pale wash all but vanishes
-            bg: linear(90deg, $accent.alpha(0.22 * wash), $accent.alpha(0.175 * wash), $accent.alpha(0.135 * wash),
-              $accent.alpha(0.1 * wash), $accent.alpha(0.07 * wash), $accent.alpha(0.045 * wash),
-              $accent.alpha(0.025 * wash), $accent.alpha(0.01 * wash), $accent.alpha(0))
-            box { width: 200; height: row_h; x: (has_pane ? list_w : box_w) * (0.2 + 0.2 * wave(7s)) - 100
-              bg: linear(90deg, $accent.alpha(0), $accent.alpha(0.03), $accent.alpha(0.08), $accent.alpha(0.03), $accent.alpha(0)) }
-            box { width: 3; height: row_h; bg: $accent; shadow: 0 0 12px $accent.alpha(0.55) }
-          }
-          // the Themes page opens on the theme in use, the Media page on the player
-          // the island follows
-          list { id: results; height: rows * row_h; shrink: 0; wrap: true
-            width: has_pane ? list_w : box_w
-            selected_index: view == theme_list ? themes.theme_at : view == media_list ? media_at : null
-            if is_sum { SumRow {} }
-            else {
-              if view == home && query == "" {
-                for m in found_parts key m.item.letter { Part m.item }
-                RecordRow {}
-                TodoLaunch {}
-              }
-              if view == home && query != "" {
-                for m in lead_parts key m.item.letter { Part m.item }
-                for h in hits { AppRow h }
-                for m in late_parts key m.item.letter { Part m.item }
-                for m in found_rec key m.item.id { RecordRow {} }
-                for m in found_todo key m.item.id { TodoLaunch {} }
-                for m in spaces.found_spaces key m.item.id { SpaceRow m }
-                for m in found_powers key m.item.id { PowerRow m }
-              }
-              if view == app_list { for h in hits { AppRow h } }
-              if view == spaces { for m in spaces.found_spaces key m.item.id { SpaceRow m } }
-              if view == wifi {
-                WifiSwitch {}
-                if network.wifi {
-                  for m in found_aps key m.item.ssid { WifiRow m }
-                  if query == "" { HiddenRow {} }
-                }
-              }
-              if view == bt {
-                BtSwitch {}
-                if bluetooth.powered {
-                  for m in found_paired key m.item.address { BtRow m }
-                  for m in found_nearby key m.item.address { NearbyRow m }
-                }
-              }
-              if view == sound {
-                MuteRow {}
-                for m in found_sinks key m.item.id { SinkRow m }
-                // where each program plays, while there is more than one place to play
-                if audio.sinks.len > 1 { for m in found_playing key m.item.id { StreamRow m } }
-                // the microphone: the same again, for what records
-                MicRow {}
-                for m in found_sources key m.item.id { SourceRow m }
-                if audio.sources.len > 1 { for m in found_recording key m.item.id { RecordingRow m } }
-              }
-              if view == clips { for m in clips.found_clips key m.item.id { ClipRow m } }
-              if view == notes {
-                DndSwitch {}
-                ClearRow {}
-                for m in notes.found_notes key m.item.id { NoteRow m }
-              }
-              if view == power {
-                if show_profile { ProfileSwitch {} }
-                if show_battery { BatteryRow {} }
-                for m in found_powers key m.item.id { PowerRow m }
-                if query == "" { AwakeSwitch {} }
-              }
-              if view == theme_list { for m in themes.found_themes key m.item.name { ThemeRow m } }
-              if view == wall_list {
-                for m in themes.found_walls key m.item.path { WallRow m }
-                if themes.found_walls.len == 0 && query == "" { NoWalls {} }
-              }
-              if view == media_list {
-                for m in found_players key m.item.id { PlayerRow m }
-                if show_pvol { PlayerVolRow {} }
-                if media.players.len == 0 && query == "" { Row { Glyph "music_note"; text "Nothing playing" { color: $fg.alpha(0.5); grow: 1 } } }
-              }
-              if view == tray_list {
-                if tray_item == null {
-                  for m in found_tray key m.item.id { TrayRow m }
-                  if tray.items.len == 0 && query == "" { Row { Glyph "widgets"; text "Nothing in the tray" { color: $fg.alpha(0.5); grow: 1 } } }
-                } else {
-                  TrayBack {}
-                  for m in found_entries key m.item.id { EntryRow m }
-                }
-              }
-              if view == drives_list {
-                if drives.all.len == 0 && query == "" { NoDrives {} }
-                // each drive's filesystems, then the drive itself to eject
-                for m in volumes.found_drives key m.item.device {
-                  for v in m.item.volumes key v.device { VolumeRow v }
-                  if m.item.can_eject { EjectRow m.item }
-                }
-              }
-            }
-          }
-        }
-        if has_pane {
-          box { width: 1; height: rows * row_h; shrink: 0; bg: $fg.alpha(0.06) }
-          if view == wall_list && themes.picked_wall != "" { WallPane themes.picked_wall }
-          if view == theme_list { ThemePane themes.colors }
-          if view == clips { ClipPane clips.picked_clip }
-          if view == spaces { SpacePane spaces.picked_space }
-          if view == notes { NotePane notes.picked_note }
-          if view == media_list { MediaPane picked_player ?? lead_player }
-        }
-      }
-
-      // the keys of the page, and while Alt is held every page's letter in their
-      // place: one over the other, crossfading, so neither moves the other
-      stack { height: hint_h; shrink: 0
-        // Alt held: every page's letter (a click goes there too); at home the
-        // pages' rows carry their own, lit
-        row { pad: 0, 14; gap: 14; align: center
-          opacity: (keyboard.alt ? 1 : 0) ~ hint_fade
-          when !keyboard.alt { hit: none }
-          if view == home {
-            Cap "Alt"
-            text "and a page's letter opens it" { color: $fg.alpha(0.5); font: sans 11px 500 }
-          } else {
-            Cap "Alt"
-            for p in open_pages key p.letter { Jump p.letter { glyph: p.glyph; to: p.view } }
-          }
-        }
-        row { pad: 0, 14; gap: 14; align: center
-          opacity: (keyboard.alt ? 0 : 1) ~ hint_fade
-          when keyboard.alt { hit: none }
-          let enter_what = asked ? asked_does(kind) : on_hidden ? "name it" : enter_does(picked_ap, results.selected_index ?? 0)
-          if enter_what != "" { Hint "Enter" { what: enter_what } }
-          Hint "Esc" { what: (asked ? "refuse" : asking != "" || naming ? "cancel"
-            : query != "" ? "clear" : view != home ? "back" : "close") }
-          // the page's own keys
-          if picked_win != null { Hint "⇧ Enter" { what: "go to it" } }
-          if picked_ap?.known ?? false { Hint "Del" { what: "forget" } }
-          if picked_bt != null { Hint "Del" { what: "forget" } }
-          if volumes.picked_volume?.mounted ?? false { Hint "→" { what: "open" } }
-          if view == clips && clips.picked_clip != null { Hint "Del" { what: "remove" } }
-          if view == sound && !is_sum { Hint "← →" { what: "level" } }
-          if picked_player != null { Hint "← →" { what: "track" }; if picked_player?.can_seek_by ?? false { Hint "⇧ ← →" { what: "15 s" } } }
-          if on_pvol { Hint "← →" { what: "level" } }
-          if (picked_tray?.menu?.items?.len ?? 0) > 0 { Hint "→" { what: "menu" } }
-          if tray_item != null && !is_sum { Hint "←" { what: "back" } }
-          if view == power && show_profile && (results.selected_index ?? -1) == 0 && !is_sum { Hint "← →" { what: "profile" } }
-          spacer {}
-          if problem != "" {
-            text problem { color: $red; ellipsis: end; shrink: 1; font: sans 11px 600 }
-          } else if notice != "" {
-            text notice { color: $green; ellipsis: end; shrink: 1; font: sans 11px 600 }
-          } else {
-            row { gap: 5; shrink: 0; align: center; Cap "Alt"; text "pages" { color: $fg.alpha(0.4); font: sans 11px 500 } }
           }
         }
       }
@@ -707,7 +701,7 @@ component PartKey(l: text) {
   if l != "" {
     row { gap: 3; shrink: 0; align: center
       for k in ["Alt", l] key k {
-        text k { font: mono 10px 700; height: 16; pad: 0, 4; radius: 4; shrink: 0; align: center
+        text k { font: mono 10.5px 700; height: 18; min_width: 18; pad: 0, 5; radius: 5; shrink: 0; align: center
           color: (keyboard.alt ? $accent : $fg.alpha(0.5)) ~ hint_fade
           border: 1, $fg.alpha(0.16)
           when keyboard.alt { border: 1, $accent.alpha(0.45) }
@@ -772,9 +766,9 @@ component AppRow(h: Hit) {
   let on = workspaces.all.find(ws => ws.id == win?.workspace)
   Row {
     on activate { h.app.launch(); open = false }
-    image h.app.icon { size: 20; shrink: 0 }
+    image h.app.icon { size: ui.tile; shrink: 0 }
     text h.app.name { color: $fg; marks: h.ranges; mark_color: $accent; shrink: 0 }
-    text h.app.comment ?? "" { color: $fg.alpha(0.45); grow: 1; ellipsis: end; font: sans 12px 400 }
+    text h.app.comment ?? "" { color: $fg.alpha(0.5); grow: 1; ellipsis: end; font: sans 13px 450 }
     if on != null { Aside "on " + (on?.name ?? "") }
   }
 }
@@ -967,7 +961,7 @@ component StreamRow(m: Match<AudioStream>) {
 
 // a program's icon, or a glyph when it names none
 component AppIcon(icon: text, glyph: text) {
-  if icon != "" { image icon { size: 18; shrink: 0; margin: 0, 1 } } else { Glyph glyph }
+  if icon != "" { image icon { size: ui.tile; shrink: 0 } } else { Glyph glyph }
 }
 
 // where a program's sound goes, in faint text; it is the first to be cut short
@@ -996,8 +990,7 @@ component PowerRow(m: Match<Command>) {
         open = false
       }
     }
-    text m.item.glyph { width: 20; shrink: 0; font: "Material Symbols Rounded" 18
-      when asks { color: $red } }
+    Glyph m.item.glyph { alert: asks }
     text m.item.name { color: $fg; marks: m.ranges; mark_color: $accent; grow: 1 }
     if asks {
       col { gap: 3; shrink: 0; align: end
@@ -1022,11 +1015,11 @@ component ProfileSwitch {
     text profile_name(power.profile) { color: $fg; grow: 1 }
     if power.degraded != null { Aside "performance held back: " + (power.degraded ?? "") }
     // a segmented control, the lit segment sliding to the one in use
-    stack { shrink: 0; radius: 7; bg: $fg.alpha(0.06); border: 1, $fg.alpha(0.08)
-      box { width: 32; height: 24; radius: 6; bg: $accent.alpha(0.2); border: 1, $accent.alpha(0.35); x: at * 32 }
+    stack { shrink: 0; radius: 9; bg: $fg.alpha(0.07)
+      box { width: 34; height: 26; radius: 9; bg: $accent.alpha(0.22); border: 1, $accent.alpha(0.35); x: at * 34 ~ widen }
       row {
         for p in power.profiles key p {
-          text profile_glyph(p) { width: 32; height: 24; align: center; font: "Material Symbols Rounded" 16
+          text profile_glyph(p) { width: 34; height: 26; align: center; font: "Material Symbols Rounded" 16
             color: p == power.profile ? $accent : $fg.alpha(0.45) }
         }
       }
@@ -1097,8 +1090,8 @@ component EntryRow(m: Match<TrayMenuItem>) {
     }
     if e.toggle == "checkmark" { Glyph e.checked ? "check_box" : "check_box_outline_blank" { on: e.checked } }
     else if e.toggle == "radio" { Glyph e.checked ? "radio_button_checked" : "radio_button_unchecked" { on: e.checked } }
-    else if e.icon != null { image e.icon ?? "" { size: 18; shrink: 0; margin: 0, 1 } }
-    else { box { width: 20; shrink: 0 } }
+    else if e.icon != null { image e.icon ?? "" { size: 20; shrink: 0; margin: 0, 3 } }
+    else { box { width: ui.tile; shrink: 0 } }
     text e.label { color: e.enabled ? $fg : $fg.alpha(0.35); marks: m.ranges; mark_color: $accent; grow: 1; ellipsis: end }
     if e.shortcut != null { Num (e.shortcut ?? "").replace("Control", "Ctrl") }
     if e.children.len > 0 { text "›" { color: $fg.alpha(0.5); shrink: 0 } }
@@ -1119,9 +1112,9 @@ component PlayerRow(m: Match<Player>) {
       p.play_pause()
       p.select()
     }
-    Art p.art { w: 24; h: 24; r: 5; film: (p.artist ?? "") == "" }
+    Art p.art { w: ui.tile; h: ui.tile; r: 8; film: (p.artist ?? "") == "" }
     text p.title ?? p.name { color: $fg; shrink: 1; ellipsis: end }
-    text "· " + p.name { color: $fg.alpha(0.45); shrink: 0; font: sans 13px 400 }
+    text p.name { color: $fg.alpha(0.45); shrink: 0; font: sans 13px 400 }
     spacer {}
     text p.playing ? "graphic_eq" : "pause" { width: 20; shrink: 0; font: "Material Symbols Rounded" 18
       color: p.playing ? $accent : $fg.alpha(0.4) }
@@ -1153,13 +1146,12 @@ component Art(src: text?, w: float, h: float, r: float, film: bool = false) {
 // it and the controls under that, the time along the bottom, the art blurred
 // faintly behind it all
 component MediaPane(p: Player?) {
-  let pw = pane_box_w - list_w - 1 - 16
-  let ph = rows * row_h - 16
-  stack { width: pw; height: ph; margin: 8; radius: 10; clip: true; shrink: 0
-    bg: $surface_low; border: 1, $fg.alpha(0.05)
+  let pw = pane_box_w - list_w - 14
+  stack { width: pw; height: pane_h; margin: 0, 14, 0, 0; radius: 18; corners: squircle; clip: true; shrink: 0
+    bg: $fg.alpha(0.045); border: 1, linear(180deg, $fg.alpha(0.16), $fg.alpha(0.05))
     if p?.art != null {
-      image p?.art ?? "" { width: pw; height: ph; fit: cover; opacity: 0.4 }
-      box { backdrop: blur(40); bg: $surface_low.alpha(0.55) }
+      image p?.art ?? "" { width: pw; height: pane_h; fit: cover; scale: 1.2; filter: blur(44), brightness(island.is_dark ? 0.55 : 1.15) }
+      box { width: pw; height: pane_h; bg: linear(180deg, $surface_lowest.alpha(0.10), $surface_lowest.alpha(0.55)) }
     }
     if p == null {
       col { gap: 10; justify: center; align: center
@@ -1174,16 +1166,16 @@ component MediaPane(p: Player?) {
 
 component PlayerCard(p: Player) {
   let film = (p.artist ?? "") == ""
-  let aw = film ? 213 : 152
-  let ah = film ? 120 : 152
-  col { pad: 18, 20; gap: 14
-    row { gap: 18; align: start
-      Art p.art { w: aw; h: ah; r: 10; film: film }
+  let aw = film ? 256 : 208
+  let ah = film ? 144 : 208
+  col { width: 100%; height: pane_h; pad: 24; gap: 22; justify: center
+    row { gap: 22; align: start
+      Art p.art { w: aw; h: ah; r: 16; film: film }
       col { grow: 1; shrink: 1; height: ah; gap: 4
         text (p.album ?? "") != "" ? p.name + " · " + (p.album ?? "") : p.name {
-          color: $fg.alpha(0.45); font: mono 10px 600; ellipsis: end }
-        text p.title ?? p.name { color: $fg; font: sans 17px 600; max_lines: 2; ellipsis: end }
-        if !film { text p.artist ?? "" { color: $fg.alpha(0.6); font: sans 13px 400; max_lines: 1; ellipsis: end } }
+          color: $fg.alpha(0.6); font: sans 12px 500; ellipsis: end }
+        text p.title ?? p.name { color: $fg; font: sans 26px 600; max_lines: 2; ellipsis: end }
+        if !film { text p.artist ?? "" { color: $fg.alpha(0.72); font: sans 15px 450; max_lines: 1; ellipsis: end } }
         spacer {}
         Controls p
       }
@@ -1203,18 +1195,18 @@ component PlayerCard(p: Player) {
 // shuffle, 15 s back, previous, play or pause, next, 15 s on, loop: shuffle and
 // loop only where the player has them, the skips only where it can seek
 component Controls(p: Player) {
-  row { gap: 12; align: center
-    if p.can_shuffle { Ctl "shuffle" { on: p.shuffle; size: 18; on click { p.shuffle = !p.shuffle } } }
-    if p.can_seek_by { Ctl "fast_rewind" { size: 20; on click { p.seek(by: -seek_step) } } }
-    Ctl "skip_previous" { size: 22; dim: !p.can_previous; on click { p.previous() } }
-    row { width: 40; height: 40; radius: 12; corners: squircle; justify: center; align: center; shrink: 0; cursor: pointer
-      bg: $accent.alpha(0.18); border: 1, $accent.alpha(0.32)
+  row { gap: 14; align: center
+    if p.can_shuffle { Ctl "shuffle" { on: p.shuffle; size: 20; on click { p.shuffle = !p.shuffle } } }
+    if p.can_seek_by { Ctl "fast_rewind" { size: 22; on click { p.seek(by: -seek_step) } } }
+    Ctl "skip_previous" { size: 28; dim: !p.can_previous; on click { p.previous() } }
+    row { width: 52; height: 52; radius: full; justify: center; align: center; shrink: 0; cursor: pointer
+      bg: $accent
       on click { p.play_pause(); p.select() }
-      text p.playing ? "pause" : "play_arrow" { font: "Material Symbols Rounded" 28; color: $accent }
+      text p.playing ? "pause" : "play_arrow" { font: "Material Symbols Rounded" 32; color: $on_accent }
     }
-    Ctl "skip_next" { size: 22; dim: !p.can_next; on click { p.next() } }
-    if p.can_seek_by { Ctl "fast_forward" { size: 20; on click { p.seek(by: seek_step) } } }
-    if p.can_loop { Ctl (p.loop == track ? "repeat_one" : "repeat") { on: p.loop != none; size: 18
+    Ctl "skip_next" { size: 28; dim: !p.can_next; on click { p.next() } }
+    if p.can_seek_by { Ctl "fast_forward" { size: 22; on click { p.seek(by: seek_step) } } }
+    if p.can_loop { Ctl (p.loop == track ? "repeat_one" : "repeat") { on: p.loop != none; size: 20
       on click { p.loop = p.loop == none ? playlist : p.loop == playlist ? track : none } } }
   }
 }
@@ -1236,8 +1228,8 @@ component AwakeSwitch {
 
 // the frame of every preview beside the list
 component Pane {
-  col { grow: 1; height: rows * row_h - 16; margin: 8; pad: 18, 20; gap: 12; justify: start; clip: true
-    radius: 10; bg: $surface_low; border: 1, $fg.alpha(0.05)
+  col { grow: 1; height: pane_h; margin: 0, 14, 0, 0; pad: 20, 22; gap: 12; justify: start; clip: true
+    radius: 18; corners: squircle; bg: $fg.alpha(0.045); border: 1, linear(180deg, $fg.alpha(0.12), $fg.alpha(0.04))
     slot
   }
 }

@@ -1,0 +1,130 @@
+<!doctype html>
+<!-- windows.html?app=NAME&look=LOOK[&file=NAME]: one window of the invented
+     desktop, filling the page. page.py makes a picture of it; window.FILES
+     holds the text the editor shows. Fonts, icons and art lie beside this file
+     in target/gallery/stage (gallery.sh puts them there). -->
+<meta charset="utf-8">
+<style>
+@font-face{font-family:A;src:url(fonts/AdwaitaSans-Regular.ttf);font-weight:100 900}
+@font-face{font-family:M;src:url(fonts/JetBrainsMonoNerdFont-Regular.ttf)}
+@font-face{font-family:M;src:url(fonts/JetBrainsMonoNerdFont-Bold.ttf);font-weight:700}
+@font-face{font-family:P;src:url(fonts/IBMPlexSans-Regular.ttf)}
+@font-face{font-family:P;src:url(fonts/IBMPlexSans-SemiBold.ttf);font-weight:600}
+@font-face{font-family:P;src:url(fonts/IBMPlexSans-Light.ttf);font-weight:300}
+@font-face{font-family:S;src:url("fonts/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf");font-weight:100 700}
+:root{--bg:#fff;--side:#f3f4f7;--bar:#fafbfc;--fg:#1d1f25;--dim:#70757f;--faint:#a5aab4;--line:rgba(20,24,36,.09);--fill:rgba(20,24,36,.055);--acc:#2f6bff;--acc2:rgba(47,107,255,.13);--on:#fff;--font:A;
+ --k:#a626a4;--s:#2f8f46;--n:#b3541e;--c:#99a0ab;--t:#1f6fd0;--p:#5b6170;--f:#8a5200;--edge:rgba(255,255,255,.7)}
+.dark{--bg:#1c1d22;--side:#24262c;--bar:#212328;--fg:#eceef3;--dim:#9a9fab;--faint:#646975;--line:rgba(255,255,255,.075);--fill:rgba(255,255,255,.065);--acc:#5b8cff;--acc2:rgba(91,140,255,.2);
+ --k:#d79bff;--s:#93d98a;--n:#ffb37a;--c:#6a7080;--t:#7db8ff;--p:#a9afbd;--f:#ffd479;--edge:rgba(255,255,255,.14)}
+.gruv{--bg:#1d1f1e;--side:#232524;--bar:#1f2120;--fg:#ebdfc3;--dim:#a39a86;--faint:#665f52;--line:rgba(235,223,195,.075);--fill:rgba(235,223,195,.06);--acc:#e2a94f;--acc2:rgba(226,169,79,.17);--on:#1d1f1e;--font:P;
+ --k:#ea6962;--s:#a9b665;--n:#d3869b;--c:#7c6f64;--t:#e2a94f;--p:#bdae93;--f:#89b482;--edge:rgba(235,223,195,.12)}
+.graphite{--bg:#14171b;--side:#1a1e23;--bar:#171a1f;--fg:#e6eaee;--dim:#8d97a1;--faint:#58626c;--line:rgba(220,235,250,.07);--fill:rgba(220,235,250,.05);--acc:#f5a83b;--acc2:rgba(245,168,59,.16);--on:#1b1406;
+ --k:#f5a83b;--s:#9ccf9a;--n:#8fc7ff;--c:#5f6a75;--t:#e8d6a8;--p:#97a2ad;--f:#8fd0c8;--edge:rgba(220,235,250,.12)}
+.paper{--bg:#f6f1e6;--side:#ece5d6;--bar:#f1ebde;--fg:#17150f;--dim:#6f6857;--faint:#a89f8a;--line:rgba(23,21,15,.16);--fill:rgba(23,21,15,.06);--acc:#e2391b;--acc2:rgba(226,57,27,.13);
+ --k:#c22f14;--s:#1d6b4f;--n:#1f4fa8;--c:#a0967f;--t:#17150f;--p:#6f6857;--f:#1f4fa8;--edge:rgba(255,255,255,.4)}
+.ink{--bg:#1a1813;--side:#211e18;--bar:#1e1b16;--fg:#f1ece0;--dim:#a79f8c;--faint:#6b6454;--line:rgba(241,236,224,.17);--fill:rgba(241,236,224,.08);--acc:#ea3a1e;--acc2:rgba(234,58,30,.24);
+ --k:#ff6a4d;--s:#8fc7a6;--n:#8fb4ff;--c:#7d7564;--t:#f1ece0;--p:#b3aa96;--f:#8fb4ff;--edge:rgba(0,0,0,0)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font:13px/1.45 var(--font);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;border-radius:12px;box-shadow:inset 0 .5px 0 var(--edge),inset 0 0 0 .5px var(--line)}
+body.paper::after,body.ink::after{border-radius:0;box-shadow:inset 0 0 0 2px var(--fg)}
+i{font:normal 20px/1 S;font-variation-settings:"FILL" 0,"wght" 380,"opsz" 20;display:inline-block;letter-spacing:0;text-transform:none;white-space:nowrap}
+i.f{font-variation-settings:"FILL" 1,"wght" 400,"opsz" 20}
+.r{display:flex;align-items:center}.g{flex:1;min-width:0}.d{color:var(--dim)}.fa{color:var(--faint)}.e{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}b{font-weight:600}
+.top{height:46px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--bar);border-bottom:.5px solid var(--line)}
+.x{display:flex;gap:9px;align-items:center;color:var(--dim)}.x u{width:21px;height:21px;border-radius:50%;background:var(--fill);display:grid;place-items:center;text-decoration:none}.x i{font-size:13px}
+.btn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--dim)}.btn i{font-size:19px}
+.body{flex:1;display:flex;min-height:0;overflow:hidden}
+.side{width:212px;flex:none;background:var(--side);border-right:.5px solid var(--line);padding:12px 10px}
+.side h6{font:600 11px/1 var(--font);color:var(--faint);padding:13px 10px 7px}
+.li{height:31px;border-radius:8px;display:flex;align-items:center;gap:10px;padding:0 10px;color:var(--fg)}.li i{font-size:18px;color:var(--dim)}.li.on{background:var(--acc2);color:var(--acc);font-weight:600}.li.on i{color:var(--acc)}
+.li s{margin-left:auto;text-decoration:none;font-size:11.5px;color:var(--faint)}
+img{display:block;object-fit:cover}
+/* editor and terminal */
+.code{flex:1;font:13px/21px M;padding:14px 0;overflow:hidden;white-space:pre;background:var(--bg);min-width:0}
+.code div{padding-left:58px;position:relative}.code div::before{content:attr(n);position:absolute;left:0;width:38px;text-align:right;color:var(--faint);font-size:11.5px}
+.code .cur{background:var(--fill)}
+.k{color:var(--k)}.s{color:var(--s)}.n{color:var(--n)}.c{color:var(--c)}.t{color:var(--t)}.p{color:var(--p)}.fn{color:var(--f)}
+.tabs{display:flex;height:36px;background:var(--side);border-bottom:.5px solid var(--line)}
+.tabs div{padding:0 16px;display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12.5px;border-right:.5px solid var(--line)}.tabs .on{background:var(--bg);color:var(--fg);box-shadow:inset 0 2px 0 var(--acc)}
+.foot{height:26px;flex:none;display:flex;align-items:center;gap:16px;padding:0 14px;background:var(--bar);border-top:.5px solid var(--line);font-size:11.5px;color:var(--dim)}
+.term{flex:1;padding:16px 18px;font:13px/20.5px M;white-space:pre;overflow:hidden}
+/* photos */
+.mos{flex:1;padding:0 16px 16px;display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:1fr;gap:7px;min-height:0}.mos img{width:100%;height:100%;border-radius:7px;min-height:0}
+/* music */
+.alb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 18px}.alb img{width:100%;aspect-ratio:1;border-radius:9px;box-shadow:0 5px 14px rgba(0,0,0,.2)}.alb b{display:block;margin-top:9px}
+.h{font-size:25px;font-weight:700;letter-spacing:-.4px}
+/* mail */
+.ml{width:300px;flex:none;border-right:.5px solid var(--line);padding:8px}.ml>div{padding:10px 12px;border-radius:10px;height:78px}.ml .on{background:var(--acc);color:var(--on)}.ml .on .d,.ml .on .fa{color:inherit;opacity:.78}
+.av{border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;flex:none}
+/* calendar */
+.cal{flex:1;display:grid;grid-template-columns:48px repeat(5,1fr);min-width:0;position:relative}
+.ev{position:absolute;border-radius:7px;padding:6px 9px;font-size:12px;line-height:1.35;overflow:hidden;border-left:3px solid}
+/* chat */
+.msgs>*{flex:none}
+.bub{max-width:66%;padding:9px 14px;border-radius:18px;line-height:1.42}.me{align-self:flex-end;background:var(--acc);color:var(--on);border-bottom-right-radius:6px}.you{background:var(--fill);border-bottom-left-radius:6px}
+</style>
+<body><script>
+const Q=new URLSearchParams(location.search),app=Q.get("app"),look=Q.get("look")||"light";document.body.className=look;
+const I=(n,f)=>`<i class="${f?"f":""}">${n}</i>`,X=`<div class=x><u>${I("remove")}</u><u>${I("crop_square")}</u><u>${I("close")}</u></div>`;
+const top_=(l,m="",r="")=>`<div class=top>${l}<div class="g r" style="justify-content:center">${m}</div>${r}${X}</div>`;
+const li=(i,t,on,n)=>`<div class="li ${on?"on":""}">${I(i,on)}<span class="g e">${t}</span>${n?`<s>${n}</s>`:""}</div>`;
+const img=(n,s="")=>`<img src="art/${n}.jpg" style="${s}">`,esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const pill=t=>`<div class=r style="height:30px;padding:0 13px;border-radius:9px;background:var(--fill);gap:8px;color:var(--dim)">${t}</div>`;
+function paint(src){                          // .strand, coloured
+  const re=/(\/\/.*)|("(?:[^"\\]|\\.)*")|\b(\d[\d.]*(?:px|ms|%|s)?)\b|\b(export|state|component|on|let|if|else|for|in|key|when|fn|from|match|panel|bar|osd|lock|keyframes|enter|exit|change|theme|enum|command)\b|(\$[\w.]+)|\b([A-Z]\w*)\b|\b([a-z_]+)(?=:)|\b([a-z_]+)(?=\()/g;
+  return src.split("\n").map(l=>{let o="",i=0;for(const m of l.matchAll(re)){o+=esc(l.slice(i,m.index));const c=m[1]?"c":m[2]?"s":m[3]?"n":m[4]?"k":m[5]?"t":m[6]?"fn":m[7]?"p":"fn";o+=`<span class=${c}>${esc(m[0])}</span>`;i=m.index+m[0].length}return o+esc(l.slice(i))});
+}
+const A={
+ edit(){const f=Q.get("file")||Object.keys(FILES)[0],from=+(Q.get("from")||1),cur=+(Q.get("cur")||0),fs=Object.keys(FILES);
+  if(Q.get("accent"))FILES[f]=FILES[f].replace(/(accent: color = #)\w+/,"$1"+Q.get("accent"));
+  return top_(`<div class=btn>${I("dock_to_right")}</div><b>${Q.get("name")||"desktop"}</b>`,"",`<div class=btn>${I("search")}</div>`)+`<div class=body><div class=side style="width:186px;padding-top:4px"><h6>${Q.get("name")||"desktop"}</h6>${fs.map(x=>li(x.endsWith("toml")?"tune":"data_object",x,x==f)).join("")}</div>
+  <div class="g" style="display:flex;flex-direction:column"><div class=tabs>${[f,...fs.filter(x=>x!=f).slice(0,2)].map((x,i)=>`<div class="${i?"":"on"}">${x}</div>`).join("")}</div>
+  <div class=code>${paint(FILES[f]).slice(from-1).map((l,i)=>`<div n=${i+from} class="${i+from==cur?"cur":""}">${l||" "}</div>`).join("")}</div></div></div><div class=foot><span>${I("commit").replace("<i","<i style='font-size:14px;vertical-align:-3px'")} main</span><span>No problems</span><span class=g></span><span>Ln ${cur||12}, Col 18</span><span>Strand</span></div>`},
+ term(){const P='<b style="color:var(--acc)">~/shell</b> <span class=k>❯</span> ';
+  return (Q.get("bare")?"":top_("",`<b>~/shell</b>`))+`<div class=term>${P}strand check
+<span class=s>✓</span> 18 files, no problems
+${P}git log --oneline --graph -7
+<span class=k>*</span> <span class=n>e41c0b7</span> <span class=t>(HEAD -> main)</span> Dock: icons grow under the pointer
+<span class=k>*</span> <span class=n>9a2d5f1</span> Wallpaper picker, accent taken from it
+<span class=k>*</span>   <span class=n>5cc81e0</span> Merge branch 'glass'
+<span class=k>|</span><span class=s>\\</span>
+<span class=k>|</span> <span class=s>*</span> <span class=n>71b0a93</span> Panels: blur, rim light, softer shadows
+<span class=k>|</span><span class=s>/</span>
+<span class=k>*</span> <span class=n>0f6e2d4</span> Control centre: a page for each network
+<span class=k>*</span> <span class=n>c3a9917</span> First bar
+${P}ls
+<span class=t>bar.strand</span>      <span class=t>dock.strand</span>      <span class=t>settings.toml</span>   <span class=t>toasts.strand</span>
+<span class=t>control.strand</span>  <span class=t>launcher.strand</span>  <span class=t>theme.strand</span>    <span class=fn>wallpapers</span>
+${P}<span style="background:var(--fg);color:transparent">_</span></div>`},
+ fetch(){const P='<b style="color:var(--acc)">~</b> <span class=k>❯</span> ',L=["     ▄▄▄▄▄▄▄     ","  ▄███████████▄  "," ███████████████ ","▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"," ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ","                 ","   ▄▄▄▄▄▄▄▄▄▄▄   ","                 ","      ▄▄▄▄▄      "],C=["#fabd2f","#fabd2f","#fe8019","#fe8019","#d65d0e","","#cc241d","","#9d0006"];
+  const R=[["shell","strand"],["compositor","Hyprland"],["theme","Gruvbox"],["font","JetBrains Mono"],["terminal","foot"],["memory","4.1 of 32 GB"],["uptime","6 h 12 min"]];
+  return `<div class=term style="padding:22px 26px;font-size:14px;line-height:22px">${P}fetch\n\n<div style="display:flex;gap:38px;align-items:center"><div style="line-height:15px;font-size:15px;letter-spacing:0">${L.map((l,i)=>`<span style="color:${C[i]}">${l}</span>`).join("\n")}</div><div><b style="color:var(--acc)">you</b>@<b style="color:var(--acc)">meadow</b>\n<span class=fa>──────────────────────</span>\n${R.map(([a,b])=>`<span class=k>${a.padEnd(12)}</span>${b}`).join("\n")}\n\n${["#cc241d","#fe8019","#fabd2f","#b8bb26","#8ec07c","#83a598","#d3869b","#ebdbb2"].map(c=>`<span style="display:inline-block;width:26px;height:14px;border-radius:4px;margin-right:6px;background:${c}"></span>`).join("")}</div></div>\n${P}<span style="background:var(--fg);color:transparent">_</span></div>`},
+ photos(){const g=[["dunes-gold",3,2],["ridge-blue",3,1],["sea-dusk",2,1],["cover-2",1,1],["silk-dawn-dark",2,1],["cover-0",1,1],["ridge-dusk",3,1],["dunes-night",3,2],["cover-3",1,1],["silk-iris-light",2,1],["cover-5",1,1],["ridge-day",2,1]];
+  return top_(`<div class=btn>${I("dock_to_right")}</div>`,"",pill(I("search").replace("<i","<i style='font-size:17px'")+"Search")+`<div class=btn>${I("add")}</div>`)+`<div class=body><div class=side>${li("photo_library","Library",1,"2,418")}${li("favorite","Favourites",0,"86")}${li("schedule","Recent")}${li("map","Places")}<h6>Albums</h6>${li("landscape","Desert, spring",0,"142")}${li("water","The coast",0,"63")}${li("palette","Studio",0,"51")}${li("filter_hdr","Ridge walk",0,"118")}</div>
+  <div class=g style="display:flex;flex-direction:column"><div style="padding:16px 18px 12px" class=r><span class=h>Desert, spring</span><span class=d style="margin:7px 0 0 12px">14 May</span></div><div class=mos style="grid-template-rows:repeat(5,1fr)">${g.map(([n,c,r])=>img(n,`grid-column:span ${c};grid-row:span ${r}`)).join("")}</div></div></div>`},
+ music(){const al=[["cover-1","Slow Water","The Lanterns"],["cover-0","Salt Flats","Marguerite Osei"],["cover-2","Green Room","Halftone"],["cover-3","Night Shift","Ilse & Co."],["cover-5","Red Door","Paper Tigers"],["cover-4","Plain Forms","Tomas Lind"],["silk-dawn-light","Daybreak","Marguerite Osei"],["dunes-night","Long Way Home","The Lanterns"]];
+  return top_(`<div class=btn>${I("chevron_left")}</div>`,"",pill(I("search").replace("<i","<i style='font-size:17px'")+"Search your music"))+`<div class=body><div class=side>${li("home","Home")}${li("album","Albums",1)}${li("artist","Artists")}${li("music_note","Songs")}<h6>Playlists</h6>${li("queue_music","Morning")}${li("queue_music","Long drives")}${li("queue_music","For the kitchen")}${li("queue_music","2026, so far")}</div>
+  <div class=g style="padding:20px 24px;overflow:hidden"><div class=h style="margin-bottom:16px">Albums</div><div class=alb>${al.map(([c,t,a])=>`<div>${img(c)}<b class=e>${t}</b><span class="d e" style="display:block;font-size:12px">${a}</span></div>`).join("")}</div></div></div>`},
+ web(){return `<div class=top style="gap:6px"><div class=btn>${I("arrow_back")}</div><div class=btn style="opacity:.4">${I("arrow_forward")}</div><div class=btn>${I("refresh")}</div><div class="g r" style="justify-content:center"><div class=r style="height:31px;width:min(440px,90%);border-radius:10px;background:var(--fill);justify-content:center;gap:7px;color:var(--dim)">${I("lock").replace("<i","<i style='font-size:14px'")}fieldnotes.example/dunes</div></div><div class=btn>${I("add")}</div>${X}</div>
+  <div class=g style="position:relative;overflow:hidden;background:#f7f2ea;color:#1c1712">${img("dunes-gold","position:absolute;inset:0;width:100%;height:66%;object-position:50% 30%")}<div style="position:absolute;inset:0;height:66%;background:linear-gradient(#2a160040,#0000 34%,#0000 55%,#2a160066)"></div>
+  <div class=r style="position:absolute;left:34px;right:34px;top:20px;color:#fff;gap:26px;font-size:13px"><b style="font-size:17px;letter-spacing:-.3px" class=g>Field Notes</b><span>Stories</span><span>Places</span><span>Prints</span><span>About</span></div>
+  <div style="position:absolute;left:34px;top:calc(66% - 142px);color:#fff;font:600 54px/1.02 A;letter-spacing:-2.2px">Eleven days<br>in the sand sea</div>
+  <div style="position:absolute;left:34px;right:34px;top:calc(66% + 22px);display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px;font-size:14px;line-height:1.55"><p style="font-size:16px;line-height:1.5">We left before sunrise, because by nine the ridges had lost their edges and there was nothing left to walk toward.</p><p style="color:#6d6254">The wind draws the same line twice a day. In the morning it runs east, and by evening it has turned and rubbed the first one out.</p><p style="color:#6d6254">Water: four litres each. Shade: none until the third day, when we found the old well and its one tree.</p></div></div>`},
+ mail(){const m=[["PN","#e0567a","Priya Nair","Dinner on Thursday?","The place on the corner has a table for four at seven. Shall I take it?","10:12",1],["AL","#5b6cff","Ada Lovelace","The numbers came out right","I went through the table again last night, and the seventh row was the one.","9:47"],["OK","#1f9f7a","Oren Katz","Photos from the walk","Forty of them. The ones by the ridge are the best.","9:05"],["FN","#c7772b","Field Notes","Eleven days in the sand sea","A new story, and three prints from it.","8:30"],["LB","#6a7280","City Library","Two books are due on Monday","Renew them from your account, or drop them in the box.","Yesterday"],["TL","#8b5cf6","Tomas Lind","Re: the poster","Red it is. I sent the file to the print room.","Yesterday"]];
+  return top_(`<div class=btn>${I("dock_to_right")}</div><div class=btn>${I("edit_square")}</div>`,"",`<div class=btn>${I("reply")}</div><div class=btn>${I("archive")}</div><div class=btn>${I("delete")}</div>`)+`<div class=body><div class=side style="width:176px">${li("inbox","Inbox",1,"3")}${li("star","Starred")}${li("send","Sent")}${li("draft","Drafts",0,"1")}${li("archive","Archive")}<h6>Labels</h6>${li("sell","Travel")}${li("sell","Home")}${li("sell","Print")}</div>
+  <div class=ml>${m.map(([a,c,w,s,t,h,on])=>`<div class="${on?"on":""}"><div class=r><b class="g e">${w}</b><span class=fa style="font-size:11.5px">${h}</span></div><div class=e style="font-size:12.5px">${s}</div><div class="d e" style="font-size:12.5px">${t}</div></div>`).join("")}</div>
+  <div class=g style="padding:24px 28px"><div class=h style="font-size:21px">Dinner on Thursday?</div><div class=r style="gap:12px;margin:16px 0 20px"><div class=av style="width:38px;height:38px;background:#e0567a">PN</div><div><b>Priya Nair</b><div class=d style="font-size:12px">to me, Oren, Ada</div></div></div><div style="font-size:14px;line-height:1.65;max-width:440px"><p>Hello all,</p><br><p>The place on the corner has a table for four at seven. Shall I take it? Oren says the bread alone is worth the walk.</p><br><p>If Thursday is bad, Friday works for me too.</p><br><p>Priya</p></div></div></div>`},
+ calendar(){const h0=9,hh=62,days=["Mon 11","Tue 12","Wed 13","Thu 14","Fri 15"],ev=[[0,9.5,1,"Stand-up","#2f6bff"],[0,11,1.5,"Print proofs","#e0567a"],[1,10,2,"Design review","#8b5cf6"],[1,13,1,"Lunch with Ada","#1f9f7a"],[2,9.25,1.25,"Dentist","#c7772b"],[2,11.5,2,"Write: field notes","#2f6bff"],[3,10,1,"Stand-up","#2f6bff"],[3,11.5,1.5,"Studio, with Tomas","#e0567a"],[3,14,1.5,"Call: the coast","#1f9f7a"],[4,9.5,2.5,"Ridge walk","#c7772b"],[4,13.5,1.5,"Pack the car","#8b5cf6"]],ink=look=="light"||look=="paper"?35:-45;
+  return top_(`<b style="font-size:16px">May 2026</b><div class=btn>${I("chevron_left")}</div><div class=btn>${I("chevron_right")}</div>`,"",pill("Today")+pill("Week"))+`<div class=body><div class=cal><div style="border-right:.5px solid var(--line);padding-top:44px">${[...Array(9)].map((_,i)=>`<div class=fa style="height:${hh}px;font-size:11px;text-align:right;padding-right:8px;margin-top:0;transform:translateY(-7px)">${h0+i}:00</div>`).join("")}</div>${days.map((d,i)=>`<div style="border-right:.5px solid var(--line);position:relative;background:repeating-linear-gradient(transparent 0 ${hh-.5}px,var(--line) ${hh-.5}px ${hh}px) 0 44px"><div class=r style="height:44px;justify-content:center;gap:7px;border-bottom:.5px solid var(--line);background:var(--bg)"><span class=d>${d.split(" ")[0]}</span><b style="${i==3?"background:var(--acc);color:var(--on);border-radius:20px;padding:2px 8px":""}">${d.split(" ")[1]}</b></div>${ev.filter(e=>e[0]==i).map(e=>`<div class=ev style="left:4px;right:6px;top:${44+(e[1]-h0)*hh+2}px;height:${e[2]*hh-4}px;background:color-mix(in srgb,${e[4]} 20%,var(--bg));border-color:${e[4]};color:color-mix(in srgb,${e[4]} ${ink>0?70:45}%,var(--fg))"><b>${e[3]}</b><br>${Math.floor(e[1])}:${String(e[1]%1*60).padStart(2,0)}</div>`).join("")}${i==3?`<div style="position:absolute;left:0;right:0;top:${44+(10.4-h0)*hh}px;height:2px;background:#ff4b3e"></div>`:""}</div>`).join("")}</div></div>`},
+ notes(){const n=[["Packing list","Four litres each, the small stove",1],["Ideas for the poster","Red, black, one circle"],["Books","The one about tides"],["Kitchen","Shelf: 82 cm, not 80"],["Songs to learn","Slow Water, in D"]];
+  return top_(`<div class=btn>${I("dock_to_right")}</div>`,"",`<div class=btn>${I("format_list_bulleted")}</div><div class=btn>${I("ios_share")}</div><div class=btn>${I("edit_square")}</div>`)+`<div class=body><div class=side style="width:210px">${n.map(([t,s,on])=>`<div style="padding:9px 12px;border-radius:9px;${on?"background:var(--acc2)":""}"><b>${t}</b><div class="d e" style="font-size:12px">${s}</div></div>`).join("")}</div><div class=g style="padding:22px 28px;font-size:14.5px;line-height:1.5"><div class=fa style="font-size:12px;text-align:center;margin-bottom:12px">14 May 2026, 9:58</div><div class=h style="font-size:23px;margin-bottom:12px">Packing list</div>${["Water, four litres each","The small stove, two cans","Head torches, spare batteries","Map, and the other map","Film: six rolls"].map((t,i)=>`<div class=r style="gap:11px;height:32px;${i<3?"color:var(--dim)":""}">${I(i<3?"check_circle":"radio_button_unchecked",i<3).replace("<i","<i").replace('class="',`style="color:${i<3?"var(--acc)":"var(--faint)"}" class="`)}<span style="${i<3?"text-decoration:line-through":""}">${t}</span></div>`).join("")}<p style="margin-top:16px;max-width:360px">Oren has the tent. Leave by five, so that the first ridge is still in shadow when we get there.</p></div></div>`},
+ files(){const F=(t,s)=>`<div style="text-align:center;width:104px"><svg width=74 height=60 viewBox="0 0 74 60"><path d="M4 11q0-6 6-6h15q3 0 5 2l5 5h29q6 0 6 6v31q0 6-6 6H10q-6 0-6-6z" fill="var(--acc)" opacity=".75"/><path d="M4 23q0-4 4-4h58q4 0 4 4v26q0 6-6 6H10q-6 0-6-6z" fill="var(--acc)"/><path d="M4 23q0-4 4-4h58q4 0 4 4" fill="none" stroke="#fff" stroke-opacity=".5"/></svg><div class=e style="margin-top:3px">${t}</div><div class=fa style="font-size:11.5px">${s}</div></div>`,G=(n,t)=>`<div style="text-align:center;width:104px">${img(n,"width:84px;height:60px;border-radius:7px;margin:0 auto;box-shadow:0 2px 7px #0003")}<div class=e style="margin-top:7px">${t}</div></div>`;
+  return top_(`<div class=btn>${I("chevron_left")}</div><div class=btn>${I("chevron_right")}</div><b>Home</b>`,"",`<div class=btn>${I("grid_view")}</div><div class=btn>${I("search")}</div>`)+`<div class=body><div class=side style="width:180px">${li("home","Home",1)}${li("schedule","Recent")}${li("download","Downloads")}${li("description","Documents")}${li("image","Pictures")}${li("music_note","Music")}<h6>Devices</h6>${li("hard_drive","Disk",0,"212 GB")}${li("usb","Camera card")}</div><div class=g style="padding:26px 24px;display:flex;flex-wrap:wrap;gap:24px 16px;align-content:flex-start">${F("Documents","38 items")+F("Downloads","12 items")+F("Music","614 items")+F("Pictures","2,418 items")+F("Projects","9 items")+G("dunes-gold","ridge-01.jpg")+G("sea-dusk","evening.jpg")+G("cover-5","poster.png")+G("ridge-blue","dawn.jpg")}</div></div>`},
+ chat(){const m=[["you","Are you still up for the ridge on Friday?"],["me","Yes! I have the tent and both maps"],["you","Then I'll bring the stove. Leave at five?"],["me","Five. The light is best before seven"],["you","I found the photo from last year"]];
+  const p=[["OK","#1f9f7a","Oren Katz","I found the photo",1],["AL","#5b6cff","Ada Lovelace","The seventh row!"],["PN","#e0567a","Priya Nair","Table at seven"],["TL","#8b5cf6","Tomas Lind","Red it is"]];
+  return top_(`<b>Chat</b>`,"",`<div class=btn>${I("call")}</div><div class=btn>${I("videocam")}</div>`)+`<div class=body><div class=side style="width:210px">${p.map(([a,c,n,t,on])=>`<div class=r style="gap:10px;padding:8px 9px;border-radius:10px;${on?"background:var(--acc2)":""}"><div class=av style="width:34px;height:34px;background:${c};font-size:12px">${a}</div><div class=g><b class=e style="display:block">${n}</b><div class="d e" style="font-size:12px">${t}</div></div></div>`).join("")}</div><div class="g msgs" style="display:flex;flex-direction:column;padding:18px 20px;gap:7px;font-size:14px;justify-content:flex-end;overflow:hidden">${m.map(([w,t])=>`<div class="bub ${w}">${t}</div>`).join("")}${img("ridge-dusk","width:250px;height:150px;border-radius:16px")}<div class=r style="height:38px;border-radius:20px;background:var(--fill);padding:0 16px;color:var(--faint);margin-top:8px">Message Oren</div></div></div>`},
+};
+document.body.innerHTML=A[app]();
+</script>

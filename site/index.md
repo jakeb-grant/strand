@@ -15,6 +15,23 @@
 
 </section>
 
+<section class="shells">
+
+## Start from a finished shell
+
+Pick one you like and change it.
+
+<div class="shots four">
+<a href="gallery.html#island"><img src="assets/gallery/island-small.jpg" width="960" height="540" loading="lazy" alt="A dark glass launcher over dunes, open on a playing song"><b>Island</b><span>A pill at the top that becomes the launcher, notifications and the lock screen.</span></a>
+<a href="gallery.html#desktop"><img src="assets/gallery/desktop-small.jpg" width="960" height="540" loading="lazy" alt="A desktop with a dock and two windows over a bright wallpaper"><b>Desktop</b><span>A bar, a dock and a control centre, coloured by the wallpaper.</span></a>
+<a href="gallery.html#rail"><img src="assets/gallery/rail-small.jpg" width="960" height="540" loading="lazy" alt="A dark frame with a drawer of settings open beside two windows"><b>Rail</b><span>A frame round the screen whose drawers open out of one side.</span></a>
+<a href="gallery.html#pocket"><img src="assets/gallery/pocket-small.jpg" width="960" height="540" loading="lazy" alt="The time in huge black figures beside a red disc"><b>Pocket</b><span>A printed poster of the time, in one file.</span></a>
+</div>
+
+<p><a href="gallery.html">Gallery</a></p>
+
+</section>
+
 <section class="row">
 <div class="row-copy">
 
@@ -71,8 +88,6 @@ bar Top {
 <a href="tools/editor.html"><b>Tools</b><span>Your editor, the strand command and the inspector.</span></a>
 <a href="reference/elements/index.html"><b>Reference</b><span>Every element, service, type and function.</span></a>
 </nav>
-
-<p class="note">Rather start from a finished shell? <a href="gallery.html">Four complete shells to copy</a>.</p>
 
 <p class="note">Strand runs on sway, Hyprland, niri and labwc, and every build is tested on all four.</p>
 

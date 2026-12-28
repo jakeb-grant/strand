@@ -96,6 +96,9 @@ Settings files:
 
 Surfaces and look:
 
+- A percentage in `pad` or `margin` (`pad: 9%, 0`) is a load error. It
+  was ignored, with every other side of the same `pad`. Work the length
+  out from a size, such as `screen.height * 0.09`.
 - A closed `bar`, `panel`, `osd` or `window` runs only its own events.
   Its `on change`, service and timer handlers run once, for what they
   missed, when it opens.
@@ -214,6 +217,8 @@ Tools:
 - A panel made again while it is open (its `keyboard` turned
   `exclusive`) came up blank, then without its text and icons for as
   long as it stayed open.
+- Dragging a `slider` inside a `list`'s row no longer runs the row's
+  `on activate` when the button is let go.
 - A bar's button can close the `keyboard: exclusive` panel it opened
   (`on click { menu = !menu }`). The press closed the panel as a click
   away, and the click then opened it again.

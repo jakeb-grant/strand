@@ -7,7 +7,7 @@ state query = ""
 state group = Group.all
 state first: int? = 0            // the app selected first; a change selects it anew
 
-let across = 6                   // columns
+let across = 7                   // columns
 
 enum Group { all, internet, office, pictures, develop, games, system }
 
@@ -26,6 +26,8 @@ fn in_group(a: App, g: Group) -> bool {
 }
 
 let hits = apps.search(query)
+// what a search finds stands in the middle
+let cols: int = query == "" || shown.len > across ? across : shown.len
 let shown = query == "" ? apps.all.filter(a => in_group(a, group)).sort_by(a => a.name.lower()) : (hits ?? []).map(h => h.app)
 
 panel Launcher {
@@ -33,28 +35,29 @@ panel Launcher {
   open: <-> open
   enter { opacity: 0 }
   on show { query = ""; group = Group.all }
-  // the whole monitor, dimmed; a click beside the grid closes it
-  col { width: 100%; height: 100%; align: center; justify: center; bg: $scrim.alpha(0.36)
+  // the whole monitor, frosted; a click beside the grid closes it
+  col { width: 100%; height: 100%; align: center; justify: center; color: $white; font: $font.ui
+    bg: $shadow.alpha(theme.dark ? 0.4 : 0.24); blur: 48
+    set { $fg: $white; $accent: $white }
     on click { open = false }
-    col { width: min(784, screen.width - 32); height: min(588, screen.height - 48); pad: $space.4; gap: $space.3; radius: $radius.xl; bg: $panel; color: $fg; font: $font.ui
-      border: 1, $border; shadow: $elevation.xl; enter { scale: 0.96; y: 12 }
+    col { width: min(1060, screen.width - 32); height: min(690, screen.height - 48); gap: $space.5; align: center; enter { scale: 1.06 }
       on click {}
-      row { height: 46; pad: 0, $space.4; gap: $space.3; radius: full; align: center; bg: $card; shrink: 0
-        Sym "search" { tint: $fg.muted }
-        input { grow: 1; font: $font.title; text: <-> query; placeholder: "Search apps"; focus: true; nav: results
+      row { width: 340; height: 42; pad: 0, 14; gap: 10; radius: full; align: center; bg: $white.alpha(0.16); border: 1, $white.alpha(0.2); shrink: 0
+        Sym "search" { tint: $white.alpha(0.75) }
+        input { grow: 1; font: "Adwaita Sans" 15px 520; text: <-> query; placeholder: "Search apps"; focus: true; nav: results
           // Left and Right move in the grid; the caret has Home and End
           on key "left" { results.prev() }
           on key "right" { results.next() }
         }
-        if query != "" { Round "close" { tip: "Clear"; sized: 28; on click { query = "" } } }
+        if query != "" { row { size: 22; radius: full; align: center; justify: center; cursor: pointer; tooltip: "Clear"; bg: $white.alpha(0.2); on click { query = "" }; Sym "close" { sized: 14 } } }
       }
       if query == "" {
         row { gap: $space.1; shrink: 0
           for g in [Group.all, Group.internet, Group.office, Group.pictures, Group.develop, Group.games, Group.system] key g {
             if g == Group.all || apps.all.any(a => in_group(a, g)) {
-              row { height: 30; pad: 0, 14; radius: full; align: center; cursor: pointer
-                when hover { bg: $fg.alpha(0.07) }
-                when group == g { bg: $accent.container; color: $accent; weight: 600 }
+              row { height: 30; pad: 0, 14; radius: full; align: center; cursor: pointer; color: $white.alpha(0.75)
+                when hover { bg: $white.alpha(0.1) }
+                when group == g { bg: $white.alpha(0.22); color: $white; weight: 620 }
                 on click { group = g; first = first == 0 ? null : 0 }
                 text group_name(g)
               }
@@ -64,7 +67,7 @@ panel Launcher {
       }
       if shown.len == 0 && !hits.pending { Nothing "search_off" { what: query == "" ? "No apps here" : "No app is called that" } }
       else {
-        list { id: results; grow: 1; shrink: 1; min_height: 0; columns: across; gap: $space.1; selected_index: first
+        list { id: results; width: min(1060, screen.width - 32) * cols / across; grow: 1; shrink: 1; min_height: 0; columns: cols; gap: $space.1; selected_index: first
           for a in shown key a.id { AppTile a }
         }
       }
@@ -74,17 +77,16 @@ panel Launcher {
 
 component AppTile(a: App) {
   state menu = false
-  col { height: 110; pad: $space.3, $space.1, $space.1, $space.1; gap: $space.2; radius: $radius.lg; align: center; cursor: pointer; tooltip: menu ? "" : a.comment ?? ""
-    when hover || menu { bg: $fg.alpha(0.06) }
-    when selected { bg: $accent.container }
+  col { height: 140; pad: 16, 6, 6, 6; gap: 9; radius: 22; align: center; cursor: pointer; tooltip: menu ? "" : a.comment ?? ""
+    when hover || menu { bg: $white.alpha(0.1) }
+    when selected { bg: $white.alpha(0.18) }
     on activate { a.launch(); open = false }
     on middle { a.launch() }
     on secondary { menu = true }
-    image a.icon { size: 52; scale: self.hover ? 1.05 : 1 }
-    text a.name { max_lines: 2; ellipsis: end; align: center; width: 100% }
+    image a.icon { size: 78; scale: self.hover ? 1.06 : 1 }
+    text a.name { font: "Adwaita Sans" 13px 560; max_lines: 1; ellipsis: end; align: center; width: 100% }
     popup { open: <-> menu; anchor: pointer; enter { opacity: 0 }
-      col { width: 224; pad: $space.2; radius: $radius.lg; bg: $panel; color: $fg; font: $font.ui; border: 1, $border; shadow: $elevation.lg
-        on click { menu = false }
+      Menu { on click { menu = false }
         let kept = dock.pins.apps.contains(a.id)
         Line "Open" { glyph: "open_in_new"; on click { a.launch(); open = false; propagate() } }
         for x in a.actions.take(6) { Line x.name { glyph: "bolt"; on click { x.launch(); open = false; propagate() } } }

@@ -3,5 +3,8 @@
 
 side = "left"              # the screen edge the rail is on: "left" or "right"
 look = "auto"              # "auto" follows the desktop's dark setting; "light", "dark"
-accent = "#f2a45c"         # the one colour; every other is worked out from it
-wallpaper = ""             # a picture, such as "~/Pictures/hills.jpg"; "" draws none
+accent = "#f7a93b"         # the one bright colour
+metal = "#66808f"          # what tints the greys
+wallpaper = "ridge"        # the one that comes with it, light and dark; or a picture of yours, such as "~/Pictures/hills.jpg"; "" draws none
+accents = ["#f7a93b", "#ff6a3d", "#f2637e", "#5ab98a", "#58a6e8", "#a9b4c0"]   # those the drawer's System page offers
+frame = 8                  # how thick the frame's other three sides are; 0 leaves only the rail

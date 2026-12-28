@@ -290,7 +290,6 @@ let said = typing == adding || typing == naming || typing == dating ? parsed_tex
 
 let sans = island.sans
 let mono = island.mono
-let wash = island.is_dark ? 1.0 : 2.0
 let row_h = ui.row_h
 
 // a key, or a click on its hint
@@ -543,8 +542,8 @@ window Todo {
     col { grow: 1; width: 0
       TodoHead {}
       // the line over the list: what is being typed, and what it will do; idle, a click to add
-      row { height: 40; shrink: 0; margin: 0, 12, 6; pad: 0, 12; gap: 8; align: center; radius: 8
-        bg: $fg.alpha(0.04); border: 1, (bar_on ? $accent.alpha(0.35) : $fg.alpha(0.08)) ~ 120ms
+      row { height: 44; shrink: 0; margin: 0, 10, 8; pad: 0, 14; gap: 10; align: center; radius: 13; corners: squircle
+        bg: $fg.alpha(0.05); border: 1, (bar_on ? $accent.alpha(0.35) : $fg.alpha(0.08)) ~ 120ms
         text bar_glyph() { font: "Material Symbols Rounded" 17; width: 18; shrink: 0; color: bar_on ? $accent : $fg.alpha(0.5) }
         if typing == finding {
           input { text: <-> filter; focus: true; nav: results; grow: 1; color: $fg; placeholder: bar_hint() }
@@ -554,23 +553,16 @@ window Todo {
             text said { color: said.starts_with("not understood") ? $red : $fg.alpha(0.5); font: sans 12px 500; shrink: 1; ellipsis: end; max_width: 320 }
           }
         } else {
-          row { id: b; grow: 1; height: 40; align: center; cursor: pointer
+          row { id: b; grow: 1; height: 44; align: center; cursor: pointer
             on click { cmd = in_archive ? "find" : "add"; cmd_n += 1 }
             text in_archive ? "Find in the archive" : "Add a task" { color: $fg.alpha(b.hover ? 0.6 : 0.4) }
           }
           Cap in_archive ? "/" : "a"
         }
       }
-      // the list; the gradient under it marks the selection, as in the launcher
+      // the list, over the light on its selected row, as in the launcher
       stack { grow: 1; height: 0; clip: true
-        stack { height: row_h; clip: true
-          y: (results.selected_index ?? 0) * row_h - results.scroll_y
-          opacity: results.selected_index == null || rows.len == 0 ? 0 : 1
-          bg: linear(90deg, $accent.alpha(0.22 * wash), $accent.alpha(0.175 * wash), $accent.alpha(0.135 * wash),
-            $accent.alpha(0.1 * wash), $accent.alpha(0.07 * wash), $accent.alpha(0.045 * wash),
-            $accent.alpha(0.025 * wash), $accent.alpha(0.01 * wash), $accent.alpha(0))
-          box { width: 3; height: row_h; bg: $accent; shadow: 0 0 12px $accent.alpha(0.55) }
-        }
+        Picked rows.len == 0 ? null : results.selected_index { scrolled: results.scroll_y }
         list { id: results; selected_index: 0; focus: typing == off
           for r in rows key r.key {
             if r.step < 0 { TaskRow r.task } else { StepRow r }
@@ -588,16 +580,16 @@ window Todo {
 
 // the views, each with what is open in it; the tags, each in its colour
 component TodoSide {
-  col { width: 200; shrink: 0; pad: 14, 8, 10, 10; gap: 2
+  col { width: 208; shrink: 0; pad: 14, 10, 12, 12; gap: 2; bg: $fg.alpha(0.025)
     row { height: 34; gap: 8; align: center; pad: 0, 10; margin: 0, 0, 8
       text "checklist" { font: "Material Symbols Rounded" 20; color: $accent; width: 22; shrink: 0 }
-      text "Todo" { color: $fg; font: sans 15px 600 }
+      text "Todo" { color: $fg; font: sans 16px 600 }
     }
     ViewRow "today" { n: late_n + due_n; hot: late_n > 0 }
     ViewRow "upcoming" { n: book.tasks.count(t => t.done == "" && t.due != "") }
     ViewRow "all" { n: open_n }
     if book.tags.len > 0 {
-      text "TAGS" { color: $fg.alpha(0.4); font: sans 10px 700; margin: 14, 0, 4, 10 }
+      text "Tags" { color: $fg.alpha(0.5); font: sans 12px 600; margin: 16, 0, 5, 11 }
     }
     scroll { grow: 1; height: 0
       col { gap: 2
@@ -610,7 +602,7 @@ component TodoSide {
 
 component ViewRow(v: text, n: int = 0, hot: bool = false) {
   let on = at_view == v
-  row { id: c; height: 32; pad: 0, 10; gap: 9; radius: 8; align: center; shrink: 0; cursor: pointer
+  row { id: c; height: 34; pad: 0, 11; gap: 10; radius: 10; corners: squircle; align: center; shrink: 0; cursor: pointer
     bg: (on ? $accent.alpha(0.15) : c.hover ? $fg.alpha(0.06) : $fg.alpha(0)) ~ 120ms
     on click { view = v }
     if v.starts_with("#") {
@@ -629,8 +621,8 @@ component ViewRow(v: text, n: int = 0, hot: bool = false) {
 
 // the view's name and what it holds; the filter, a click clearing it
 component TodoHead {
-  row { height: 52; shrink: 0; pad: 0, 16; gap: 10; align: center
-    text view_title(at_view) { font: sans 18px 650; shrink: 0; color: tag_view != "" ? tag_col(tag_view) : $fg }
+  row { height: 60; shrink: 0; pad: 0, 18; gap: 12; align: center
+    text view_title(at_view) { font: sans 24px 600; shrink: 0; color: tag_view != "" ? tag_col(tag_view) : $fg }
     text head_note() { color: $fg.alpha(0.45); font: sans 12px 500; shrink: 1; ellipsis: end }
     spacer {}
     if filter != "" && typing != finding {
@@ -734,8 +726,8 @@ fn steps_at(ss: [Step]) -> [StepAt] { ss.reduce(no_step_at, (acc, x) => acc + [S
 // the task selected, whole: its tags, dates, repeat, steps (the archive's, which the
 // list doesn't show) and notes; a click on a note changes it
 component TodoPane(t: Task?) {
-  col { width: 340; shrink: 0; margin: 10, 12, 10, 0; pad: 18, 20; gap: 10; clip: true
-    radius: 10; bg: $surface_low; border: 1, $fg.alpha(0.05)
+  col { width: 340; shrink: 0; margin: 12, 12, 12, 4; pad: 20, 22; gap: 11; clip: true
+    radius: 18; corners: squircle; bg: $fg.alpha(0.045); border: 1, linear(180deg, $fg.alpha(0.12), $fg.alpha(0.04))
     if t == null {
       spacer {}
       text "checklist" { font: "Material Symbols Rounded" 44; color: $fg.alpha(0.2); align: center }
@@ -773,7 +765,7 @@ component TodoPane(t: Task?) {
       // click on one changes it in place (emptied, it goes)
       if !in_archive || tk.notes.len > 0 {
         row { gap: 8; align: center; margin: 8, 0, 0
-          text "NOTES" { color: $fg.alpha(0.45); font: sans 11px 600 }
+          text "Notes" { color: $fg.alpha(0.55); font: sans 12px 600 }
           if tk.notes.len > 0 { text num(tk.notes.len, 0) { color: $fg.alpha(0.35); font: mono 10px 700 } }
         }
         scroll { id: notes_box; grow: 1; height: 0
@@ -781,21 +773,21 @@ component TodoPane(t: Task?) {
           col { gap: 6
             for n in notes_at(tk.notes) key n.i {
               if typing == noting && note_at == n.i {
-                input { text: <-> entry; focus: true; color: $fg; font: sans 13px 450; pad: 6, 8; radius: 6
+                input { text: <-> entry; focus: true; color: $fg; font: sans 13px 450; pad: 6, 8; radius: 9
                   bg: $fg.alpha(0.06); border: 1, $accent.alpha(0.35); placeholder: "Enter now removes the note" }
               } else {
                 text n.line { id: nl; color: $fg.alpha(nl.hover && !in_archive ? 1.0 : 0.8); font: sans 13px 450; cursor: in_archive ? default : pointer
-                  pad: 6, 8; radius: 6; bg: (nl.hover && !in_archive ? $fg.alpha(0.06) : $fg.alpha(0.03)) ~ 120ms
+                  pad: 6, 8; radius: 9; bg: (nl.hover && !in_archive ? $fg.alpha(0.06) : $fg.alpha(0.03)) ~ 120ms
                   on click { if !in_archive { typing = noting; note_at = n.i; entry = n.line } }
                 }
               }
             }
             if !in_archive {
               if typing == noting && note_at < 0 {
-                input { text: <-> entry; focus: true; color: $fg; font: sans 13px 450; pad: 6, 8; radius: 6
+                input { text: <-> entry; focus: true; color: $fg; font: sans 13px 450; pad: 6, 8; radius: 9
                   bg: $fg.alpha(0.06); border: 1, $accent.alpha(0.35); placeholder: "Write a note: Enter adds it, Esc stops" }
               } else {
-                row { id: an; gap: 8; pad: 6, 8; radius: 6; align: center; cursor: pointer
+                row { id: an; gap: 8; pad: 6, 8; radius: 9; align: center; cursor: pointer
                   bg: (an.hover ? $fg.alpha(0.06) : $fg.alpha(0)) ~ 120ms
                   on click { typing = noting; note_at = -1; entry = "" }
                   text "edit_note" { font: "Material Symbols Rounded" 15; width: 16; shrink: 0; color: $fg.alpha(0.45) }
@@ -863,11 +855,11 @@ component TodoFoot {
 
 // a key and what it does, a click doing it too where it does something
 component TodoKey(key: text, what: text, does: text = "") {
-  row { id: d; gap: 5; pad: 3, 6; radius: 6; shrink: 0; align: center
+  row { id: d; gap: 5; pad: 3, 6; radius: 9; shrink: 0; align: center
     cursor: does != "" ? pointer : default
     bg: (does != "" && d.hover ? $fg.alpha(0.07) : $fg.alpha(0)) ~ 120ms
     on click { if does != "" { cmd = does; cmd_n += 1 } }
     Cap key
-    text what { font: sans 11px 500; color: $fg.alpha(does != "" && d.hover ? 0.8 : 0.5) }
+    text what { font: sans 12px 500; color: $fg.alpha(does != "" && d.hover ? 0.8 : 0.5) }
   }
 }

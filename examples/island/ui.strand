@@ -1,28 +1,46 @@
 // ui.strand: the pieces that the launcher, Todo and the admin password dialog share: a list
-// row, a symbol, a figure, the text at a row's end, a key as a keycap or a hint, and a pane's
-// title and caption. A change here changes them all. The fonts are set in island.strand.
+// row, the light under the selected one, a symbol, a figure, the text at a row's end, a key as
+// a keycap or a hint, and a pane's title and caption. A change here changes them all. The
+// fonts are set in island.strand.
 
-export let row_h = 36           // a list row's height, the launcher's and Todo's
+export let row_h = 40           // a list row's height, the launcher's and Todo's
+export let tile  = 26           // the symbol or the app's icon at its start
 let sans = island.sans          // names and prose
 let mono = island.mono          // numbers, times, sizes, code, keys
 
 // --- rows ------------------------------------------------------------------------
 
-// a list row. The selection's gradient is drawn under the list, in launcher.strand and
-// todo.strand; here the selected row's content moves right and a Glyph in it takes the accent
+// a list row. The light on the selected one is a Picked under the list; here a Glyph in it
+// takes the accent
 component Row {
-  row { height: row_h; pad: 0, 14; gap: 10; align: center; cursor: pointer
-    color: $fg.alpha(0.65)
-    when hover { bg: $fg.alpha(0.04) }
-    when selected { color: $accent; x: 4 }
+  row { height: row_h; pad: 0, 18; gap: 12; align: center; cursor: pointer
+    color: $fg.alpha(0.72)
+    when selected { color: $accent }
     slot
   }
 }
 
-// `on`: something in use, connected or switched on, in the accent
-component Glyph(name: text, on: bool = false) {
-  text name { width: 20; shrink: 0; font: "Material Symbols Rounded" 18
-    when on { color: $accent }
+// the light on the selected row, `at` rows down a list scrolled by `scrolled`: a rounded wash
+// of the accent, strongest at its left edge, which glides to the row the selection moves to.
+// It is one element, laid under the list
+component Picked(at: int?, scrolled: float) {
+  let wash = island.is_dark ? 1.0 : 1.7   // a pale wash all but vanishes on a light palette
+  stack { height: row_h; y: -scrolled; opacity: at == null ? 0 : 1; hit: none
+    row { height: row_h; pad: 1, 7; y: (at ?? 0) * row_h ~ spring(1500, 0.95)
+      box { grow: 1; height: 100%; radius: 12; corners: squircle
+        bg: linear(90deg, $accent.alpha(0.24 * wash), $accent.alpha(0.13 * wash), $accent.alpha(0.07 * wash))
+        border: 1, linear(180deg, $accent.alpha(0.30 * wash), $accent.alpha(0.08 * wash)) }
+    }
+  }
+}
+
+// a symbol on its tile. `on`: something in use, connected or switched on, in the accent;
+// `alert`: about to do what can't be taken back, in red
+component Glyph(name: text, on: bool = false, alert: bool = false) {
+  text name { width: tile; height: tile; radius: 8; corners: squircle; align: center; shrink: 0
+    font: "Material Symbols Rounded" 17; bg: $fg.alpha(0.07)
+    when on { color: $accent; bg: $accent.alpha(0.17) }
+    when alert { color: $red; bg: $red.alpha(0.17) }
   }
 }
 
@@ -35,33 +53,33 @@ component Num(t: text, w: length = 0) {
 
 // a level as a short bar: signal, battery
 component Bar(v: float, tint: color = $fg.alpha(0.55)) {
-  meter { value: clamp(v, 0, 1); width: 44; height: 4; radius: full; shrink: 0; track: $fg.alpha(0.1); color: tint }
+  meter { value: clamp(v, 0, 1); width: 52; height: 5; radius: full; shrink: 0; track: $fg.alpha(0.12); color: tint }
 }
 
 // what a row says at its right end
 component Aside(what: text) {
-  text what { color: $fg.alpha(0.45); shrink: 0 }
+  text what { color: $fg.alpha(0.5); shrink: 0; font: sans 13px 450 }
 }
 
 // --- keys ------------------------------------------------------------------------
 
 // a key as a small keycap
 component Cap(key: text) {
-  text key { color: $fg.alpha(0.75); font: mono 10px 700; height: 16; pad: 0, 4; radius: 4; shrink: 0
-    border: 1, $fg.alpha(0.18); align: center }
+  text key { color: $fg.alpha(0.8); font: mono 10.5px 700; height: 18; min_width: 18; pad: 0, 5; radius: 5; shrink: 0
+    bg: $fg.alpha(0.08); border: 1, linear(180deg, $fg.alpha(0.20), $fg.alpha(0.07)); align: center }
 }
 
 component Hint(key: text, what: text) {
-  row { gap: 5; shrink: 0; align: center
+  row { gap: 6; shrink: 0; align: center
     Cap key
-    text what { color: $fg.alpha(0.5); font: sans 11px 500 }
+    text what { color: $fg.alpha(0.55); font: sans 12px 500 }
   }
 }
 
 // a key and what it does, as a pill; give it an `on click` for a click to do it too
 component Do(key: text, what: text) {
-  row { id: d; gap: 6; pad: 5, 10; radius: full; shrink: 0; align: center; cursor: pointer
-    bg: (d.hover ? $fg.alpha(0.12) : $fg.alpha(0.06)) ~ instant
+  row { id: d; gap: 7; pad: 6, 12; radius: full; shrink: 0; align: center; cursor: pointer
+    bg: (d.hover ? $fg.alpha(0.14) : $fg.alpha(0.08)) ~ instant
     text key { color: $fg.alpha(0.75); font: mono 10px 700 }
     text what { color: $fg.alpha(0.65); font: sans 12px 500 }
   }
@@ -70,12 +88,12 @@ component Do(key: text, what: text) {
 // --- panes -----------------------------------------------------------------------
 
 component Title(t: text) {
-  text t { color: $fg; font: sans 20px 600; max_lines: 2; ellipsis: end }
+  text t { color: $fg; font: sans 22px 600; max_lines: 2; ellipsis: end }
 }
 
 // a pane's small top line: who, what kind
 component Caption(t: text) {
-  text t.upper() { color: $fg.alpha(0.5); font: sans 11px 600; ellipsis: end }
+  text t { color: $fg.alpha(0.55); font: sans 12px 600; ellipsis: end }
 }
 
 // a pane's fact: what it is, and its value; nothing when it has none
@@ -93,5 +111,5 @@ component Detail(t: text) {
 }
 
 component Big(glyph: text, tint: color = $accent) {
-  text glyph { font: "Material Symbols Rounded" 44; color: tint; shrink: 0 }
+  text glyph { font: "Material Symbols Rounded" 48; color: tint; shrink: 0 }
 }

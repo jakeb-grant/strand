@@ -2701,6 +2701,11 @@ impl Router {
             (button::MIDDLE, ButtonState::Released) => self.middle_down.remove(&surface),
             _ => None,
         };
+        // (gallery-polish) A press a slider took is the slider's: its
+        // release is not a click on the list row that holds it.
+        let slid = b == button::LEFT
+            && state == ButtonState::Released
+            && self.dragging.contains_key(&surface);
         if b == button::LEFT {
             match state {
                 ButtonState::Pressed => {
@@ -2859,7 +2864,7 @@ impl Router {
         let Some(&node) = under.iter().find(|n| down.contains(n)) else {
             return;
         };
-        let activate = if event == NodeEvent::Click {
+        let activate = if event == NodeEvent::Click && !slid {
             list_row(scene.tree(), &under)
         } else {
             None

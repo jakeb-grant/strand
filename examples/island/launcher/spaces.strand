@@ -20,12 +20,12 @@ component SpaceRow(m: Match<Workspace>) {
   let main = ws.windows.find(w => w.focused) ?? ws.windows.first
   Row {
     on activate { ws.focus(); launcher.open = false }
-    text ws.name { width: 22; height: 20; radius: 5; shrink: 0; align: center; font: mono 12px 700
+    text ws.name { width: ui.tile; height: ui.tile; radius: 8; corners: squircle; shrink: 0; align: center; font: mono 13px 700
       color: ws.focused ? $accent : $fg.alpha(0.7)
       bg: ws.focused ? $accent.alpha(0.18) : $fg.alpha(0.06) }
     // room for three icons, so the titles line up
-    row { gap: 4; width: 62; shrink: 0; align: center
-      for w in ws.windows.take(3) key w.id { image w.icon { size: 18; shrink: 0 } }
+    row { gap: 4; width: 68; shrink: 0; align: center
+      for w in ws.windows.take(3) key w.id { image w.icon { size: 20; shrink: 0 } }
     }
     text main?.title ?? "Empty" { color: main == null ? $fg.alpha(0.4) : $fg; grow: 1; ellipsis: end }
     if ws.windows.len > 3 { Num "+" + num(ws.windows.len - 3, 0) }
@@ -38,7 +38,7 @@ component SpaceRow(m: Match<Workspace>) {
 component Monitors(screen: text, lit: bool = false) {
   row { gap: 2; shrink: 0; align: center
     for s in screens.all key s.name {
-      box { width: 9; height: 6; radius: 1.5; shrink: 0
+      box { width: 12; height: 8; radius: 2; shrink: 0
         bg: s.name != screen ? $fg.alpha(0.14) : lit ? $accent : $fg.alpha(0.5) }
     }
   }
@@ -50,7 +50,7 @@ component SpacePane(ws: Workspace?) {
   let s = screens.all.find(x => x.name == (ws?.screen ?? ""))
   let sw = s?.width ?? 1920
   let sh = s?.height ?? 1080
-  let fw = min(200 * sw / sh, launcher.pane_box_w - launcher.list_w - 1 - 16 - 40 - 150)
+  let fw = min(236 * sw / sh, launcher.pane_box_w - launcher.list_w - 14 - 44 - 16 - 142)
   let k = fw / sw
   let wins = ws?.windows ?? []
   let wall_there = themes.look.wallpaper
@@ -64,9 +64,9 @@ component SpacePane(ws: Workspace?) {
         Num ws?.screen ?? ""
       }
       row { gap: 16; align: start
-        stack { width: fw; height: fw * sh / sw; radius: 8; clip: true; shrink: 0
-          bg: $fg.alpha(0.06); border: 1, $fg.alpha(0.14); shadow: 0 4px 12px $shadow.alpha(0.3)
-          if wall_there != "" { image wall_there { width: fw; height: fw * sh / sw; fit: cover; opacity: 0.8 } }
+        stack { width: fw; height: fw * sh / sw; radius: 12; corners: squircle; clip: true; shrink: 0
+          bg: $fg.alpha(0.06); border: 1, $fg.alpha(0.18); shadow: 0 6px 18px $shadow.alpha(0.35)
+          if wall_there != "" { image wall_there { width: fw; height: fw * sh / sw; fit: cover } }
           for w in wins key w.id {
             let i = wins.index_of(x => x.id == w.id) ?? 0
             // no place from the compositor: side by side
@@ -83,11 +83,11 @@ component SpacePane(ws: Workspace?) {
         col { gap: 10; grow: 1; pad: 2, 0
           if wins.len == 0 { Detail "Nothing open here" }
           for w in wins.take(5) key w.id {
-            row { gap: 8; align: center
-              image w.icon { size: 16; shrink: 0 }
+            row { gap: 10; align: center
+              image w.icon { size: 24; shrink: 0 }
               col { gap: 1; grow: 1
-                text w.app?.name ?? w.app_id { color: w.focused ? $accent : $fg; font: sans 12px 600; ellipsis: end }
-                text w.title { color: $fg.alpha(0.5); font: sans 11px 400; ellipsis: end }
+                text w.app?.name ?? w.app_id { color: w.focused ? $accent : $fg; font: sans 13px 600; ellipsis: end }
+                text w.title { color: $fg.alpha(0.55); font: sans 12px 450; ellipsis: end }
               }
             }
           }
@@ -100,8 +100,8 @@ component SpacePane(ws: Workspace?) {
 
 // a window in a workspace's miniature: its picture over its app's icon
 component WinTile(w: Window, x: float, y: float, wd: float, ht: float) {
-  stack { x: x; y: y; width: wd; height: ht; radius: 5; clip: true; shrink: 0
-    bg: $surface_low; border: 1, w.focused ? $accent : $fg.alpha(0.2)
+  stack { x: x; y: y; width: wd; height: ht; radius: 6; clip: true; shrink: 0
+    bg: $surface_low.alpha(0.92); border: 1, w.focused ? $accent : $fg.alpha(0.2)
     col { width: wd; height: ht; justify: center; align: center; gap: 4
       image w.icon { size: clamp(ht * 0.3, 14, 40) }
       text w.app?.name ?? w.app_id { color: $fg.alpha(0.6); font: sans 11px 500; max_width: wd - 8; ellipsis: end }

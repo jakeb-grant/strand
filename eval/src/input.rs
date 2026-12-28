@@ -18,6 +18,9 @@ use crate::steps::Button;
 pub struct Pointer {
     pub surface: Option<SurfaceId>,
     pub at: LogicalPoint,
+    /// (gallery-polish) How many buttons are held: while one is, a
+    /// compositor keeps the pointer on the surface it went down on.
+    pub held: u32,
 }
 
 pub fn code(b: Button) -> u32 {
@@ -60,9 +63,14 @@ impl Pointer {
         Some(InputEvent::PointerLeave { surface })
     }
 
-    pub fn button(&self, b: Button, state: ButtonState, time: u32) -> Option<InputEvent> {
+    pub fn button(&mut self, b: Button, state: ButtonState, time: u32) -> Option<InputEvent> {
+        let surface = self.surface?;
+        self.held = match state {
+            ButtonState::Pressed => self.held + 1,
+            ButtonState::Released => self.held.saturating_sub(1),
+        };
         Some(InputEvent::PointerButton {
-            surface: self.surface?,
+            surface,
             position: self.at,
             button: code(b),
             state,

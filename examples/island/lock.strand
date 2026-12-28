@@ -15,23 +15,23 @@
 // rely on it, try it with a second way in at hand, such as a text console (Ctrl+Alt+F2).
 
 // colour (island.strand's palette)
-let lock_ink   = $surface_lowest              // the island
-let lock_edge  = linear(180deg, $fg.alpha(0.16), $fg.alpha(0.05))   // its hairline, lit from above
+let lock_edge  = island.edge                  // the island's hairline, lit from above
 let lock_night = $shadow                      // shown where there's no picture of the desktop
 let lock_glow  = $accent                      // the light it gives off as you type and as it opens
 
 // the desktop behind it
-let lock_blur  = 36                           // how soft the desktop goes
-let lock_dim   = 0.6                          // how bright it stays (1 is as it was)
+let lock_blur  = 40                           // how soft the desktop goes
+let lock_dim   = 0.62                         // how bright it stays (1 is as it was)
 
 // shape: the island as island.strand draws it, and what it grows into
 let lock_island_w = island.island_w
 let lock_island_h = island.island_h
 let lock_gap_top  = island.gap_top
 let lock_corner   = island.corner
-let card_w = 420
-let card_h = 268
-let rest_h = 150                              // resting: just the time and the date
+let lock_open     = 34                        // its corners once it has grown
+let card_w = 440
+let card_h = 312
+let rest_h = 190                              // resting: just the time and the date
 
 // what it says
 let lock_sans = island.sans
@@ -39,7 +39,7 @@ let lock_mono = island.mono
 let lock_date = "%A %-d %B"
 
 // time
-let lock_swell = spring(380, 0.86)   // the island growing, resting and going back, with a little give
+let lock_swell = spring(320, 0.82)   // the island growing, resting and going back, with a little give
 let lock_shake = spring(2200, 0.18)  // a refused password
 let lock_mist  = 420ms               // the blur coming up and going, and what the island holds
 let lock_rise  = 55ms                // between the time, the date and the field coming up
@@ -99,38 +99,42 @@ lock {
       enter { width: lock_island_w; height: lock_island_h; y: 0; opacity: 0 }
       exit { width: lock_island_w; height: lock_island_h; y: 0; opacity: 0 }
       stack { width: 100%; height: 100%; clip: true
-        radius: lock_corner; corners: squircle
-        bg: lock_ink; border: 1, lock_edge; rim: top, $fg.alpha(0.08)
+        radius: lock_open ~ lock_swell; corners: squircle
+        // glass over the soft desktop, which is this surface's own picture
+        backdrop: blur(24); bg: $surface_lowest.alpha(island.is_dark ? 0.52 : 0.66); border: 1, lock_edge
+        shadow: $elevation.xl
+        enter { radius: lock_corner }
+        exit { radius: lock_corner }
         glow: 18, halo ~ 260ms
         when wrong && !resting { border: 1, $red.alpha(0.7) }
 
         // laid out at full size always: resting, the island closes over the field rather than
         // fading it (a node at opacity 0 lets go of the keyboard), so the key that wakes it is typed
-        col { width: card_w; height: card_h; pad: 30, 28, 22, 28; align: center; stagger: lock_rise
+        col { width: card_w; height: card_h; pad: 30, 30, 18, 30; align: center; stagger: lock_rise
           exit { opacity: 0 }
-          row { align: center; font: lock_mono 64px 600; color: $fg
+          row { align: center; font: lock_sans 92px 300; color: $fg
             y: (resting ? -16 : 0) ~ lock_swell
             enter { y: 14; opacity: 0 }
             text clock.format("%H") { roll: true }
             text ":" { color: $fg.alpha(resting ? 0.45 : 0.8) }
             text clock.format("%M") { roll: true }
           }
-          text clock.format(lock_date) { color: island.faint; font: lock_sans 15px 500
+          text clock.format(lock_date) { color: $fg.alpha(0.78); font: lock_sans 17px 500
             y: (resting ? -16 : 0) ~ lock_swell
             enter { y: 10; opacity: 0 }
           }
           box { grow: 1 }
 
           // the field, as the polkit prompt's
-          row { width: 100%; height: lock_island_h; pad: 0, 10; gap: 8; align: center; radius: 8
-            bg: $fg.alpha(0.05); border: 1, $fg.alpha(0.08)
+          row { width: 100%; height: 48; pad: 0, 16; gap: 11; align: center; radius: 16; corners: squircle
+            bg: $fg.alpha(0.08); border: 1, $fg.alpha(0.12)
             y: (resting ? 12 : 0) ~ lock_swell
             enter { y: 10; opacity: 0 }
             when wrong && !resting { border: 1, $red.alpha(0.5) }
             when listening { border: 1, lock_glow.alpha(0.35) }
-            text locked ? "lock" : "lock_open" { font: "Material Symbols Rounded" 16; width: 16; shrink: 0
+            text locked ? "lock" : "lock_open" { font: "Material Symbols Rounded" 20; width: 20; shrink: 0
               color: !locked ? lock_glow : wrong ? $red : $fg.alpha(0.7) }
-            input { type: password; text: <-> secret; focus: true; grow: 1; color: $fg; font: lock_sans 13px 600
+            input { type: password; text: <-> secret; focus: true; grow: 1; color: $fg; font: lock_sans 16px 500
               placeholder: "Password"
               opacity: (auth.busy ? 0.4 : 1) ~ 120ms
               // an empty Return (waking the screen) is not sent: it would count as a failed try
@@ -142,7 +146,7 @@ lock {
 
           // what is going on: what PAM says (a fingerprint reader, or faillock's "locked
           // for 10 minutes", which a bare "Wrong password" would hide), refused, Caps Lock
-          row { height: 26; gap: 12; align: end; font: lock_sans 12px 500
+          row { height: 28; gap: 12; align: end; font: lock_sans 13px 500
             opacity: (resting ? 0 : 1) ~ 220ms
             if auth.message != "" { text auth.message { color: wrong ? $red : $fg.alpha(0.7); max_lines: 1; ellipsis: end } }
             else if wrong { text "Wrong password" { color: $red } }
@@ -154,18 +158,18 @@ lock {
 
     // what is playing, as the island shows it, hanging under it
     if media.playing && media.title != null {
-      row { height: 34; max_width: card_w; pad: 0, 12, 0, 6; gap: 9; align: center; margin: 12, 0, 0, 0
-        radius: 10; corners: squircle; bg: lock_ink.alpha(0.9); border: 1, $fg.alpha(0.08)
+      row { height: 52; max_width: card_w; pad: 0, 18, 0, 8; gap: 12; align: center; margin: 14, 0, 0, 0
+        radius: 18; corners: squircle; backdrop: blur(24); bg: $surface_lowest.alpha(island.is_dark ? 0.52 : 0.66); border: 1, lock_edge
         y: (screen.height / 2 - card_now / 2 - lock_gap_top) ~ lock_swell
         enter { opacity: 0 }
         if media.art != null {
-          image media.art ?? "" { width: 22; height: 22; fit: cover; radius: 5; corners: squircle; shrink: 0 }
+          image media.art ?? "" { width: 36; height: 36; fit: cover; radius: 11; corners: squircle; shrink: 0 }
         } else {
-          text "music_note" { font: "Material Symbols Rounded" 16; width: 22; shrink: 0; color: $fg.alpha(0.6) }
+          text "music_note" { font: "Material Symbols Rounded" 22; width: 36; align: center; shrink: 0; color: $fg.alpha(0.6) }
         }
-        text media.title ?? "" { color: $fg; font: lock_sans 13px 600; shrink: 1; ellipsis: end }
+        text media.title ?? "" { color: $fg; font: lock_sans 14px 600; shrink: 1; ellipsis: end }
         if (media.artist ?? "") != "" {
-          text " · " + (media.artist ?? "") { color: $fg.alpha(0.55); font: lock_sans 12px 500; shrink: 2; ellipsis: end }
+          text " · " + (media.artist ?? "") { color: $fg.alpha(0.55); font: lock_sans 14px 450; shrink: 2; ellipsis: end }
         }
       }
     }

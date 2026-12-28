@@ -623,7 +623,7 @@ impl Labels {
                             && l == Some(&line.to_string())
                             && col.is_none_or(|col| c == Some(&col.to_string()))
                     }),
-                    Selector::Path(_) => false,
+                    Selector::Path(_) | Selector::Screen => false,
                 }
             })
             .map(|(n, k)| (*n, k.as_str()))

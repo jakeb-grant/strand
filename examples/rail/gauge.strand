@@ -1,6 +1,6 @@
-// gauge.strand: the volume and the brightness, shown by the rail itself: when a key
-// or the wheel changes one, the rail fills from the bottom to the level, with the
-// number riding on top, and empties again after `stay`.
+// gauge.strand: the volume and the brightness, shown by the rail itself: when a key or the
+// wheel changes one, the rail becomes a scale from its foot to its top, lit to the level,
+// with the figure at the needle. After `stay` it is the rail again.
 
 let stay = 1.3s
 
@@ -8,29 +8,47 @@ enum What { none, volume, light }
 state what: What = none
 let level = what == light ? brightness.level : audio.sink.volume
 let off = what == volume && audio.sink.muted
-let shown = what != none
+export let shown = what != none
 
-// not while the drawer's own sliders say it
+// not while the drawer's own scales say it
 on change audio.sink.volume, audio.sink.muted { if !(drawer.wanted && drawer.page == sound) { what = volume } }
 on change brightness.level { if !(drawer.wanted && drawer.page == machine) { what = light } }
 on change audio.sink.volume, audio.sink.muted, brightness.level after stay { what = none }
 
-// how much of the rail a level fills, from the bottom
-fn tall(s: Screen, v: float) -> float { clamp(v, 0, 1) * (s.height - 44) + 22 }
+let foot = 34                    // the room under 0 and over 100
+fn high(s: Screen) -> float { s.height - 2 * foot }
 
 component Gauge(s: Screen) {
-  stack { hit: none; width: 100%; height: 100%; opacity: (shown ? 1 : 0) ~ 180ms
-    box { width: 100%; height: s.height; y: (s.height - (shown ? tall(s, level) : 0)) ~ theme.glide
-      bg: $accent.alpha(off ? 0.08 : theme.is_dark ? 0.24 : 0.3) }
+  let up = foot + (1 - clamp(level, 0, 1)) * high(s)
+  let lit = off ? theme.faint : $accent
+  stack { hit: none; width: 100%; height: s.height; opacity: (shown ? 1 : 0) ~ 160ms
+    Notches s { color: theme.mark }
+    // the same marks lit, seen as far down as the level goes
+    stack { width: 100%; height: s.height - up ~ theme.glide; y: up ~ theme.glide; clip: true
+      box { y: -up ~ theme.glide; width: 100%; height: s.height; Notches s { color: lit } }
+    }
+    row { width: 100%; height: 40; y: up - 20 ~ theme.glide; pad: 0, 8; justify: center; hit: none
+      col { width: 48; height: 40; radius: 12; corners: squircle; align: center; justify: center; clip: true; bg: lit; color: $on_accent
+        Symbol (what == light ? "light_mode" : sound_glyph(level, off)) { size: 16; color: $on_accent }
+        text off ? "off" : num(level * 100, 0) { font: theme.mono 14px 700; roll: true }
+      }
+    }
   }
 }
 
-component GaugeMark(s: Screen) {
-  col { hit: none; width: 44; height: 44; x: 6; align: center; justify: center; gap: 0; radius: 14; corners: squircle
-    y: (s.height - (shown ? tall(s, level) : 0) - 22) ~ theme.glide
-    opacity: (shown ? 1 : 0) ~ 140ms
-    bg: $accent; color: $on_accent
-    Symbol (what == light ? "light_mode" : sound_glyph(level, off)) { size: 18; color: $on_accent }
-    text off ? "off" : num(level * 100, 0) { font: theme.ui 12px 700 }
+// the marks up the rail's inner edge, the tens with their figures
+component Notches(s: Screen, color: color) {
+  canvas { width: 100%; height: s.height; hit: none; font: theme.mono 11px 500; color: color
+    draw: (c) => {
+      let step = high(s) / 50
+      for a in ui.tens { for b in ui.ones {
+        let w = b == 0 ? 22 : b == 5 ? 16 : 10
+        c.rect(theme.on_left ? c.width - w : 0, s.height - foot - (a * 10 + b) * step - 0.75, w, 1.5)
+      } }
+      c.rect(theme.on_left ? c.width - 22 : 0, foot - 0.75, 22, 1.5)
+      c.fill(color)
+      for a in ui.tens { c.text(num(a * 20, 0), theme.on_left ? 12 : 32, s.height - foot - a * 10 * step + 4) }
+      c.text("100", theme.on_left ? 12 : 32, foot + 4)
+    }
   }
 }

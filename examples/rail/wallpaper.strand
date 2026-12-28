@@ -1,9 +1,17 @@
-// wallpaper.strand: the picture behind everything, under the rail too, from
-// `wallpaper` in rail.toml. With none set nothing is drawn, so a program that
-// draws yours (swaybg, hyprpaper) can go on doing it.
+// wallpaper.strand: the picture behind everything, from `wallpaper` in rail.toml: the ridge
+// that comes with this shell, by day in the light look and by night in the dark one, or a
+// picture of yours. With "" nothing is drawn, so a program that draws yours (swaybg,
+// hyprpaper) can go on doing it.
+
+let own = rail.prefs.wallpaper
+let file = own != "ridge" ? own : theme.is_dark ? "wallpapers/ridge-dark.jpg" : "wallpapers/ridge-light.jpg"
 
 panel Wallpaper {
   screens: all; layer: background; width: 100%; height: 100%
-  open: rail.prefs.wallpaper != ""
-  image rail.prefs.wallpaper { fit: cover; width: 100%; height: 100% }
+  open: own != ""
+  stack { width: 100%; height: 100%; bg: theme.ground
+    for f in [file] key f {        // a new one fades in over the one before
+      image f { fit: cover; width: 100%; height: 100%; enter { opacity: 0 }; exit { opacity: 0 } }
+    }
+  }
 }

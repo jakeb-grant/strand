@@ -5,7 +5,7 @@
 panel Toasts {
   screens: focused; layer: overlay; anchor: top_right; margin: $space.2
   open: notifications.popups.len > 0 && !today.open
-  col { width: 372; gap: $space.2; hit: none
+  col { width: 364; gap: $space.2; hit: none
     for n in notifications.popups.reverse().take(4) { Toast n }
   }
 }
@@ -13,16 +13,18 @@ panel Toasts {
 component Toast(n: Notification) {
   state answer = ""
   after n.timeout ?? settings.prefs.toast_seconds * 1s while !card.hover && !n.persistent && n.urgency != Urgency.critical { n.expire() }
-  col { id: card; pad: $space.3; gap: $space.3; radius: $radius.xl; bg: $panel; color: $fg; font: $font.ui; shadow: $elevation.lg
-    border: 1, n.urgency == Urgency.critical ? $error : $border
-    cursor: n.can_activate ? pointer : default; enter { opacity: 0; x: 40 }; exit { opacity: 0; x: 40 }
+  col { id: card; pad: 14; gap: $space.3; radius: 22; color: $fg; font: $font.ui
+    bg: $panel; blur: theme.frost; shadow: $elevation.lg; border: 1, n.urgency == Urgency.critical ? $error : linear(180deg, $lit, $unlit)
+    cursor: n.can_activate ? pointer : default; enter { opacity: 0; x: 60 }; exit { opacity: 0; x: 60 }
     on click { if n.can_activate { n.activate() } }
     on middle { n.dismiss() }
     row { gap: $space.3; align: start
       NoteFace n
       col { grow: 1; shrink: 1; gap: 2
-        text n.app.name { font: $font.caption; color: $fg.muted; ellipsis: end; max_lines: 1; pad: 0, 26, 0, 0 }
-        text n.summary { font: $font.strong; max_lines: 2; ellipsis: end }
+        row { gap: $space.2; align: center
+          text n.summary { grow: 1; shrink: 1; font: $font.strong; max_lines: 1; ellipsis: end }
+          text n.app.name { font: $font.caption; color: $fg.muted; opacity: card.hover ? 0 : 1; shrink: 0 }
+        }
         if n.body != "" { text n.body { markup: basic; color: $fg.muted; max_lines: 4; ellipsis: end } }
       }
     }
@@ -32,7 +34,7 @@ component Toast(n: Notification) {
         for a in n.actions.take(3) { Do a.label { wide: true; tall: 32; on click { a.invoke() } } }
       }
     }
-    box { place: absolute; x: 336; y: 12; opacity: card.hover ? 1 : 0
+    box { place: absolute; x: 328; y: 10; opacity: card.hover ? 1 : 0
       Round "close" { tip: "Close"; sized: 24; glyph_size: 16; on click { n.dismiss() } }
     }
   }

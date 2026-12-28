@@ -7,9 +7,9 @@ export state open = false
 panel Today {
   screens: panels.monitor; layer: overlay; anchor: top; margin: $space.2; keyboard: exclusive
   open: <-> open
-  enter { opacity: 0; y: -10 }
-  row { width: 700; height: 428; radius: $radius.xl; clip: true; bg: $panel; color: $fg; font: $font.ui
-    border: 1, $border; shadow: $elevation.xl
+  enter { opacity: 0; y: -12; scale: 0.98 }
+  row { width: 708; height: 444; radius: 28; clip: true; color: $fg; font: $font.ui
+    bg: $panel; blur: theme.frost; border: 1, linear(180deg, $lit, $unlit); shadow: $elevation.xl
     History
     box { width: 1; height: 100%; bg: $border; shrink: 0 }
     Month
@@ -41,7 +41,7 @@ component History {
 }
 
 component Kept(n: Notification) {
-  row { id: card; pad: $space.3; gap: $space.3; radius: $radius.lg; bg: $card; align: start
+  row { id: card; pad: $space.3; gap: $space.3; radius: 18; bg: $card; align: start; border: 1, linear(180deg, $edge, $edge.alpha(0))
     cursor: n.can_activate ? pointer : default; exit { opacity: 0; x: 30 }
     when hover { bg: $card.mix($fg, 0.04) }
     on click { if n.can_activate { n.activate(); open = false } }
@@ -49,10 +49,9 @@ component Kept(n: Notification) {
     NoteFace n
     col { grow: 1; shrink: 1; gap: 2
       row { gap: $space.2; align: center; height: 18
-        text n.app.name { grow: 1; shrink: 1; font: $font.caption; color: $fg.muted; ellipsis: end }
+        text n.summary { grow: 1; shrink: 1; font: $font.strong; max_lines: 1; ellipsis: end }
         text settings.time_of(n.time) { font: $font.caption; color: $fg.muted; opacity: card.hover ? 0 : 1; shrink: 0 }
       }
-      text n.summary { font: $font.strong; max_lines: 1; ellipsis: end }
       if n.body != "" { text n.body { markup: basic; color: $fg.muted; max_lines: 2; ellipsis: end } }
     }
     box { place: absolute; x: 318; y: 7; opacity: card.hover ? 1 : 0
@@ -64,8 +63,8 @@ component Kept(n: Notification) {
 // a notification's picture, else its app's icon, else a bell
 component NoteFace(n: Notification) {
   let face = n.image ?? n.app.icon
-  if face != "" { image face { size: 34; radius: $radius.sm; clip: true; fit: cover; shrink: 0 } }
-  else { row { size: 34; radius: full; bg: $accent.container; color: $accent; align: center; justify: center; shrink: 0; Sym "notifications" } }
+  if face != "" { image face { size: 38; radius: 10; clip: true; fit: cover; shrink: 0 } }
+  else { row { size: 38; radius: full; bg: $accent.container; color: $accent; align: center; justify: center; shrink: 0; Sym "notifications" } }
 }
 
 // --- the month ---------------------------------------------------------------
@@ -74,15 +73,15 @@ component Month {
   state month = clock.today.month_start()
   state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
   on change open { if open { month = clock.today.month_start() } }
-  col { width: 292; height: 100%; pad: $space.4; gap: $space.3; shrink: 0
+  col { width: 296; height: 100%; pad: 18; gap: $space.3; shrink: 0
     on scroll(dy) {
       turned += dy
       if turned >= 1 { month = month.add(months: 1); turned = 0 }
       else if turned <= -1 { month = month.add(months: -1); turned = 0 }
     }
     col { pad: 0, $space.2; cursor: pointer; tooltip: "Back to today"; on click { month = clock.today.month_start() }
-      text clock.today.format("%A") { color: $accent; font: $font.strong }
-      text clock.today.format("%-d %B") { font: $font.big }
+      text clock.today.format("%A") { color: $accent; font: "Adwaita Sans" 14px 660 }
+      text clock.today.format("%-d %B") { font: "Adwaita Sans" 30px 740 }
     }
     row { align: center; margin: $space.1, 0, 0, 0
       text month.format("%B %Y") { grow: 1; font: $font.strong; pad: 0, 0, 0, $space.2 }

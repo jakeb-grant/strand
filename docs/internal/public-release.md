@@ -115,6 +115,9 @@ Read 2026-12-24. What each read found and what was done about it is in
       Gallery page shows each in use (`scripts/site/gallery.sh`)
 - [x] The Rail example run on niri itself, nested in a container
       (`scripts/container/niri-nested.sh`, 2026-12-26)
+- [x] The gallery's shells redrawn and filmed again, and shown on the
+      home page and the README (2026-12-28, decisions.md
+      `gallery-polish`)
 - [x] A link to the site shows a title, a description and a picture
 - [x] A social preview image: `site/assets/social.png`, uploaded in the
       repository's settings (2026-12-25)

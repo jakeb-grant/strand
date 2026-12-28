@@ -53,8 +53,8 @@ use std::collections::HashMap;
 
 use strand_render::Renderer;
 use strand_scene::{
-    Damage, Edge, LogicalPoint, NodeId, NodeKind, PaintTarget, Painter, Scale, Size, SurfaceChange,
-    SurfaceId, SurfaceSpec,
+    Damage, Edge, Layer, LogicalPoint, NodeId, NodeKind, PaintTarget, Painter, Scale, Size,
+    SurfaceChange, SurfaceId, SurfaceSpec,
 };
 use strand_surface::ToplevelState;
 use strand_surface::placement::{self, LayerConfig, PopupConfig, UsableArea, WindowConfig};
@@ -993,6 +993,48 @@ impl Surfaces {
         }
         let output = (sh.kind != NodeKind::Popup).then(|| self.output_name(sh.output).to_string());
         Some((output, LogicalPoint::new(sh.origin[0], sh.origin[1])))
+    }
+
+    /// (gallery-polish) The surfaces shown on the focused output, the
+    /// one in front first, as a compositor stacks them: by layer, a
+    /// window between `bottom` and `top`, a popup with what it opened
+    /// from, and of two in one place the one that came later.
+    pub fn front_to_back(&self) -> Vec<&Shown> {
+        let mut out: Vec<(u8, usize, &Shown)> = self
+            .shown
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.output == self.focused)
+            .map(|(i, s)| (self.height(s), i, s))
+            .collect();
+        out.sort_by_key(|(h, i, _)| std::cmp::Reverse((*h, *i)));
+        out.into_iter().map(|(_, _, s)| s).collect()
+    }
+
+    /// How high the compositor stacks `sh`, from 0 for `background`.
+    fn height(&self, sh: &Shown) -> u8 {
+        let mut at = sh;
+        // A surface tree is shallow; the bound only guards a cycle.
+        for _ in 0..16 {
+            match &at.place {
+                Place::Window { .. } => return 2,
+                Place::Layer(c) => {
+                    return match c.layer {
+                        Layer::Background => 0,
+                        Layer::Bottom => 1,
+                        Layer::Top => 3,
+                        Layer::Overlay => 4,
+                    };
+                }
+                Place::Popup { parent, .. } => {
+                    match self.shown.iter().find(|s| s.node == *parent) {
+                        Some(p) => at = p,
+                        None => return 3,
+                    }
+                }
+            }
+        }
+        3
     }
 
     /// (window) Whether `sh` is a window, or a popup nested in one.

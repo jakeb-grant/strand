@@ -23,7 +23,7 @@ ROOT=$(cd "$HERE/../.." && pwd)
 RENDER=/dev/dri/renderD128
 [ "$#" -gt 0 ] || { sed -n '14,17p' "$0" >&2; exit 2; }
 
-image=strand-hyprland-nested:$(sha256sum "$HERE/Dockerfile.matrix" "$0" | sha256sum | cut -c1-12)
+image=strand-hyprland-nested:$( (sha256sum "$HERE/Dockerfile.matrix" "$0"; id -u) | sha256sum | cut -c1-12)
 if [ "${MATRIX_REBUILD:-}" = 1 ] || ! docker image inspect "$image" >/dev/null 2>&1; then
   # The pinned image, as matrix.sh gets it: published, or built here if it isn't.
   base=$(STRAND_IMAGE_FILE=Dockerfile.matrix "$HERE/image.sh")
@@ -35,6 +35,7 @@ RUN pacman -Syu --noconfirm --needed jq python vulkan-intel vulkan-radeon vulkan
  && pacman -Scc --noconfirm >/dev/null \\
  && for b in /usr/bin/Hyprland /usr/bin/Hyprland-bin /usr/bin/labwc; do \\
       [ ! -e "\$b" ] || setcap -r "\$b" 2>/dev/null || true; done
+RUN getent passwd $(id -u) >/dev/null || useradd -u $(id -u) nested # dbus-daemon looks its user up
 EOF
 fi
 
@@ -72,6 +73,8 @@ export WAYLAND_DISPLAY=$(hyprctl -j instances | jq -r ".[0].wl_socket")
 # It starts with no monitor at all, and `-j monitors` is not JSON until it has one.
 for n in $(seq "$OUTPUTS"); do hyprctl output create headless "NESTED-$n" >/dev/null; done
 for _ in $(seq 50); do
+  # Its window in labwc is a monitor too in some versions: only ours stay.
+  hyprctl -j monitors 2>/dev/null | jq -e "any(.name == \"WAYLAND-1\")" >/dev/null 2>&1 && hyprctl output remove WAYLAND-1 >/dev/null
   [ "$(hyprctl -j monitors 2>/dev/null | jq length 2>/dev/null || echo 0)" = "$OUTPUTS" ] && break
   sleep 0.2
 done

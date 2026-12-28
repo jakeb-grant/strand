@@ -1,8 +1,9 @@
-// island.strand: the island, a small bar at the top of each monitor. On the left are that
-// monitor's workspaces; on the right the status symbols, the date and the clock; between
-// them a wave while something plays. When the volume, the microphone or a backlight
-// changes, the island shows that level for a moment instead. The colours, sizes, fonts and
-// timings are the `let`s at the top of this file.
+// island.strand: the island, a small pill of dark glass at the top of each monitor. On the
+// left are that monitor's workspaces; on the right the status symbols, the date and the
+// clock; between them the cover and a wave while something plays. When the volume, the
+// microphone or a backlight changes, the island draws in round that level for a moment, and
+// a track you skip to opens it into a card. The colours, sizes, fonts and timings are the
+// `let`s at the top of this file.
 //
 // The launcher (launcher.strand), notifications (notify.strand), the admin password dialog
 // (below) and the lock screen (lock.strand) open out of the island. Click it anywhere but
@@ -22,9 +23,20 @@ use palette palette(
   red: theme.red, orange: theme.orange, yellow: theme.yellow, green: theme.green,
   cyan: theme.cyan, blue: theme.blue, magenta: theme.pink,
 ) ?? material(seed: theme.accent, dark: is_dark)
-let ink    = $surface_lowest      // the island
+// the island's glass, and what opens out of it: see-through, over the compositor's blur
+// (where there is none, Strand draws it nearly solid), its edge lit from above
+export let ink   = linear(180deg, $surface_low.alpha(is_dark ? 0.70 : 0.78), $surface_lowest.alpha(is_dark ? 0.80 : 0.86))
+export let frost = 40
+export let edge  = linear(180deg, $fg.alpha(is_dark ? 0.24 : 0.30), $fg.alpha(is_dark ? 0.06 : 0.12))
+// its shadow, and that of what has opened: a close one that holds the edge, a wide one below
+tokens dunes {
+  elevation {
+    md: 0 1px 3px $shadow.alpha(0.30), 0 4px 14px $shadow.alpha(0.28)
+    xl: 0 2px 6px $shadow.alpha(0.30), 0 24px 64px $shadow.alpha(0.50)
+  }
+}
+use tokens dunes
 let lit    = $fg                  // a level's symbol and bar, a track's title
-let edge   = $fg.alpha(0.09)      // the island's hairline
 // on a light theme the greys and the orange are stronger: at a dark theme's alphas their
 // contrast with the pale island would be under 3:1
 let dim    = $fg.alpha(is_dark ? 0.70 : 0.90)  // status symbols
@@ -37,28 +49,35 @@ let danger = $red                 // a very low battery, a muted mic
 
 // shape (the launcher, notifications and the lock screen read the exported ones, as
 // `island.island_w` and so on)
-export let island_h = 34
-export let island_w = 640        // the launcher and notifications open at this width too
-export let corner   = 12        // its corners (squircle): the launcher's and a notification's too
+export let island_h = 36
+export let island_w = 640        // the launcher opens at this width too
+export let corner   = island_h / 2  // its corners: a pill's
+export let corner_open = 26      // and those of what opens out of it (squircle)
 let left_w   = 300              // room for five workspaces with two apps on each
 let right_w  = 290              // room for about eight status symbols, the date and the clock
-let pad      = 12               // inside the island's ends
-export let gap_top = 4          // from the screen's edge to the island
-let gap_low  = 2                // from the island to the windows
+let pad      = 5                // inside the island's ends
+export let gap_top = 6          // from the screen's edge to the island
+let gap_low  = 4                // from the island to the windows
+let give     = 24               // room round the island for a spring to run over
 // the strip windows stay clear of; what opens over the island is moved back up by it
 export let island_zone = gap_top + island_h + gap_low
-let chip_h   = 24               // a workspace's chip
-let chip_gap = 3                // between chips
-let app_size = 12               // an app's icon on a chip
-let app_gap  = 3                // between them
-let sym_size = 16               // status symbols
-let sym_cell = 22               // the room each has
-let wave_gap = 14               // the music wave: the space it leaves on either side
-let wave_min = 48               // it is hidden when it would be shorter than this
-let wave_fade = 18              // how much of each end fades out
-let level_w  = 260              // a volume or brightness bar, centred on the island
-let level_h  = 4                // and its thickness
-let level_side = 28             // the room either side of it: the symbol, and the figure
+let chip_h   = 26               // a workspace's chip
+let chip_gap = 2                // between chips
+let app_size = 15               // an app's icon on a chip
+let app_gap  = 4                // between them
+let sym_size = 17               // status symbols
+let sym_cell = 24               // the room each has
+let wave_gap = 16               // the cover and the wave: the space they leave on either side
+let wave_min = 56               // they are hidden when they would be shorter than this
+let wave_fade = 14              // how much of each end of the wave fades out
+let level_box = 336             // the island drawn in round a volume or brightness bar
+let level_tall = 44
+let level_w  = 224              // the bar
+let level_h  = 8                // and its thickness
+let level_side = 40             // the room either side of it: the symbol, and the figure
+let song_w   = 400              // the island as a card for a track you skipped to
+let song_h   = 88
+let song_art = 60
 
 // what it says
 let clock_format = "%H:%M"
@@ -75,8 +94,8 @@ let soft  = spring(260, 1)      // colours
 let swap_settle = 30ms          // a workspace change waits this long before it animates
 let level_hold  = 1400ms        // a volume or brightness bar stays this long
 let song_hold   = 1800ms        // a track you skipped to
-let clear_out   = 110ms         // everything else fading away for it
-let clear_back  = 240ms         // and coming back
+let clear_out   = 90ms          // everything else fading away for it
+let clear_back  = 200ms         // and coming back
 let wake_up     = 1500ms        // no level shows for a change this soon after starting
 
 enum Moment { calm, vol, mic, bright, kbd, song }
@@ -105,18 +124,23 @@ keyframes bump { 0%, 100% { scale: 1 }; 40% { scale: 1.18 }; duration: 420ms }
 // (Esc) or withdrawn by the program; nothing else closes it. Meanwhile a
 // notification waits (notify.strand) and the launcher folds away and stays shut.
 // The password goes to polkit and nowhere else.
-let ask_w    = island_w         // the island's width, so the dialog only grows down
-let ask_face = 36
-export let swell  = spring(900, 0.82)  // growing, with a little overshoot (notifications too)
-export let settle = spring(1400, 1)    // back into the island
+let ask_w    = 480
+let ask_face = 44
+export let swell  = spring(520, 0.76)  // growing, with a little overshoot (notifications too)
+export let settle = spring(760, 1)     // back into the island
 let ask_fill = 140ms            // the text appears this long after the box starts to grow
-let ask_fold = 360ms            // the dialog is gone this long after it is answered
+export let let_go = 70ms        // closing, the text goes this long before the box does
+
+// how large the island is drawn, or on its way to: what opens over it grows from there
+export state now_w = island_w
+export state now_h = island_h
+let ask_fold = 340ms            // the dialog is gone this long after it is answered
 let shake  = spring(2200, 0.18) // a refused password
 
 let asked = polkit.request != null
 let ask_cmd = polkit.request?.command ?? ""
 let ask_info = polkit.request?.info ?? ""
-let ask_h = 140 + (ask_cmd != "" ? 36 : 0) + (ask_info != "" ? 28 : 0)
+let ask_h = 172 + (ask_cmd != "" ? 42 : 0) + (ask_info != "" ? 30 : 0)
 
 // as a notification's: the surface stays up while the box empties and settles
 // back into the island, and goes once it is there
@@ -128,7 +152,8 @@ state wrong = false             // a refused password, shown until typing starts
 on change asked {
   if asked { ask_shown = true; ask_grown = true; launcher.open = false } else { ask_filled = false; wrong = false }
 }
-on change asked after ask_fill { if asked { ask_filled = true } else { ask_grown = false } }
+on change asked after ask_fill { if asked { ask_filled = true } }
+on change asked after let_go { if !asked { ask_grown = false } }
 on change asked after ask_fold { if !asked { ask_shown = false } }
 // while it asks, the launcher stays shut: the question keeps the keyboard
 on change launcher.open { if launcher.open && asked { launcher.open = false } }
@@ -158,16 +183,16 @@ panel Polkit {
   }
 
   // the surface keeps its size, with room for the swell's give, so only the box moves
-  row { width: ask_w + 24; height: ask_h + 12; justify: center; align: start; hit: none
+  row { width: max(ask_w, island_w) + 2 * give; height: ask_h + give; justify: center; align: start; hit: none
     Swell ask_grown { w: ask_w; h: ask_h; alert: wrong; shift: nudge ? 10 : 0
-      col { width: ask_w; pad: 14, 18, 12, 14; gap: 12
+      col { width: ask_w; pad: 20, 22, 16, 22; gap: 14
         opacity: (ask_filled ? 1 : 0) ~ (ask_filled ? 220ms : 90ms)
         // what asks, and what for
-        row { gap: 12; align: center
+        row { gap: 14; align: center
           AskFace polkit.request?.icon ?? ""
           col { grow: 1; shrink: 1; gap: 2
-            text "Admin password" { color: $fg.alpha(0.55); font: sans 12px 400 }
-            text polkit.request?.message ?? "" { color: $fg; max_lines: 2; ellipsis: end }
+            text "Admin password" { color: $fg; font: sans 16px 600 }
+            text polkit.request?.message ?? "" { color: $fg.alpha(0.6); font: sans 13px 450; max_lines: 2; ellipsis: end }
           }
           if polkit.waiting > 0 {
             text num(polkit.waiting, 0) + " more waiting" { color: $fg.alpha(0.55); shrink: 0; font: mono 11px 600 }
@@ -176,12 +201,12 @@ panel Polkit {
         // the command you are allowing, as the program gave it
         if ask_cmd != "" {
           text ask_cmd { color: $fg.alpha(0.7); font: mono 11px 500; max_lines: 1; ellipsis: end
-            pad: 6, 10; radius: 6; bg: $fg.alpha(0.05) }
+            pad: 8, 12; radius: 10; corners: squircle; bg: $shadow.alpha(is_dark ? 0.25 : 0.06) }
         }
         // whose password, and the field
-        row { height: island_h; pad: 0, 10; gap: 8; align: center; radius: 8
-          bg: $fg.alpha(0.05); border: 1, $fg.alpha(0.08)
-          text "lock" { font: "Material Symbols Rounded" 16; width: 16; shrink: 0
+        row { height: 42; pad: 0, 14; gap: 10; align: center; radius: 13; corners: squircle
+          bg: $fg.alpha(0.06); border: 1, (wrong ? $red.alpha(0.6) : $accent.alpha(0.4)) ~ 160ms
+          text "lock" { font: "Material Symbols Rounded" 18; width: 18; shrink: 0
             color: wrong ? $red : $fg.alpha(0.7) }
           text (users.len > 1 ? "‹ " + user + " ›" : user) { color: $accent; shrink: 0; max_width: 200; ellipsis: end
             pad: 2, 8; radius: 6; bg: $accent.alpha(0.15); font: sans 13px 600; cursor: pointer
@@ -219,20 +244,19 @@ panel Polkit {
 }
 
 // The box that a notification (notify.strand) and the admin password dialog are drawn in.
-// While `grown` it is w by h, otherwise the island's size. `alert` gives it a red border and
+// While `grown` it is w by h, otherwise the island as it was. `alert` gives it a red border and
 // `shift` moves it sideways. What it holds goes in its block.
 component Swell(grown: bool, w: float, h: float, alert: bool = false, shift: float = 0) {
   stack { clip: true
     width: (grown ? w : island_w) ~ (grown ? swell : settle)
     height: (grown ? h : island_h) ~ (grown ? swell : settle)
     x: shift ~ shake
-    radius: corner; corners: squircle
-    bg: ink; border: 1, edge
-    shadow: 0 3px 10px $shadow.alpha(0.3)
-    when grown { shadow: 0 8px 24px $shadow.alpha(0.32) }
+    radius: (grown ? corner_open : corner) ~ settle; corners: squircle
+    bg: ink; blur: frost; border: 1, edge
+    shadow: (grown ? $elevation.xl : $elevation.md) ~ settle
     when alert { border: 1, $red.alpha(0.7) }
-    font: sans 13px 600
-    enter { width: island_w; height: island_h }
+    font: sans 14px 600
+    enter { width: now_w; height: now_h; radius: min(now_h / 2, corner_open); shadow: $elevation.md }
     slot
   }
 }
@@ -240,11 +264,11 @@ component Swell(grown: bool, w: float, h: float, alert: bool = false, shift: flo
 // the program's icon, or a shield when it has none
 component AskFace(icon: text) {
   if icon != "" {
-    image icon { size: ask_face; radius: 9; corners: squircle; shrink: 0 }
+    image icon { size: ask_face; radius: 12; corners: squircle; shrink: 0 }
   } else {
-    row { width: ask_face; height: ask_face; radius: 9; corners: squircle; justify: center; align: center; shrink: 0
-      bg: (wrong ? $red : $accent).alpha(0.16)
-      text "admin_panel_settings" { font: "Material Symbols Rounded" 20; color: wrong ? $red : $accent }
+    row { width: ask_face; height: ask_face; radius: 13; corners: squircle; justify: center; align: center; shrink: 0
+      bg: (wrong ? $red : $accent).alpha(0.18)
+      text "admin_panel_settings" { font: "Material Symbols Rounded" 25; color: wrong ? $red : $accent }
     }
   }
 }
@@ -267,7 +291,7 @@ fn user_after(users: [text], user: text) -> text {
 
 panel Island {
   screens: all; anchor: top; margin: gap_top, 0, 0
-  size: auto
+  size: auto; hit: none
   exclusive: island_h + gap_low
   inhibit_idle: awake
   enter { y: -14; opacity: 0 }
@@ -276,7 +300,10 @@ panel Island {
   state armed = false
   after wake_up while true { armed = true }
 
-  Body armed
+  // the surface has room for the tallest thing the island becomes, so only the island moves
+  row { width: island_w + 2 * give; height: song_h + give; justify: center; align: start; hit: none
+    Body armed
+  }
 }
 
 component Body(armed: bool) {
@@ -329,49 +356,64 @@ component Body(armed: bool) {
   on change media.title { if armed && skipped != 0 && !launcher.open && media.title != null { moment = song; ticks += 1 } }
   on change play_key { if armed && !launcher.open && media.title != null { moment = song; ticks += 1 } }
 
+  // the launcher, a notification or an admin password growing out of this island: it is the
+  // island now, so nothing of this shows through its glass
+  let away = (launcher.covers || notify.shown || ask_shown) && screens.focused?.name == screen.name
+  // the shape: at rest, drawn in round a level, or opened into a track's card
+  let calm_now = moment == calm
+  let w = calm_now ? island_w : moment == song ? song_w : level_box
+  let h = calm_now ? island_h : moment == song ? song_h : level_tall
+  let r = calm_now ? corner : moment == song ? corner_open : level_tall / 2
+  on change w { now_w = w }
+  on change h { now_h = h }
+
   // a click anywhere but a workspace (or a symbol, which opens its page) opens the launcher
-  stack { width: island_w; height: island_h; bg: ink; border: 1, edge
-    radius: corner; corners: squircle
+  stack { clip: true
+    width: w ~ (calm_now ? settle : swell)
+    height: h ~ (calm_now ? settle : swell)
+    radius: r ~ settle; corners: squircle
+    bg: ink; blur: frost; border: 1, edge
+    shadow: (moment == song ? $elevation.xl : $elevation.md) ~ settle
+    opacity: (away ? 0 : 1) ~ (away ? 60ms : 0ms)
     cursor: pointer
     on click { launcher.by_pointer = true; launcher.open = !launcher.open }
-    shadow: 0 3px 10px $shadow.alpha(0.3)
     font: mono 12px 600
 
-    // what it shows at rest, fading for a moment's level
-    stack { width: island_w; height: island_h
-      opacity: (moment == calm ? 1 : 0) ~ (moment == calm ? clear_back : clear_out)
-      // the launcher, a notification or an admin password growing out of this island:
-      // it is the island now, so nothing of this shows through it
-      when (launcher.open || notify.shown || ask_shown) && screens.focused?.name == screen.name { opacity: 0 ~ 80ms }
+    // what it shows at rest, fading for a moment's level; it keeps its place on the screen
+    // while the island changes round it
+    row { width: 100%; justify: center; hit: none
+      stack { width: island_w; height: island_h; shrink: 0
+        opacity: (calm_now && !away ? 1 : 0) ~ (calm_now && !away ? clear_back : clear_out)
 
-      row { height: island_h; pad: 0, pad; align: center
-        // more chips than room: the cut-off end fades, so it reads as more
-        row { width: left_w; height: island_h; align: center; shrink: 0; clip: true
-          when chipbox.box.width > left_w { mask: fade(right, 18) }
-          row { id: chipbox; height: island_h; align: center; shrink: 0; Chips (shown ?? now) }
-        }
-        spacer {}
-        row { width: right_w; height: island_h; justify: end; align: center; shrink: 0
-          row { id: statbox; height: island_h; align: center; shrink: 0
-            row { align: center; shrink: 0; x: slide ~ glide; Status }
-            text clock.format(date_format) { id: date_text; color: faint; margin: 0, 0, 0, 10; shrink: 0; font: sans 12px 500
-              opacity: (date_out ? 0 : 1) ~ soft }
-            text clock.format(clock_format) { color: $fg.alpha(0.92); margin: 0, 0, 0, 7; shrink: 0; roll: true; font: mono 13px 600 }
+        row { height: island_h; pad: 0, pad; align: center
+          // more chips than room: the cut-off end fades, so it reads as more
+          row { width: left_w; height: island_h; align: center; shrink: 0; clip: true
+            when chipbox.box.width > left_w { mask: fade(right, 18) }
+            row { id: chipbox; height: island_h; align: center; shrink: 0; Chips (shown ?? now) }
+          }
+          spacer {}
+          row { width: right_w; height: island_h; justify: end; align: center; shrink: 0
+            row { id: statbox; height: island_h; align: center; shrink: 0
+              row { align: center; shrink: 0; x: slide ~ glide; Status }
+              text clock.format(date_format) { id: date_text; color: faint; margin: 0, 0, 0, 8; shrink: 0; font: sans 13px 500
+                opacity: (date_out ? 0 : 1) ~ soft }
+              text clock.format(clock_format) { color: $fg; margin: 0, 9, 0, 8; shrink: 0; roll: true; font: mono 13.5px 700 }
+            }
           }
         }
-      }
 
-      // what plays, live, in the middle
-      row { height: island_h; justify: center; align: center; hit: none
-        // mounted while it plays; the room, measured, only fades it (a mount that
-        // waited on the boxes would move them)
-        if waving { PlayWave { room: wave_room; at: chips_end + wave_gap - (chipbox.box.x - pad); len: max(wave_len, wave_min) } }
+        // what plays, live, in the middle
+        row { height: island_h; justify: center; align: center; hit: none
+          // mounted while it plays; the room, measured, only fades it (a mount that
+          // waited on the boxes would move them)
+          if waving { PlayWave { room: wave_room; at: chips_end + wave_gap - (chipbox.box.x - pad); len: max(wave_len, wave_min) } }
+        }
       }
     }
 
     // the level or the track shown for a moment; it fades in as the rest fades out
-    row { height: island_h; justify: center; align: center; hit: none
-      stack { height: island_h; align: center; hit: none
+    row { width: 100%; height: 100%; justify: center; align: center; hit: none
+      stack { shrink: 0; align: center; hit: none
         if moment == vol { Level volume_glyph() { value: audio.sink.muted ? 0.0 : audio.sink.volume } }
         if moment == mic { Level (audio.source.muted ? "mic_off" : "mic") { value: audio.source.muted ? 0.0 : audio.source.volume } }
         if moment == bright { Level "light_mode" { value: brightness.level } }
@@ -384,22 +426,25 @@ component Body(armed: bool) {
 
 // a symbol and a bar, for a moment; the bar itself sits in the island's centre
 component Level(glyph: text, value: float) {
-  row { align: center; shrink: 0; hit: none
-    enter { opacity: 0; scale: 0.96 }
+  // it waits for what was there to fade
+  state up = false
+  after 60ms while !up { up = true }
+  row { height: level_tall; align: center; shrink: 0; hit: none
+    opacity: (up ? 1 : 0) ~ 130ms; scale: (up ? 1 : 0.94) ~ settle
     exit { opacity: 0 }
     row { width: level_side; justify: start; align: center; shrink: 0
-      text glyph { width: sym_size; shrink: 0; font: "Material Symbols Rounded" sym_size; color: lit }
+      text glyph { width: 22; shrink: 0; font: "Material Symbols Rounded" 22; color: lit }
     }
-    box { width: level_w; height: level_h; radius: full; shrink: 0; bg: track
+    box { width: level_w; height: level_h; radius: full; shrink: 0; bg: track; clip: true
       row {
-        box { height: level_h; radius: full; bg: lit
+        box { height: level_h; radius: full; bg: linear(90deg, $accent.mix($orange, 0.55), $accent)
           width: level_w * clamp(value, 0, 1) ~ glide
         }
       }
     }
     // the level as a percentage
     text num(clamp(value, 0, 1) * 100, 0) { width: level_side; shrink: 0; align: end; roll: true
-      color: $fg.alpha(0.6); font: mono 11px 600 }
+      color: $fg; font: mono 14px 700 }
   }
 }
 
@@ -429,10 +474,10 @@ component Chips(on: int?) {
     // the highlight: the launcher's selection, small
     row { height: island_h; align: center
       box { height: chip_h; shrink: 0; width: chips.take(at ?? 0).sum(ws => chip_w(ws) + chip_gap) ~ glide }
-      box { height: chip_h; radius: 7; shrink: 0
+      box { height: chip_h; radius: full; shrink: 0
         width: chips.skip(at ?? 0).take(at == null ? 0 : 1).sum(ws => chip_w(ws)) ~ glide
         opacity: (at == null ? 0 : 1) ~ soft
-        bg: $accent.alpha(0.18); border: 1, $accent.alpha(0.32) }
+        bg: linear(180deg, $accent.alpha(0.25), $accent.alpha(0.15)); border: 1, linear(180deg, $accent.alpha(0.45), $accent.alpha(0.15)) }
     }
     row { height: island_h; align: center
       for ws in chips key ws.id { Chip ws { lit: ws.id == (on ?? -1) } }
@@ -451,23 +496,23 @@ fn apps_on(ws: Workspace) -> [text] {
 // its number from the left (7 px a digit) and its apps after it, so an app that
 // comes is shown by the chip widening, with nothing in it moving
 fn chip_w(ws: Workspace) -> float {
-  17 + ws.name.len * 7 + apps_on(ws).len * (app_size + app_gap)
+  19 + ws.name.len * 7 + (apps_on(ws).len > 0 ? 2 : 0) + apps_on(ws).len * (app_size + app_gap)
 }
 
 component Chip(ws: Workspace, lit: bool = false) {
   row { width: chip_w(ws) + chip_gap ~ glide; height: chip_h; shrink: 0; clip: true
     enter { width: 0; opacity: 0 }
     exit { width: 0; opacity: 0 }
-    row { id: c; width: chip_w(ws) ~ glide; height: chip_h; radius: 7; gap: app_gap; pad: 0, 0, 0, 8; align: center; shrink: 0
+    row { id: c; width: chip_w(ws) ~ glide; height: chip_h; radius: full; gap: app_gap; pad: 0, 0, 0, 10; align: center; shrink: 0
       cursor: pointer
       on click { ws.focus() }
       bg: (!lit && c.hover ? $fg.alpha(0.07) : $fg.alpha(0)) ~ soft
-      text ws.name { shrink: 0; margin: 0, 1, 0, 0; font: mono 11px 700
+      text ws.name { shrink: 0; margin: 0, 2, 0, 0; font: mono 12px 700
         color: (lit ? $accent : ws.urgent ? warn : ws.occupied ? used : empty) ~ soft
         // asking for attention: one pop, then it stays orange
         on change ws.urgent { if ws.urgent && !lit { play ping } } }
       for a in apps_on(ws) key a {
-        image a { size: app_size; shrink: 0; opacity: (lit ? 1 : 0.8) ~ soft
+        image a { size: app_size; shrink: 0; opacity: (lit ? 1 : 0.78) ~ soft
           enter { opacity: 0 }
           exit { opacity: 0 } }
       }
@@ -567,7 +612,7 @@ component Status {
   }
 }
 
-// The music wave, in the accent colour; it pulses when a track starts on its own. A click
+// The cover and the music's wave, in the accent colour; it pulses when a track starts on its own. A click
 // goes through it to the island. It is placed outside the island's layout, so it moves
 // nothing, and runs from just past the workspaces to just short of the symbols.
 component PlayWave(room: bool, at: float, len: float) {
@@ -576,34 +621,48 @@ component PlayWave(room: bool, at: float, len: float) {
     enter { opacity: 0; scale: 0.85 }
     exit { opacity: 0; scale: 0.85 }
     on change media.title { if skipped == 0 { play bump } }
-    // one line from the bass (left) to the highs (right), fading out at both ends
-    // (a fade masks one edge, so one inside the other)
-    row { mask: fade(left, wave_fade); grow: 1
-      row { mask: fade(right, wave_fade); grow: 1
-        spectrum audio.sink { bars: 40; style: line; smooth: 0.75; grow: 1; height: 18; color: $accent }
-      }
+    if media.art != null {
+      image media.art ?? "" { width: 22; height: 22; fit: cover; radius: 7; corners: squircle; shrink: 0; margin: 0, 9, 0, 0
+        enter { opacity: 0; scale: 0.7 } }
+    }
+    // from the bass (left) to the highs (right), fading out at the far end
+    row { mask: fade(right, wave_fade); grow: 1; height: island_h; align: center
+      spectrum audio.sink { bars: max(8, (len - 31) / 6).round(); style: mirror; smooth: 0.7; grow: 1; height: 20; color: $accent }
     }
   }
 }
 
-// a track you skipped to: its art, title and artist, and whether it plays,
-// coming in from the side you skipped to
+// a track you skipped to, as a card: its cover, title and artist, how far it is, and its
+// wave while it plays, coming in from the side you skipped to
 component Song(dir: int) {
-  row { width: island_w - 2 * pad; height: island_h; justify: center; align: center; gap: 10; hit: none
-    enter { opacity: 0; x: dir * 16 }
+  // it waits for what was there to fade; a track after the first slides in
+  state up = false
+  after 60ms while !up { up = true }
+  row { width: song_w; height: song_h; pad: 0, 22, 0, 14; align: center; gap: 14; hit: none
+    opacity: (up ? 1 : 0) ~ 160ms
     exit { opacity: 0 }
-    if media.art != null {
-      image media.art ?? "" { width: 22; height: 22; fit: cover; radius: 5; corners: squircle; shrink: 0 }
-    } else {
-      text "music_note" { width: 22; shrink: 0; font: "Material Symbols Rounded" sym_size; color: lit }
-    }
-    row { shrink: 1; align: center; max_width: 400
-      text media.title ?? "" { color: lit; font: sans 13px 600; shrink: 1; ellipsis: end }
-      if (media.artist ?? "") != "" {
-        text " · " + (media.artist ?? "") { color: $fg.alpha(0.55); font: sans 12px 500; shrink: 2; ellipsis: end }
+    stack { width: song_art; height: song_art; radius: 15; corners: squircle; clip: true; shrink: 0
+      shadow: 0 4px 14px $shadow.alpha(0.35)
+      for a in [media.art ?? ""] key a {
+        if a != "" {
+          image a { width: song_art; height: song_art; fit: cover; enter { x: up ? dir * song_art : 0 }; exit { x: -dir * song_art } }
+        } else {
+          row { width: song_art; height: song_art; justify: center; align: center; bg: $accent.alpha(0.18)
+            text "music_note" { font: "Material Symbols Rounded" 30; color: $accent } }
+        }
       }
     }
-    text media.playing ? "play_arrow" : "pause" { width: sym_size; shrink: 0; font: "Material Symbols Rounded" sym_size; color: $fg.alpha(0.6) }
+    col { grow: 1; shrink: 1; gap: 2
+      enter { x: dir * 18; opacity: 0 }
+      text media.title ?? "" { color: lit; font: sans 15px 600; ellipsis: end }
+      if (media.artist ?? "") != "" { text media.artist ?? "" { color: faint; font: sans 13px 450; ellipsis: end } }
+      meter { value: media.position; width: 100%; height: 4; radius: full; margin: 7, 0, 0, 0; track: track; color: $accent }
+    }
+    if media.playing {
+      spectrum audio.sink { bars: 5; style: mirror; smooth: 0.6; width: 30; height: 26; shrink: 0; color: $accent }
+    } else {
+      text "pause" { width: 30; shrink: 0; align: center; font: "Material Symbols Rounded" 24; color: faint }
+    }
   }
 }
 

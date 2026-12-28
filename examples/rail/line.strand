@@ -9,11 +9,11 @@
 // they are a strip of equal tiles in that order, which scrolls to keep the one in
 // use in sight. A click goes to a window, a middle click closes it.
 
-let stop_h  = 24                 // a stop's number
-let map_w   = 36                 // across the rail
-let map_h   = 112                // a whole screen's width, down it
-let tile_h  = 30                 // a tile where no place is known
-let tile_gap = 3
+let stop_h  = 30                 // a stop's number
+let map_w   = 44                 // across the rail
+let map_h   = 132                // a whole screen's width, down it
+let tile_h  = 42                 // a tile where no place is known
+let tile_gap = 4
 
 // The window in use, by id. On niri no window has the focus while the drawer or the
 // palette has the keyboard, so the last one that had it is kept.
@@ -24,8 +24,8 @@ component Line(s: Screen) {
   state turned = 0.0   // in notches of the wheel: a touchpad sends fractions of one
   let mine = workspaces.on(s)
   // what the strip may take: the monitor less what is under it and the other stops
-  let room = clamp(s.height - 315 - mine.len * (stop_h + 6), 63, 260)
-  stack { width: 44; height: auto
+  let room = clamp(s.height - 430 - mine.len * (stop_h + 6), 88, 320)
+  stack { width: 52; height: auto
     on scroll(dy) {
       turned += dy
       if turned.abs() >= 1 {
@@ -34,21 +34,22 @@ component Line(s: Screen) {
         turned = 0
       }
     }
-    box { width: 2; height: 100%; x: 21; radius: full; bg: hair_line }
-    col { width: 44; gap: 6; align: center
+    box { width: 1.5; height: 100%; x: 25.25; bg: hair_line }
+    col { width: 52; gap: 6; align: center
       for ws in mine key ws.id { Stop ws { s: s; room: room } }
     }
   }
 }
-let hair_line = $fg.alpha(theme.is_dark ? 0.13 : 0.18)
+let hair_line = theme.hair
+let raised = theme.ground.mix($fg, theme.is_dark ? 0.09 : 0.08)
 
 component Stop(ws: Workspace, s: Screen, room: float) {
   let here = ws.active
   let shown = here && ws.windows.len > 0
   let lit = drawer.wanted && drawer.page == spaces && drawer.at == s.name && drawer.look == ws.id
-  col { id: st; width: 44; align: center; clip: true; radius: 14; corners: squircle; cursor: pointer
-    height: (shown ? stop_h + 8 + map_len(ws, s, room) + 4 : ws.occupied || here ? stop_h : 12) ~ theme.glide
-    bg: (shown ? $surface_highest : $surface_highest.alpha(0)) ~ theme.glide
+  col { id: st; width: 52; align: center; clip: true; radius: 17; corners: squircle; cursor: pointer
+    height: (shown ? stop_h + map_len(ws, s, room) + 4 : ws.occupied || here ? stop_h : 14) ~ theme.glide
+    bg: (shown ? raised : raised.alpha(0)) ~ theme.glide
     on click { ws.focus(); drawer.hush = true }
     on change st.hover after 240ms {
       if st.hover && !drawer.hush && !drawer.open && !rail.palette {
@@ -57,14 +58,14 @@ component Stop(ws: Workspace, s: Screen, room: float) {
     }
     if ws.occupied || here {
       text ws.name { width: stop_h; height: stop_h; radius: full; align: center; shrink: 0
-        margin: shown ? 4 : 0, 0, 0, 0; max_lines: 1; ellipsis: end
-        font: theme.ui 12px 700
-        color: ws.urgent && !here ? $on_error : here ? $on_accent : $fg.alpha(0.8)
-        bg: ws.urgent && !here ? $error : here ? $accent : lit || st.hover ? $surface_highest.mix($fg, 0.12) : $surface_highest
+        max_lines: 1; ellipsis: end
+        font: theme.ui 13px 680
+        color: ws.urgent && !here ? $on_error : here ? theme.warm : $fg.alpha(st.hover || lit ? 1 : 0.62)
+        bg: ws.urgent && !here ? $error : shown ? raised.alpha(0) : lit || st.hover ? raised.mix($fg, 0.1) : raised
       }
     } else {
       // on the line, and lit while pointed at
-      box { width: 6; height: 6; radius: full; margin: 3, 0; bg: st.hover ? $accent : $fg.alpha(theme.is_dark ? 0.35 : 0.45) }
+      box { width: 6; height: 6; radius: full; margin: 4, 0; bg: st.hover ? $accent : theme.ground.mix($fg, 0.34) }
     }
     if shown { Map ws { s: s; room: room } }
   }
@@ -98,13 +99,13 @@ component Map(ws: Workspace, s: Screen, room: float) {
   // the strip moved so that window's tile is in the middle, as far as its ends allow
   let shift = known ? 0 : clamp((on ?? 0) * (tile_h + tile_gap) + tile_h / 2 - len / 2, 0, max(all_len - len, 0))
   let lit = ws.windows.filter(w => w.id == current).map(w => tile_of(ws, w, on ?? 0, s)).first
-  stack { width: map_w; height: len; clip: true; shrink: 0; margin: 4, 0, 0, 0; radius: 9
+  stack { width: map_w; height: len; clip: true; shrink: 0; enter { opacity: 0 }; exit { opacity: 0 } radius: 13; corners: squircle
     stack { width: map_w; height: all_len; y: -shift ~ theme.glide
       for w in ws.windows key w.id {
-        TileOf w { t: tile_of(ws, w, ws.windows.index_of(x => x.id == w.id) ?? 0, s) }
+        TileOf w { known: known; t: tile_of(ws, w, ws.windows.index_of(x => x.id == w.id) ?? 0, s) }
       }
       if lit != null {
-        box { hit: none; radius: 8; border: 1.5, $accent; bg: $accent.alpha(0.12)
+        box { hit: none; radius: 13; corners: squircle; border: 2, $accent; bg: $accent.alpha(0.14)
           x: (lit?.x ?? 0) ~ theme.glide; y: (lit?.y ?? 0) ~ theme.glide
           width: (lit?.w ?? 0) ~ theme.glide; height: (lit?.h ?? 0) ~ theme.glide
           enter { opacity: 0 } }
@@ -113,14 +114,14 @@ component Map(ws: Workspace, s: Screen, room: float) {
   }
 }
 
-component TileOf(w: Window, t: Tile) {
+component TileOf(w: Window, t: Tile, known: bool) {
   let small = min(t.w, t.h)
   row { id: tl; x: t.x ~ theme.glide; y: t.y ~ theme.glide; width: t.w ~ theme.glide; height: t.h ~ theme.glide
-    radius: 8; justify: center; align: center; cursor: pointer
-    bg: w.urgent ? $error.alpha(0.35) : tl.hover ? $fg.alpha(0.16) : $fg.alpha(0.07)
+    radius: 13; corners: squircle; justify: center; align: center; cursor: pointer
+    bg: w.urgent ? $error.alpha(0.35) : tl.hover ? $fg.alpha(0.12) : $fg.alpha(known ? 0.07 : 0)
     enter { opacity: 0; scale: 0.7 }
     on click { w.focus(); drawer.hush = true }
     on middle { w.close() }
-    if small >= 10 { AppFace w { size: small >= 20 ? 18 : small - 3 } }
+    if small >= 10 { AppFace w { size: known ? min(small - 4, 20) : 30 } }
   }
 }

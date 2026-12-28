@@ -1,12 +1,13 @@
-// rail.strand: a slim rail down one edge of each monitor, made for a compositor whose
-// windows scroll sideways (niri); it works on Hyprland, sway and labwc too. From the top:
-// the workspaces as stops on a line, the one you are on opened into a map of its windows;
-// then the status symbols, and the clock. Three things slide out from behind the rail: a
-// drawer with pages for windows, notifications, media, network, sound and the system (point
-// at a symbol, click it, or press a key), a command palette, and new notifications.
+// rail.strand: a frame of metal round each monitor, with one wide side, the rail. It is
+// made for a compositor whose windows scroll sideways (niri); it works on Hyprland, sway
+// and labwc too. On the rail, from the top: the workspaces as stops on a line, the one you
+// are on opened into a map of its windows; then the status symbols, and the clock. The
+// frame opens into three things: a drawer with pages for windows, notifications, media,
+// network, sound and the system (point at a symbol, click it, or press a key), a command
+// palette, and new notifications.
 //
-// It needs the fonts Adwaita Sans and Material Symbols Rounded. The settings are in
-// rail.toml, the colours and sizes in theme.strand.
+// It needs the fonts Adwaita Sans, Adwaita Mono and Material Symbols Rounded. The settings
+// are in rail.toml, the colours and sizes in theme.strand.
 //
 // The keys. niri, in the binds of ~/.config/niri/config.kdl:
 //   Mod+Space { spawn "strand" "toggle" "rail.palette"; }
@@ -29,7 +30,9 @@
 enum Side { left, right }
 
 export state prefs from "rail.toml" {
-  side: Side = left; look: Look = auto; accent: color = #f2a45c; wallpaper: path = ""
+  side: Side = left; look: Look = auto; accent: color = #f7a93b; metal: color = #66808f
+  wallpaper: path = "ridge"; frame: float = 8
+  accents: [color] = [#f7a93b, #ff6a3d, #f2637e, #5ab98a, #58a6e8, #a9b4c0]
 }
 
 // the command palette, shown (finder.strand)
@@ -38,25 +41,43 @@ export state palette = false
 bar Rail {
   edge: theme.on_left ? left : right; width: theme.rail_w
   bg: theme.ground; color: $fg; font: theme.ui 13px 500
-  stack { id: all; width: theme.rail_w; height: screen.height
+  stack { id: all; width: theme.rail_w; height: 100%
     on change all.hover { drawer.over_rail = all.hover; if !all.hover { drawer.hush = false } }
-    Gauge screen
-    box { width: 1; height: 100%; x: theme.on_left ? theme.rail_w - 1 : 0; bg: theme.hair }
-    col { width: 100%; height: 100%; pad: 10, 0, 12, 0; align: center; gap: 8
+    col { width: 100%; height: 100%; pad: 12, 0, 16, 0; align: center; gap: 14
+      opacity: (gauge.shown ? 0 : 1) ~ 160ms
       Line screen
       spacer {}
       Status screen
+      box { width: 28; height: 1; bg: theme.hair }
       Clock
     }
-    GaugeMark screen
+    Gauge screen
   }
 }
 
 // the hour over the minutes, and the day under them
 component Clock {
-  col { align: center; gap: 0; margin: 2, 0, 0, 0
-    text clock.format("%H") { font: theme.ui 21px 700; height: 23; roll: true }
-    text clock.format("%M") { font: theme.ui 21px 700; height: 23; color: $accent; roll: true }
-    text clock.format("%a %-d") { font: theme.ui 10px 600; color: theme.quiet; margin: 3, 0, 0, 0 }
+  col { align: center; gap: 0
+    text clock.format("%H") { font: theme.ui 24px 720; height: 27; roll: true }
+    text clock.format("%M") { font: theme.ui 24px 720; height: 27; color: theme.warm; roll: true }
+    text clock.format("%a %-d") { font: theme.ui 11px 560; color: theme.quiet; margin: 5, 0, 0, 0 }
   }
+}
+
+// --- the frame --------------------------------------------------------------------
+
+// its thin sides, which keep their room from windows as the rail does
+bar FrameTop    { open: theme.frame > 0; edge: top; height: theme.frame; bg: theme.ground; hit: none }
+bar FrameBottom { open: theme.frame > 0; edge: bottom; height: theme.frame; bg: theme.ground; hit: none }
+bar FrameSide   { open: theme.frame > 0; edge: theme.on_left ? right : left; width: theme.frame; bg: theme.ground; hit: none }
+
+// and its round inner corners, over whatever is there
+fn inside(s: Screen) -> float { s.width - theme.rail_w - theme.frame }
+panel CornersTop {
+  screens: all; layer: top; anchor: top; width: inside(screen); height: theme.bend; hit: none
+  row { width: 100%; hit: none; Nook; spacer {}; Nook { turn: 90deg } }
+}
+panel CornersBottom {
+  screens: all; layer: top; anchor: bottom; width: inside(screen); height: theme.bend; hit: none
+  row { width: 100%; hit: none; Nook { turn: 270deg }; spacer {}; Nook { turn: 180deg } }
 }

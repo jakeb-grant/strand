@@ -5,8 +5,8 @@
 //
 // To add an action: a line in `actions`, and what it does under its id in `match f.id` below.
 
-let width = 520
-let row_h = 46
+let width = 580
+let row_h = 50
 
 enum Kind { window, app, space, act }
 type Found { kind: Kind; id: text; title: text; sub: text; icon: text; glyph: text }
@@ -49,43 +49,46 @@ fn kind_name(f: Found) -> text {
 
 panel Finder {
   screens: focused; layer: overlay; anchor: theme.on_left ? top_left : top_right; margin: 0
-  keyboard: exclusive; open: <-> rail.palette; scrim: $shadow.alpha(0.28)
-  width: width + 40; height: 560; hit: none; color: $fg; font: theme.ui 13px 500
+  keyboard: exclusive; open: <-> rail.palette; scrim: $shadow.alpha(theme.is_dark ? 0.36 : 0.2)
+  width: width + 60; height: 720; hit: none; color: $fg; font: theme.ui 13.5px 500
   on show { query = ""; leave.armed = "" }
   on key "ctrl+n" { results.next() }
   on key "ctrl+p" { results.prev() }
   on key "ctrl+w" {
     for f in found.skip(results.selected_index ?? 0).take(1) { if f.item.kind == window { windows.all.find(w => w.id == f.item.id)?.close() } }
   }
-  col { width: 100%; height: 100%; pad: 56, 0, 0, 0; hit: none; align: theme.on_left ? start : end
+  // out of the rail, with a round corner where the two meet
+  col { width: 100%; height: 100%; pad: 84, 0, 0, 0; hit: none; align: theme.on_left ? start : end
+    enter { x: theme.on_left ? -width - 60 : width + 60 }
+    exit { x: theme.on_left ? -width - 60 : width + 60 }
+    Nook { turn: theme.on_left ? 270deg : 180deg }
     col { width: width
-      radius: theme.on_left ? 0 : 20, theme.on_left ? 20 : 0, theme.on_left ? 20 : 0, theme.on_left ? 0 : 20; corners: squircle; clip: true
-      bg: theme.ground; border: 1, theme.hair; shadow: $elevation.lg
-      enter { x: theme.on_left ? -width : width }
-      exit { x: theme.on_left ? -width : width }
-      row { width: 100%; height: 58; pad: 0, 18; gap: 12; align: center
-        Symbol "search" { size: 22; color: $accent }
-        input { text: <-> query; focus: true; nav: results; grow: 1; font: theme.ui 17px 500; placeholder: "Windows, apps, workspaces, actions" }
+      radius: theme.on_left ? 0 : 26, theme.on_left ? 26 : 0, theme.on_left ? 26 : 0, theme.on_left ? 0 : 26; clip: true
+      bg: theme.ground; shadow: $elevation.lg
+      row { width: 100%; height: 72; pad: 0, 24; gap: 16; align: center
+        Symbol "search" { size: 26; color: theme.warm }
+        input { text: <-> query; focus: true; nav: results; grow: 1; font: theme.ui 21px 480; placeholder: "Windows, apps, workspaces, actions" }
       }
       box { width: 100%; height: 1; bg: theme.hair }
       if found.len == 0 {
-        text "Nothing by that name" { pad: 22, 20; color: theme.quiet }
+        text "Nothing by that name" { pad: 26, 26; color: theme.quiet }
       }
-      list { id: results; width: 100%; max_height: row_h * 9 + 12; pad: 6; wrap: true
+      list { id: results; width: 100%; max_height: row_h * 9 + 20; pad: 10; wrap: true
         for m in found key kind_name(m.item) + m.item.id { Hit2 m.item { marks: m.ranges } }
       }
     }
+    Nook { turn: theme.on_left ? 0deg : 90deg }
   }
 }
 
 component Hit2(f: Found, marks: [Range]) {
-  row { id: hit; width: 100%; height: row_h; pad: 0, 12; gap: 12; align: center; radius: 12; corners: squircle; cursor: pointer
+  row { id: hit; width: 100%; height: row_h; pad: 0, 14; gap: 16; align: center; radius: 14; corners: squircle; cursor: pointer
     bg: (hit.selected ? theme.lift : hit.hover ? theme.fill : $fg.alpha(0)) ~ 80ms
-    if f.icon != "" { image f.icon { size: 24; shrink: 0 } }
-    else { row { width: 24; justify: center; shrink: 0; Symbol f.glyph { size: 21; color: hit.selected ? $accent : $fg.alpha(0.75) } } }
-    text f.title { ellipsis: end; shrink: 1; marks: marks; mark_color: $accent; font: theme.ui 13.5px (hit.selected ? 650 : 500) }
-    text f.sub { grow: 1; shrink: 3; ellipsis: end; color: theme.quiet; font: theme.ui 12px 450 }
-    text kind_name(f) { color: theme.faint; font: theme.ui 11px 600; shrink: 0 }
+    if f.icon != "" { image f.icon { size: 30; shrink: 0 } }
+    else { row { width: 30; justify: center; shrink: 0; Symbol f.glyph { size: 24; color: hit.selected ? theme.warm : $fg.alpha(0.72) } } }
+    text f.title { ellipsis: end; shrink: 1; marks: marks; mark_color: theme.warm; font: theme.ui 14.5px (hit.selected ? 650 : 500) }
+    text f.sub { grow: 1; shrink: 3; ellipsis: end; color: theme.quiet; font: theme.ui 13px 450 }
+    text kind_name(f) { color: theme.faint; font: theme.ui 12px 540; shrink: 0 }
     on activate {
       if f.kind == window { windows.all.find(w => w.id == f.id)?.focus(); rail.palette = false }
       if f.kind == app { apps.all.find(a => a.id == f.id)?.launch(); rail.palette = false }

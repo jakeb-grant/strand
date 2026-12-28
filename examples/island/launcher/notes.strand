@@ -38,7 +38,7 @@ component NoteRow(m: Match<Notification>) {
     }
     // a critical one carries a red stripe at its start
     box { width: 3; height: 18; radius: full; shrink: 0; bg: m.item.urgency == critical ? $red : $fg.alpha(0) }
-    if m.item.app.icon != "" { image m.item.app.icon { size: 18; shrink: 0 } } else { Glyph "notifications" }
+    if m.item.app.icon != "" { image m.item.app.icon { size: ui.tile; shrink: 0 } } else { Glyph "notifications" }
     text m.item.summary { color: $fg; marks: m.ranges; mark_color: $accent; shrink: 0; max_width: 150; ellipsis: end }
     text m.item.body.replace("\n", " ") { color: $fg.alpha(0.45); grow: 1; ellipsis: end; markup: basic; font: sans 13px 400 }
     Num when_of(m.item)
@@ -61,8 +61,8 @@ component NotePane(n: Notification?) {
       } else {
         for a in senders key a {
           let newest = notifications.all.reverse().find(x => x.app.name == a)
-          row { gap: 10; align: center; height: 26
-            if (newest?.app?.icon ?? "") != "" { image newest?.app?.icon ?? "" { size: 16; shrink: 0 } }
+          row { gap: 10; align: center; height: 30
+            if (newest?.app?.icon ?? "") != "" { image newest?.app?.icon ?? "" { size: 20; shrink: 0 } }
             text a { color: $fg; shrink: 0; font: sans 13px 600 }
             Num num(notifications.all.count(x => x.app.name == a), 0)
             text newest?.summary ?? "" { color: $fg.alpha(0.55); grow: 1; ellipsis: end; font: sans 13px 400 }
@@ -71,7 +71,7 @@ component NotePane(n: Notification?) {
       }
     } else {
       row { gap: 8; align: center
-        if (n?.app?.icon ?? "") != "" { image n?.app?.icon ?? "" { size: 16; shrink: 0 } }
+        if (n?.app?.icon ?? "") != "" { image n?.app?.icon ?? "" { size: 22; shrink: 0 } }
         Caption n?.app?.name ?? ""
         spacer {}
         Num short_time(n?.time)
@@ -79,9 +79,9 @@ component NotePane(n: Notification?) {
       row { gap: 14; align: start
         col { gap: 8; grow: 1
           Title n?.summary ?? ""
-          text n?.body ?? "" { color: $fg.alpha(0.8); markup: basic; max_lines: 6; ellipsis: end; font: sans 14px 400 }
+          text n?.body ?? "" { color: $fg.alpha(0.8); markup: basic; max_lines: 6; ellipsis: end; font: sans 15px 400 }
         }
-        if n?.image != null { image n?.image ?? "" { size: 72; radius: 8; fit: cover; shrink: 0 } }
+        if n?.image != null { image n?.image ?? "" { size: 88; radius: 14; corners: squircle; fit: cover; shrink: 0 } }
       }
       if n?.progress != null { meter { value: n?.progress ?? 0; height: 4; radius: full; track: $fg.alpha(0.1) } }
       spacer {}

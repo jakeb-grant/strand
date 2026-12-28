@@ -1442,7 +1442,8 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
 - A prop with several values takes commas: `margin: 8, 8, 0`. Insets
   (`pad`, `margin`) take one to four values read as in CSS: one for all
   sides; two for vertical then horizontal; three for top, horizontal,
-  bottom; four for top, right, bottom, left.
+  bottom; four for top, right, bottom, left. An inset is a length: a
+  percentage there is a load error.
 - Space-separated groups (`font: "Inter" 13px 500`, a shadow list
   `0 8px 24px $a, 0 1px 2px $b`) are accepted only by font and shadow
   props; elsewhere they are a load error suggesting commas.

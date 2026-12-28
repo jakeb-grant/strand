@@ -41,27 +41,37 @@ on change rail.palette { if rail.palette { up = false } }
 
 panel Drawer {
   screens: at != "" ? at : screens.focused?.name ?? ""
-  layer: top; anchor: theme.on_left ? top_left : top_right; margin: 0
+  layer: top; anchor: theme.on_left ? top_left : top_right; margin: 0; hit: none
   keyboard: open ? exclusive : none; open: <-> up
-  width: theme.drawer_w; height: screen.height; clip: true
-  color: $fg; font: theme.ui 13px 500
+  width: theme.drawer_w + shade; height: screen.height - 2 * theme.frame; clip: true
+  color: $fg; font: theme.ui 13.5px 500
   on key "tab" { page = order.skip(((order.index_of(p => p == page) ?? 0) + 1) % order.len).first ?? spaces }
   on key "shift+tab" { page = order.skip(((order.index_of(p => p == page) ?? 0) + order.len - 1) % order.len).first ?? spaces }
   on key "alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6" (k) {
     page = order.skip((["1", "2", "3", "4", "5", "6"].index_of(n => n == k.name) ?? 0)).first ?? page
   }
-  col { id: pane; width: 100%; height: 100%; bg: theme.ground
+  stack { width: 100%; height: 100%; hit: none
     x: 0 ~ theme.slide_out                  // out from behind the rail, and back
-    enter { x: theme.on_left ? -theme.drawer_w : theme.drawer_w }
-    exit { x: theme.on_left ? -theme.drawer_w : theme.drawer_w }
-    on change pane.hover { over_drawer = pane.hover }
-    pages current: page { grow: 1; width: 100%
-      page spaces { SpacesPage screen }
-      page notes { NotesPage }
-      page player { MediaPage }
-      page networks { NetworkPage }
-      page sound { SoundPage }
-      page machine { SystemPage }
+    enter { x: away }
+    exit { x: away }
+    // its shadow on the windows, and the frame's round corners beside it
+    col { width: shade; height: 100%; x: theme.on_left ? theme.drawer_w : 0; hit: none
+      bg: linear(theme.on_left ? 90deg : 270deg, $shadow.alpha(theme.is_dark ? 0.34 : 0.16), $shadow.alpha(0))
+      align: theme.on_left ? start : end
+      Nook { turn: theme.on_left ? 0deg : 90deg }; spacer {}; Nook { turn: theme.on_left ? 270deg : 180deg }
+    }
+    col { id: pane; width: theme.drawer_w; height: 100%; x: theme.on_left ? 0 : shade; bg: theme.ground
+      on change pane.hover { over_drawer = pane.hover }
+      pages current: page { grow: 1; width: 100%
+        page spaces { enter { opacity: 0; y: 28 }; exit { opacity: 0 }; SpacesPage screen }
+        page notes { enter { opacity: 0; y: 28 }; exit { opacity: 0 }; NotesPage }
+        page player { enter { opacity: 0; y: 28 }; exit { opacity: 0 }; MediaPage }
+        page networks { enter { opacity: 0; y: 28 }; exit { opacity: 0 }; NetworkPage }
+        page sound { enter { opacity: 0; y: 28 }; exit { opacity: 0 }; SoundPage }
+        page machine { enter { opacity: 0; y: 28 }; exit { opacity: 0 }; SystemPage }
+      }
     }
   }
 }
+let shade = 44
+let away = (theme.on_left ? -1 : 1) * (theme.drawer_w + shade)

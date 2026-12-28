@@ -2,10 +2,10 @@
 // system (polkit), and the code of a Bluetooth device that is pairing.
 
 component Dialog(glyph: text, label: text, said: text = "") {
-  col { width: 400; pad: $space.5; gap: $space.4; radius: $radius.xl; bg: $panel; color: $fg; font: $font.ui
-    border: 1, $border; shadow: $elevation.xl
+  col { width: 380; pad: $space.5; gap: $space.4; radius: 28; color: $fg; font: $font.ui
+    bg: $panel; blur: theme.frost; border: 1, linear(180deg, $lit, $unlit); shadow: $elevation.xl
     col { align: center; gap: $space.3
-      row { size: 52; radius: full; bg: $accent.container; color: $accent; align: center; justify: center; Sym glyph { sized: 28 } }
+      row { size: 56; radius: 16; corners: squircle; align: center; justify: center; color: $white; bg: linear(180deg, $accent.mix($white, 0.24), $accent); shadow: 0 3px 10px $accent.alpha(0.4); Sym glyph { sized: 30 } }
       text label { font: $font.title; align: center }
       if said != "" { text said { color: $fg.muted; align: center; max_lines: 6; ellipsis: end } }
     }

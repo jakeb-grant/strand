@@ -5,19 +5,22 @@
 # "auto" follows the system's light or dark preference
 look = "auto"
 
-# Leave accent out to follow the system's accent colour
-accent = "#4b8b6f"
+# One of wallpapers/ by name (dawn, lagoon, iris, ember), or the path of a
+# picture of your own; the colours follow either
+wallpaper = "dawn"
 
-# The colours the Style page offers (it shows the first eight)
-accents = ["#4b8b6f", "#3f7fb5", "#6b70c4", "#a45f9f", "#c4574f", "#c9763a", "#a98a2a", "#6f7a80"]
+# An accent of your own, in place of the wallpaper's
+# accent = "#1f7ae0"
 
-# A picture for the wallpaper; "" draws the hills in the accent's colours
-wallpaper = ""
+# The accents the Style page offers (it shows the first eight)
+accents = ["#5457f2", "#1f7ae0", "#0c8f86", "#2f8f4e", "#b8462f", "#d4366f", "#9b45d6", "#6b7280"]
 
 clock_24h = true
 
-# The dock's icons, in px, and whether windows keep clear of it
-dock_icon = 44
+# The dock's icons, in px, how far they grow under the pointer (1 to keep
+# them still), and whether windows keep clear of the dock
+dock_icon = 48
+dock_zoom = 1.5
 dock_reserve = true
 
 # How long a notification shows when its sender doesn't say, in seconds
