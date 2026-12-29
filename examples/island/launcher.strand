@@ -389,16 +389,17 @@ panel Launcher {
   row { width: pane_box_w + 48; height: box_h + 24; justify: center; align: start; hit: none
     col { id: card; clip: true
       width: (wide ? (has_pane ? pane_box_w : box_w) : closed_w) ~ widen
-      height: (dropped ? box_now : closed_h) ~ (dropped ? drop : roll_up)
+      // until it drops it keeps the height it opened from, which is a card's while a track shows
+      height: (dropped ? box_now : wide ? max(island.now_h, closed_h) : closed_h) ~ (dropped ? drop : roll_up)
       // Lock: the box fades as it folds, so the lock screen grows out of a clear island
-      opacity: (lock_next ? 0 : 1) ~ (shown ? fold : 60ms)
+      opacity: (lock_next ? 0 : 1) ~ (lock_next ? fold : island.hand_over)
       exit { opacity: 0 }
       bg: island.ink; blur: island.frost; border: 1, island.edge
       radius: (dropped ? island.corner_open : island.corner) ~ roll_up; corners: squircle
       // the island's shadow, deepening as it drops
       shadow: (dropped ? $elevation.xl : $elevation.md) ~ roll_up
       font: sans 14px 500
-      enter { width: island.now_w; height: island.now_h; radius: min(island.now_h / 2, island.corner_open) }
+      enter { width: island.now_w; height: island.now_h; radius: min(island.now_h / 2, island.corner_open); opacity: 0 }
 
       col { width: 100%; shrink: 0
         // what it holds, in as it drops and out before it is the island again

@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use strand_compiler::diagnostic::{Style, render};
 use strand_compiler::instantiate::{Instance, Storage};
@@ -267,4 +268,43 @@ fn pockets_poster_goes_by_the_workspaces_name() {
         assert!(now.contains(says), "{name}: {now}");
         assert!(!now.contains("\"Workspace 1\""), "{name}: {now}");
     }
+}
+
+/// What opens out of the island (the launcher, a notification, a password)
+/// fades in over it, and only then does the island hide. It hid at once, so
+/// the workspaces or the song it was showing went out in a single frame
+/// and left an empty card.
+#[test]
+fn the_island_stays_until_what_opens_out_of_it_has_faded_in() {
+    let (_rt, _host, inst) = boot("island");
+    let opacity = || {
+        let dump = inst.dump(None).unwrap();
+        let nodes = dump["nodes"].as_array().unwrap();
+        let shape = nodes.iter().find(|n| {
+            n["kind"] == "stack"
+                && n["props"]["cursor"] == "pointer"
+                && n["props"]["blur"].is_string()
+        });
+        shape.expect("the island")["props"]["opacity"].clone()
+    };
+    let at = |ms: u64| {
+        let u = inst.tick(Duration::from_millis(ms));
+        assert!(u.errors.is_empty(), "{:?}", u.errors);
+    };
+    at(3000);
+    assert_eq!(opacity(), "1");
+    inst.set("launcher.open", Value::Bool(true)).unwrap();
+    inst.flush();
+    assert_eq!(opacity(), "1", "it hid before the launcher had faded in");
+    at(3040);
+    assert_eq!(opacity(), "1");
+    at(3200);
+    assert_eq!(opacity(), "0", "it shows through the launcher's glass");
+    // Closed, it is back as soon as the launcher has folded away.
+    inst.set("launcher.open", Value::Bool(false)).unwrap();
+    inst.flush();
+    at(3300);
+    assert_eq!(opacity(), "0");
+    at(4000);
+    assert_eq!(opacity(), "1");
 }

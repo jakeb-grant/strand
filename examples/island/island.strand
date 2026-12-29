@@ -96,6 +96,7 @@ let level_hold  = 1400ms        // a volume or brightness bar stays this long
 let song_hold   = 1800ms        // a track you skipped to
 let clear_out   = 90ms          // everything else fading away for it
 let clear_back  = 200ms         // and coming back
+export let hand_over = 70ms     // what opens out of the island fades in over it, then the island hides
 let wake_up     = 1500ms        // no level shows for a change this soon after starting
 
 enum Moment { calm, vol, mic, bright, kbd, song }
@@ -254,9 +255,10 @@ component Swell(grown: bool, w: float, h: float, alert: bool = false, shift: flo
     radius: (grown ? corner_open : corner) ~ settle; corners: squircle
     bg: ink; blur: frost; border: 1, edge
     shadow: (grown ? $elevation.xl : $elevation.md) ~ settle
+    opacity: 1 ~ hand_over
     when alert { border: 1, $red.alpha(0.7) }
     font: sans 14px 600
-    enter { width: now_w; height: now_h; radius: min(now_h / 2, corner_open); shadow: $elevation.md }
+    enter { width: now_w; height: now_h; radius: min(now_h / 2, corner_open); shadow: $elevation.md; opacity: 0 }
     slot
   }
 }
@@ -356,9 +358,12 @@ component Body(armed: bool) {
   on change media.title { if armed && skipped != 0 && !launcher.open && media.title != null { moment = song; ticks += 1 } }
   on change play_key { if armed && !launcher.open && media.title != null { moment = song; ticks += 1 } }
 
-  // the launcher, a notification or an admin password growing out of this island: it is the
-  // island now, so nothing of this shows through its glass
+  // the launcher, a notification or an admin password growing out of this island: once it has
+  // faded in it is the island, and this hides, so nothing of it shows through that one's glass
   let away = (launcher.covers || notify.shown || ask_shown) && screens.focused?.name == screen.name
+  state hidden = false
+  on change away { if !away { hidden = false } }
+  on change away after hand_over { hidden = away }
   // the shape: at rest, drawn in round a level, or opened into a track's card
   let calm_now = moment == calm
   let w = calm_now ? island_w : moment == song ? song_w : level_box
@@ -374,7 +379,7 @@ component Body(armed: bool) {
     radius: r ~ settle; corners: squircle
     bg: ink; blur: frost; border: 1, edge
     shadow: (moment == song ? $elevation.xl : $elevation.md) ~ settle
-    opacity: (away ? 0 : 1) ~ (away ? 60ms : 0ms)
+    opacity: (hidden ? 0 : 1) ~ 0ms
     cursor: pointer
     on click { launcher.by_pointer = true; launcher.open = !launcher.open }
     font: mono 12px 600
