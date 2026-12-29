@@ -281,9 +281,23 @@ Tools:
   refused.
 - From the first lock or password field shown, Strand leaves no core
   dump, which would hold what was typed.
-- `strand-eval` replays someone else's report in a container with no
-  network and a read-only checkout, and takes no file from it at a path
-  programs are run from.
+- `scripts/container/run.sh eval replay` replays someone else's report
+  in a container with no network and a read-only checkout, and takes no
+  file from it at a path programs are run from. `strand replay` runs on
+  your own system: use it for your own reports.
+- The session stays locked with a password field on it when the
+  compositor closes Strand's connection, and when Strand starts again
+  while locked and its config folder is gone. Before, Strand ended and
+  the lock had no field to type in.
+- Another program could end Strand's connection to D-Bus with one
+  malformed message, so that a later request to lock was never heard
+  (RUSTSEC-2026-0724).
+- A picture made to do harm (an SVG with endless nesting or repeated
+  references, a JPEG that claims a huge size) could end the shell or
+  hang it. A notification can carry one. Such a picture is refused.
+- A PipeWire node with malformed volume properties could end the shell.
+- Wi-Fi: a password typed for a saved network is not sent to a network
+  of the same name with weaker security.
 - polkit: a command line could draw a second line in the dialog or
   reverse how it reads. A dismissal sent as one dialog closed could
   fall on the next request.

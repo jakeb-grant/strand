@@ -21,6 +21,8 @@ action open(url: text) ["xdg-open", url]
 let note = "<h2>0.57.1</h2><p>A small update with fixes from <code>main</code>.</p><ul><li>keybinds: fix chords (<a href=\"https://example.org/pull/16806\">#16806</a>)</li><li>renderer: draw small surfaces at their size</li></ul><script>track()</script>"
 let invite = "<b>Agenda</b><br><ul><li>Release status</li><li>Q&amp;A</li></ul><p>Join: <a href=\"https://meet.example.com/abc\">meet.example.com/abc</a></p>"
 let join = invite.links(html).first
+// The invitation is somebody else's text: only a web link is opened.
+let web = join != null && (join ?? "").starts_with("https://")
 
 panel Notes {
   anchor: top_right; margin: $space.3; keyboard: none
@@ -30,7 +32,7 @@ panel Notes {
       text "This release touches key bindings" { color: $accent }
     }
     text invite { markup: html; color: $fg.muted }
-    if join != null {
+    if web {
       button "Join" { on click { open(join ?? "") } }
     }
   }
@@ -86,7 +88,9 @@ Logic uses it where the tags would get in the way:
 `t.links(html)` is the targets of its links, in order, as written: a
 relative link stays relative, since Strand does not know the page it
 came from. `invite.links(html).first` is the join link of a calendar
-invitation, which a button can open.
+invitation, which a button can open. The text is somebody else's, and
+`xdg-open` opens whatever it is given, a `file:` address too, so check
+that a link starts with `https://` before you open it.
 
 Both take the level as `markup:` does: `plain(basic)` reads a
 notification body as `markup: basic` shows it, and `plain(none)` is the
