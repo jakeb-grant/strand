@@ -41,13 +41,6 @@ const STACK: usize = 32 << 20;
 /// of attributes counted as one more. usvg holds some 500 bytes for each.
 const MAX_ELEMENTS: u64 = 2_000_000;
 
-/// The longest [`plain`] SVG, the most stops its gradients may have, and the
-/// most pixels its elements may cover were each as large as the box: about
-/// a second's.
-const MAX_PLAIN: usize = 32 << 10;
-const MAX_PLAIN_STOPS: usize = 64;
-const MAX_PLAIN_PIXELS: u64 = 1 << 27;
-
 /// How many times a style rule may be held against an element.
 const MAX_MATCHES: u64 = 50_000_000;
 
@@ -87,92 +80,6 @@ pub(crate) fn with_tree<R: Send>(
             .join()
             .unwrap_or_else(|p| std::panic::resume_unwind(p))
     })
-}
-
-/// (review) Whether drawing `text` into `px` pixels can only take a moment,
-/// whatever its numbers: a short file of shapes in colours and gradients,
-/// with nothing that is drawn again elsewhere (`use`, a mask, a pattern),
-/// styled by rules or dashed. Read by the names of its elements alone, in any
-/// namespace, so one that is not known is not plain. Most symbolic icons
-/// are.
-pub(crate) fn plain(text: &str, px: u64) -> bool {
-    const DRAWN: &[&str] = &[
-        "svg",
-        "g",
-        "path",
-        "rect",
-        "circle",
-        "ellipse",
-        "line",
-        "polyline",
-        "polygon",
-        "defs",
-        "linearGradient",
-        "radialGradient",
-        "stop",
-        "title",
-        "desc",
-        "metadata",
-    ];
-    // What Inkscape and others write beside a drawing.
-    const NOTES: &[&str] = &[
-        "namedview",
-        "grid",
-        "guide",
-        "page",
-        "perspective",
-        "RDF",
-        "Work",
-        "format",
-        "type",
-        "creator",
-        "Agent",
-        "rights",
-        "date",
-        "license",
-        "License",
-        "permits",
-        "requires",
-    ];
-    // An entity or an escape could spell what is looked for below.
-    if text.len() > MAX_PLAIN || text.contains(['&', '\\']) {
-        return false;
-    }
-    let dashed = text.match_indices("stroke-dasharray").any(|(i, name)| {
-        let value = text[i + name.len()..]
-            .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '=' | '"' | '\''));
-        !value.starts_with("none")
-    });
-    if dashed {
-        return false;
-    }
-    let (mut stops, mut covered) = (0, 0u64);
-    let mut rest = text;
-    while let Some(i) = rest.find('<') {
-        rest = &rest[i + 1..];
-        if rest.starts_with(['/', '?']) {
-            continue;
-        }
-        if let Some(comment) = rest.strip_prefix("!--") {
-            let Some(end) = comment.find("-->") else {
-                return false;
-            };
-            rest = &comment[end..];
-            continue;
-        }
-        let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '/' | '>'));
-        let name = &rest[..end.unwrap_or(rest.len())];
-        let name = name.rsplit(':').next().unwrap_or(name);
-        stops += usize::from(name == "stop");
-        covered = covered.saturating_add(px);
-        if !(DRAWN.contains(&name) || NOTES.contains(&name))
-            || stops > MAX_PLAIN_STOPS
-            || covered > MAX_PLAIN_PIXELS
-        {
-            return false;
-        }
-    }
-    true
 }
 
 fn parse(text: &str) -> Result<Document<'_>, String> {
@@ -981,44 +888,6 @@ mod tests {
         ] {
             let r = drawn(&body);
             assert!(r.is_err(), "{what}: {r:?}");
-        }
-    }
-
-    /// (review) Only shapes in colours are drawn in the shell's process.
-    #[test]
-    fn only_shapes_in_colours_are_plain() {
-        let svg = |body: &str| {
-            format!(
-                "<?xml version=\"1.0\"?><!-- a <use> in a note --><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:s=\"http://www.w3.org/2000/svg\">{body}</svg>"
-            )
-        };
-        for body in [
-            RECT,
-            "<g opacity=\".5\"><path style=\"stroke-dasharray:none;fill:#000\" d=\"M0 0h9\"/></g>",
-            "<path stroke-dasharray=\"none\" d=\"M0 0h9\"/>",
-            "<defs><linearGradient id=\"a\"><stop/><stop offset=\"1\"/></linearGradient></defs><circle r=\"9\" fill=\"url(#a)\"/>",
-            "<sodipodi:namedview><inkscape:grid/></sodipodi:namedview><metadata><rdf:RDF><cc:Work><dc:format>image/svg+xml</dc:format></cc:Work></rdf:RDF></metadata>",
-        ] {
-            assert!(plain(&svg(body), 512 * 512), "{body}");
-        }
-        assert!(!plain(&svg(&RECT.repeat(20)), 4096 * 4096));
-        let dtd = format!("<!DOCTYPE svg [<!ENTITY a \"b\">]>{}", svg(RECT));
-        for text in [
-            svg("<style>a{}</style>"),
-            svg("<use/>"),
-            svg("<s:use/>"),
-            svg("<mask/>"),
-            svg("<image/>"),
-            svg("<g stroke-dasharray=\"1\"/>"),
-            svg("<g style=\"stroke-&#100;asharray:1\"/>"),
-            svg("<g style=\"stroke-\\64 asharray:1\"/>"),
-            svg("<g stroke-dasharray=\"none\"/><g stroke-dasharray=\".1\"/>"),
-            svg("<g/><!-- "),
-            svg(&"<stop/>".repeat(65)),
-            svg(&RECT.repeat(1000)),
-            dtd,
-        ] {
-            assert!(!plain(&text, 1), "{}", &text[..text.len().min(300)]);
         }
     }
 

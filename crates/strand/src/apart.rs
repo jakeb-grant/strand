@@ -1,6 +1,6 @@
 //! (review) SVGs drawn in a process of their own (decisions.md,
 //! final-review): `/proc/self/exe __svg`, started when there is one to
-//! draw that is not plain shapes, and gone when there are no more.
+//! draw, and gone when there are no more.
 //!
 //! The path of a picture may come from any program on the session bus: a
 //! notification's, a tray item's, a player's cover. What usvg and resvg do
@@ -69,30 +69,25 @@ fn draw(
     running: &Mutex<Option<Running>>,
     ask: &SvgAsk<'_>,
     limit: Duration,
-) -> Option<Result<SvgDrawn, String>> {
+) -> Result<SvgDrawn, String> {
     let mut running = lock(running);
     loop {
         let fresh = running.is_none();
-        if fresh {
-            match start() {
-                Ok(r) => *running = Some(r),
-                Err(e) => {
-                    log::warn!("no process to draw an SVG in, drawn here: {e}");
-                    return None;
-                }
-            }
-        }
-        let socket = &mut running.as_mut()?.socket;
-        match question(socket, ask, Instant::now() + limit) {
-            Ok(answer) => return Some(answer),
+        let by = match running.take() {
+            Some(r) => r,
+            None => start().map_err(|e| format!("no process to draw it in: {e}"))?,
+        };
+        let by = running.insert(by);
+        match question(&by.socket, ask, Instant::now() + limit) {
+            Ok(answer) => return answer,
             Err(e) => {
                 *running = None;
                 // A socket whose time is up says one or the other.
                 if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
-                    return Some(Err(format!("drawing it takes over {limit:?}")));
+                    return Err(format!("drawing it takes over {limit:?}"));
                 }
                 if fresh {
-                    return Some(Err("drawing it takes too much memory".into()));
+                    return Err("drawing it takes too much memory".into());
                 }
                 // One that drew before had gone: another, once.
             }
@@ -335,24 +330,25 @@ mod tests {
         assert_eq!(here.size, (40.0, 20.0));
         let mut pids = Vec::new();
         for _ in 0..3 {
-            let apart = draw(&running, &ask(&good), LIMIT).unwrap();
+            let apart = draw(&running, &ask(&good), LIMIT);
             assert_eq!(apart.as_ref(), Ok(&here));
             pids.push(lock(&running).as_ref().unwrap().child.id());
         }
         assert!(pids.iter().all(|p| *p == pids[0]), "{pids:?}");
-        let bad = draw(&running, &ask("<svg"), LIMIT).unwrap();
+        let bad = draw(&running, &ask("<svg"), LIMIT);
         assert_eq!(bad, draw_svg(&ask("<svg")));
         assert!(bad.is_err());
         // Ended behind its back: another is started.
         let pid = rustix::process::Pid::from_raw(pids[0] as i32).unwrap();
         rustix::process::kill_process(pid, rustix::process::Signal::KILL).unwrap();
-        assert_eq!(draw(&running, &ask(&good), LIMIT), Some(Ok(here)));
+        assert_eq!(draw(&running, &ask(&good), LIMIT), Ok(here));
         assert_ne!(lock(&running).as_ref().unwrap().child.id(), pids[0]);
     }
 
     /// What nothing read off the file bounds is ended in its time, and the
     /// next picture is drawn: selectors tried every way up a deep tree,
-    /// dashes far below a pixel, a path that crosses itself at each edge.
+    /// dashes far below a pixel, a path that crosses itself at each edge,
+    /// a stroke of nothing but a path with coordinates no `f32` can halve.
     #[test]
     fn an_endless_svg_is_ended_and_the_next_one_drawn() {
         let running = Mutex::new(None);
@@ -370,17 +366,20 @@ mod tests {
             "<g stroke=\"#000\" stroke-dasharray=\".0015\">{}</g>",
             "<path d=\"M0 0H40V20H0z\"/>".repeat(2000)
         );
+        let far = "M0 0C0 1e8 1e8 1e8 1e8 0".repeat(1300);
+        let stroke = format!("<path stroke=\"#000\" stroke-width=\"2e8\" d=\"{far}\"/>");
         for (what, body) in [
             ("selectors", deep),
+            ("a far stroke", stroke),
             ("dashes", dashed),
             ("crossings", format!("<path d=\"{crossing}\"/>")),
         ] {
             let from = Instant::now();
-            let r = draw(&running, &ask(&svg(&body)), Duration::from_secs(1)).unwrap();
+            let r = draw(&running, &ask(&svg(&body)), Duration::from_secs(1));
             assert!(r.is_err(), "{what} was drawn in {:?}", from.elapsed());
             assert!(from.elapsed() < Duration::from_secs(3), "{what}");
             assert!(lock(&running).is_none(), "{what}: it still runs");
-            let next = draw(&running, &ask(&good), LIMIT).unwrap();
+            let next = draw(&running, &ask(&good), LIMIT);
             assert!(next.is_ok(), "after {what}: {next:?}");
         }
     }
@@ -396,9 +395,9 @@ mod tests {
             h: 30_000,
             ..ask(&good)
         };
-        let r = draw(&running, &large, LIMIT).unwrap();
+        let r = draw(&running, &large, LIMIT);
         assert_eq!(r, Err("drawing it takes too much memory".into()));
-        assert!(draw(&running, &ask(&good), LIMIT).unwrap().is_ok());
+        assert!(draw(&running, &ask(&good), LIMIT).is_ok());
         let pid = lock(&running).as_ref().unwrap().child.id();
         let read = |what: &str| std::fs::read_to_string(format!("/proc/{pid}/{what}"));
         let limits = read("limits").unwrap();

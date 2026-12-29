@@ -358,7 +358,7 @@ Dev-dependencies, tests only:
   strand-services ~> strand-fake-wayland, strand-icons
   strand-watch    ~> strand-compiler
   strand, strand-auth, strand-compiler, strand-core, strand-gpu,
-  strand-introspect, strand-scene, strand-services, strand-surface,
+  strand-introspect, strand-render, strand-scene, strand-services, strand-surface,
   strand-theme, strand-watch and eval's tests ~> strand-test-support
   strand-dev      ~> strand-render, strand-scene, strand-services, strand-text,
                      tree-sitter-strand
@@ -3167,12 +3167,13 @@ when it has read them to their end (`Release { run }`); when the
 socket reaches its end (strand exited, crashed or was restarted) the
 keeper reads every pipe it still holds to its end, drops the bytes and
 exits when none is left. Its argv never matches `^strand run`.
-(final-review) SVGs that are more than plain shapes in colours are drawn
-the same way, by `/proc/self/exe __svg` (`crates/strand/src/apart.rs`):
+(final-review) SVGs are drawn the same way, by `/proc/self/exe __svg`
+(`crates/strand/src/apart.rs`):
 `main` gives the renderer `strand_render::image::draw_svgs_apart`, the
 image thread asks one drawing at a time over a socket pair, and the
 process is ended after 5 s or past 1.5 GiB and otherwise when the thread
-runs out of pictures. A program that does not call `draw_svgs_apart`
+runs out of pictures; when it cannot be started, the picture is missing.
+A program that does not call `draw_svgs_apart`
 (strand-eval, a test, the site) draws them itself, as `svg` elements
 always are, within `media/svg_guard.rs`'s bounds.
 

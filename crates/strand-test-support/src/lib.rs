@@ -9,5 +9,6 @@
 pub mod bus;
 pub mod dir;
 pub mod gate;
+pub mod jpeg;
 pub mod sway;
 pub mod wait;

@@ -8,6 +8,35 @@
 //! uniform slots; the GPU thread compiles exactly the same text. This
 //! crate does no WGSL parsing.
 
+/// (review) Shader files larger than this are refused: one is a few
+/// kilobytes, and naga takes stack in proportion ([`on_a_deep_stack`]).
+pub const MAX_BYTES: u64 = 256 << 10;
+
+/// The stack a file of [`MAX_BYTES`] is parsed on. The costliest found, a
+/// `!` a byte, takes between a quarter and a half of it; a shader somebody
+/// wrote touches a few pages.
+#[cfg(not(target_family = "wasm"))]
+const STACK: usize = 512 << 20;
+
+/// (review) Runs `f`, which parses a shader file, where no file can take
+/// more stack than there is. naga calls itself once for each operator, each
+/// `else if` and each constant that names the next, with no end, and a stack
+/// that runs out ends the process, which nothing can catch: `strand check`
+/// on a config somebody only opened, or a shell.
+pub fn on_a_deep_stack<R: Send>(f: impl FnOnce() -> R + Send) -> std::io::Result<R> {
+    // A browser has no threads, and stops a page that runs out by itself.
+    #[cfg(target_family = "wasm")]
+    return Ok(f());
+    #[cfg(not(target_family = "wasm"))]
+    std::thread::scope(|s| {
+        let thread = std::thread::Builder::new().name("strand-shader".into());
+        let running = thread.stack_size(STACK).spawn_scoped(s, f)?;
+        Ok(running
+            .join()
+            .unwrap_or_else(|p| std::panic::resume_unwind(p)))
+    })
+}
+
 /// What Strand prepends to a shader file before checking and compiling
 /// it. `@group(0)` is Strand's: `strand` (`time` in seconds since the
 /// node appeared, `scale`, `size` in buffer pixels, `pointer` in buffer

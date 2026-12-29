@@ -77,11 +77,6 @@ const MAX_SOURCE_PIXELS: usize = MAX_DECODE_BYTES / 4;
 /// decoded: about 89 million pixels of a progressive one in colour.
 const MAX_WHOLE_JPEG: u64 = 512 << 20;
 
-/// (review) How many 8 px blocks a JPEG's scans may go over in all, or
-/// twice its own when that is more. A progressive one of 85 megapixels
-/// takes 19 million.
-const MAX_JPEG_BLOCKS: u64 = 32 << 20;
-
 /// Largest source reduced as it is decoded (a non-interlaced PNG), in
 /// pixels: only one row is held at full resolution, and the reduced
 /// pixels are held to [`MAX_SOURCE_PIXELS`] like a full decode.
@@ -777,54 +772,6 @@ fn whole_jpeg_bytes(info: &jpeg_decoder::ImageInfo) -> u64 {
     pad(info.width) * pad(info.height) * info.pixel_format.pixel_bytes() as u64 * per_sample
 }
 
-/// (review) The blocks a JPEG's scans go over, in all and at most in one
-/// pass over each component. A scan of a few bytes may go over a whole
-/// picture, and the decoder counts none: eight MiB took over an hour. The
-/// markers are read as the decoder reads them, a component's blocks at the
-/// picture's full size.
-fn jpeg_blocks(data: &[u8]) -> (u64, u64) {
-    let (mut all, mut frame, mut pass) = (0u64, 0u64, 0u64);
-    let mut i = 0;
-    while let Some(at) = data
-        .get(i..)
-        .and_then(|d| d.iter().position(|b| *b == 0xFF))
-    {
-        i += at + 1;
-        let Some(marker) = data.get(i) else { break };
-        // A fill byte; a byte of data, a restart, the start; the end.
-        match marker {
-            0xFF => continue,
-            0x00 | 0x01 | 0xD0..=0xD8 => {
-                i += 1;
-                continue;
-            }
-            0xD9 => break,
-            _ => {}
-        }
-        let Some([hi, lo]) = data.get(i + 1..i + 3) else {
-            break;
-        };
-        let length = usize::from(u16::from_be_bytes([*hi, *lo]));
-        let body = data.get(i + 3..i + 1 + length.max(2)).unwrap_or(&[]);
-        match (marker, body) {
-            (0xDA, [components, ..]) => {
-                all += (frame * u64::from(*components)).max(64);
-            }
-            // A frame: its precision, height, width and components.
-            (0xC0..=0xCF, [_, h1, h0, w1, w0, components, ..])
-                if !matches!(marker, 0xC4 | 0xC8 | 0xCC) =>
-            {
-                let blocks = |a, b| u64::from(u16::from_be_bytes([a, b])).div_ceil(8);
-                frame = blocks(*h1, *h0) * blocks(*w1, *w0);
-                pass = frame * u64::from(*components);
-            }
-            _ => {}
-        }
-        i += 1 + length.max(2);
-    }
-    (all, pass)
-}
-
 fn decode_jpeg_inner(data: &[u8], want: (u32, u32), fit: Fit) -> Result<Raster, ImageError> {
     use jpeg_decoder::{Decoder, PixelFormat};
     let err = |e: jpeg_decoder::Error| ImageError::Decode(e.to_string());
@@ -838,8 +785,7 @@ fn decode_jpeg_inner(data: &[u8], want: (u32, u32), fit: Fit) -> Result<Raster, 
     // (review) One that is not baseline is held whole, at its own size,
     // whatever size it is drawn at, and its header alone says how large it
     // is: 128 bytes could ask for 6 GiB.
-    let (blocks, pass) = jpeg_blocks(data);
-    if whole_jpeg_bytes(&info) > MAX_WHOLE_JPEG || blocks > MAX_JPEG_BLOCKS.max(2 * pass) {
+    if whole_jpeg_bytes(&info) > MAX_WHOLE_JPEG || strand_scene::jpeg::endless(data) {
         return Err(ImageError::TooLarge);
     }
     let k = needed_scale(sw, sh, want, fit);
@@ -1026,17 +972,16 @@ pub struct SvgDrawn {
 /// (review) Another process that draws SVGs ([`draw_svgs_apart`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Apart {
-    /// Has it drawn, or why it cannot be; `None` when there is no such
-    /// process after all.
-    pub draw: fn(&SvgAsk<'_>) -> Option<Result<SvgDrawn, String>>,
+    /// Has it drawn, or why it cannot be.
+    pub draw: fn(&SvgAsk<'_>) -> Result<SvgDrawn, String>,
     /// Nothing more to draw for now.
     pub rest: fn(),
 }
 
 static APART: OnceLock<Apart> = OnceLock::new();
 
-/// (review) Has every SVG that is not plain shapes in colours drawn by
-/// `apart` (the first call wins). A picture's path may come from any
+/// (review) Has every SVG that is a picture or an icon drawn by `apart` (the
+/// first call wins). A picture's path may come from any
 /// program on the session bus, and what usvg and resvg do with a few
 /// kilobytes has no end that can be told beforehand: a process of its own
 /// can be held to a time and a memory, and ended. `strand` does so for
@@ -1056,13 +1001,10 @@ pub fn draw_svg(ask: &SvgAsk<'_>) -> Result<SvgDrawn, String> {
 fn render_svg(data: &[u8], w: u32, h: u32, fit: Fit) -> Result<(Raster, (f64, f64)), ImageError> {
     let text = std::str::from_utf8(data).map_err(|e| ImageError::Decode(e.to_string()))?;
     let ask = SvgAsk { text, w, h, fit };
-    let apart = APART
+    let draw = APART
         .get()
-        .filter(|_| !svg_guard::plain(text, u64::from(w) * u64::from(h)));
-    let drawn = apart
-        .and_then(|a| (a.draw)(&ask))
-        .unwrap_or_else(|| draw_svg(&ask))
-        .map_err(ImageError::Decode)?;
+        .map_or(draw_svg as fn(&SvgAsk<'_>) -> _, |a| a.draw);
+    let drawn = draw(&ask).map_err(ImageError::Decode)?;
     if drawn.rgba.len() as u64 != u64::from(w) * u64::from(h) * 4 {
         return Err(ImageError::Decode("not the size asked for".into()));
     }
@@ -1456,7 +1398,12 @@ impl ImageWorker {
 }
 
 impl Drop for ImageWorker {
+    /// (review) What is queued is wanted no more, or the shell ended only
+    /// once each had been drawn.
     fn drop(&mut self) {
+        if let Ok(mut wanted) = self.wanted.lock() {
+            wanted.clear();
+        }
         self.requests.take();
         if let Some(t) = self.thread.take() {
             let _ = t.join();
@@ -2454,42 +2401,16 @@ mod tests {
         assert_eq!(icon_candidates("firefox"), ["firefox", "firefox-symbolic"]);
     }
 
-    /// A grey progressive JPEG `side` pixels a side, of `scans` that each
-    /// go over every block and change none, in a few bytes each.
-    fn many_scans(side: u16, scans: usize) -> Vec<u8> {
-        let [hi, lo] = side.to_be_bytes();
-        let mut b = vec![0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0];
-        b.extend([1; 64]);
-        b.extend([0xFF, 0xC2, 0, 11, 8, hi, lo, hi, lo, 1, 1, 0x11, 0]);
-        // One code, a single 0: the next 16,384 blocks have nothing.
-        b.extend([0xFF, 0xC4, 0, 20, 0x10, 1]);
-        b.extend([0; 15]);
-        b.push(0xE0);
-        let blocks = usize::from(side).div_ceil(8).pow(2);
-        let runs = blocks.div_ceil(1 << 14) * 15;
-        for _ in 0..scans {
-            b.extend([0xFF, 0xDA, 0, 8, 1, 1, 0, 1, 63, 0x10]);
-            b.extend(std::iter::repeat_n(0, runs.div_ceil(8)));
-        }
-        b.extend([0xFF, 0xD9]);
-        b
-    }
-
     /// (review) A progressive JPEG goes over the whole picture once a scan,
     /// and a scan takes a few bytes: eight MiB of them took over an hour.
     #[test]
     fn a_jpeg_of_endless_scans_is_refused() {
+        use strand_test_support::jpeg::many_scans;
         let ask = |side, scans| decode_jpeg(&many_scans(side, scans), (64, 64), Fit::Contain);
         assert!(ask(1024, 14).is_ok());
         assert!(ask(64, 2000).is_ok());
-        assert_eq!(jpeg_blocks(&many_scans(1024, 14)), (14 << 14, 1 << 14));
         assert!(matches!(ask(16_384, 10_000), Err(ImageError::TooLarge)));
         assert!(matches!(ask(8, 1_000_000), Err(ImageError::TooLarge)));
-        // A photograph's own thumbnail, inside a segment, is not a scan.
-        let mut photo = many_scans(1024, 1);
-        let thumb = [&[0xFF, 0xE1, 0xEA, 0x62][..], &[0xFF, 0xDA].repeat(30_000)].concat();
-        photo.splice(2..2, thumb);
-        assert_eq!(jpeg_blocks(&photo).0, 1 << 14);
     }
 
     /// A large source drawn small never holds more than a few times the
@@ -3046,6 +2967,45 @@ mod tests {
             wait("`k` decoded: it was dropped stale and never asked for again");
         }
         assert_eq!(store.pending(), 0);
+    }
+
+    /// (review) The shell's exit waits for the picture being drawn, not for
+    /// those queued behind it.
+    #[test]
+    fn a_dropped_worker_leaves_what_is_queued() {
+        let worker = ImageWorker::spawn(IconTheme::named("StrandTest"), None).unwrap();
+        let wanted = worker.wanted.clone();
+        let path = std::env::temp_dir().join(format!("strand-queued-{}.svg", std::process::id()));
+        let key = ImageKey {
+            source: path.display().to_string(),
+            icon: false,
+            w: 8,
+            h: 8,
+            fit: Fit::Contain,
+            scale: 1,
+            frame: 0,
+        };
+        wanted.lock().unwrap().insert(key.clone());
+        let (left, none_left) = std::sync::mpsc::channel();
+        // Holds the worker until the drop has run, or for a while.
+        let work = Box::new(move || -> Loaded {
+            for _ in 0..2000 {
+                if wanted.lock().unwrap().is_empty() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let _ = left.send(wanted.lock().unwrap().len());
+            Ok(Arc::new(()))
+        });
+        let send = |job| worker.requests.as_ref().unwrap().send(job).unwrap();
+        send(Job::File(FileJob {
+            key: "held".into(),
+            work,
+        }));
+        send(Job::Image(key));
+        drop(worker);
+        assert_eq!(none_left.recv().unwrap(), 0, "still wanted");
     }
 
     /// A media source's file job runs on the worker's thread, once while

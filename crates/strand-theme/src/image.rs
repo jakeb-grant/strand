@@ -302,7 +302,12 @@ fn png_boxes(r: impl BufRead + Seek) -> Result<Boxes, ImageError> {
 /// so that the result is just at least [`DOWNSCALE`] px, never the full
 /// frame. Progressive and lossless files keep coefficients for the whole
 /// image, so they are refused when that would pass [`FULL_FRAME_BYTES`].
-fn jpeg_boxes(r: impl BufRead) -> Result<Boxes, ImageError> {
+fn jpeg_boxes(mut r: impl BufRead + Seek) -> Result<Boxes, ImageError> {
+    let from = r.stream_position().map_err(decode_err)?;
+    if strand_scene::jpeg::endless(&mut r) {
+        return Err(decode_err("a JPEG of too many scans"));
+    }
+    r.seek(io::SeekFrom::Start(from)).map_err(decode_err)?;
     let mut d = jpeg_decoder::Decoder::new(r);
     d.read_info().map_err(decode_err)?;
     let info = d.info().ok_or_else(|| decode_err("no frame"))?;
@@ -851,7 +856,13 @@ fn worker(
         }
         let read = std::fs::File::open(&job.path)
             .map_err(|e| ImageError::Io(e.to_string()))
-            .and_then(|mut f| read_seed(&mut f, &cache, &quantised));
+            .and_then(|mut f| {
+                // (review) A decoder that panics is one bad file, not the
+                // end of every palette after it.
+                let read = || read_seed(&mut f, &cache, &quantised);
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(read))
+                    .unwrap_or_else(|_| Err(decode_err("the decoder panicked")))
+            });
         let (seed, changed) = match read {
             Err(e) => (Err(e.to_string()), e == ImageError::Changed),
             Ok((hash, c)) => {

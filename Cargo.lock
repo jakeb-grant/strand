@@ -3149,6 +3149,7 @@ dependencies = [
  "strand-gpu",
  "strand-icons",
  "strand-scene",
+ "strand-test-support",
  "strand-text",
  "strand-theme",
  "taffy",

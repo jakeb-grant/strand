@@ -12,6 +12,7 @@ pub mod effect;
 pub mod geometry;
 pub mod id;
 pub mod input;
+pub mod jpeg;
 pub mod keys;
 pub mod markup;
 pub mod motion;

@@ -266,3 +266,18 @@ fn a_corrupt_webp_keeps_its_error_wording() {
         "{e}"
     );
 }
+
+/// (review) A progressive JPEG of a few megabytes can go over its picture a
+/// hundred thousand times. The palette's one thread would be at it for hours,
+/// and every wallpaper chosen after it would wait.
+#[test]
+fn a_jpeg_of_endless_scans_gives_no_palette() {
+    use strand_test_support::jpeg::many_scans;
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(seed_from_bytes(&many_scans(512, 12)).is_ok());
+    let from = std::time::Instant::now();
+    let r = seed_from_bytes(&many_scans(5760, 300));
+    println!("{r:?} in {:?}", from.elapsed());
+    let e = r.unwrap_err().to_string();
+    assert!(e.contains("too many scans"), "{e}");
+}

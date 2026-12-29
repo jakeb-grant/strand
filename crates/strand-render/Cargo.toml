@@ -57,6 +57,7 @@ criterion = "0.8"
 # takes (strand-compiler does not depend on strand-render).
 strand-compiler.workspace = true
 strand-core.workspace = true
+strand-test-support.workspace = true
 
 [lints]
 workspace = true
