@@ -260,6 +260,11 @@ Tools:
   did nothing.
 - `strand compositor-rules --classic` prints rules Hyprland 0.53 to 0.56
   reads. It printed the form of older versions.
+- Suspend in the Desktop and Island examples locks the screen first.
+- Strand ends within ten seconds of being told to when the config is on a
+  network folder that has gone.
+- `scripts/report-view.sh --out DIR` replaces an earlier replay in DIR and
+  leaves a folder of anything else alone. It emptied any folder.
 
 ### Security
 
@@ -298,9 +303,20 @@ Tools:
 - A picture made to do harm (an SVG with endless nesting or repeated
   references, a JPEG that claims a huge size or thousands of passes)
   could end the shell or hang it. A notification can carry one. Such a
-  picture is refused, and an SVG that is more than plain shapes is drawn
-  by a process of its own, which is ended after five seconds or at
-  1.5 GB.
+  picture is refused, and SVGs are drawn by a process of their own,
+  which is ended after five seconds or at 1.5 GB. The palette taken from
+  a wallpaper refuses the same JPEGs.
+- `strand check`, `strand fmt`, `strand compositor-rules` and the
+  language server read a `.strand` file of at most 1 MiB, as the shell
+  does. A link in a config you only wanted to look at could fill the
+  memory.
+- A shader file is at most 256 KiB, and no longer ends `strand check`,
+  the editor's language server or the shell however deeply it nests.
+- A report that holds a link, a path out of itself or a recording that
+  unpacks to gigabytes is not replayed, and a replay ends when it takes
+  more than 12 GB of memory.
+- On the login screen, a click on an error of the greeter's config no
+  longer opens an editor.
 - A PipeWire node with malformed volume properties, or an error message
   from PipeWire that is not text, could end the shell.
 - A media player with megabytes of metadata could make the shell hold
@@ -310,7 +326,8 @@ Tools:
   network is not saved over with a password. With iwd, a network of the
   same name without a password could be joined in place of the saved one.
 - A second `strand` started while the screen is locked no longer clears
-  the mark that brings the lock back after a crash.
+  the mark that brings the lock back after a crash, also after the first
+  has crashed and come back once.
 - polkit: a command line could draw a second line in the dialog or
   reverse how it reads. A dismissal sent as one dialog closed could
   fall on the next request.
