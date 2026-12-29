@@ -2554,6 +2554,77 @@ fn finished_after_locked_locks_again_with_the_fallback() {
     vm.fallback_passwords();
 }
 
+/// (review) The config folder is gone when strand is started again with the
+/// session locked: the built-in field comes up all the same, and unlocks.
+/// Strand ended at once instead, each time it was started.
+#[test]
+fn a_restart_without_its_config_folder_takes_the_lock_back() {
+    let test = "no_config";
+    if !in_lock_vm(test) {
+        return;
+    }
+    let mut vm = Vm::supervised(test);
+    let marker = vm.strand.marker(&vm.sway.display.clone());
+    vm.lock();
+    vm.content();
+    vm.until("HEADLESS-1", "the restart marker written", |_| {
+        marker.exists()
+    });
+    let config = vm.strand.config.clone();
+    let away = config.with_extension("away");
+    std::fs::rename(&config, &away).unwrap();
+    let pid = vm.strand.pid().expect("strand under its supervisor");
+    // SAFETY: kill(2) on the supervisor's child.
+    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGKILL) }, 0);
+    vm.fallback();
+    vm.fallback_passwords();
+    std::fs::rename(&away, &config).unwrap();
+    vm.until("HEADLESS-1", "the desktop", Shot::desktop);
+}
+
+/// (review) The compositor closes strand's connection while the session is
+/// locked and runs on, as it does with a client that stopped reading for a
+/// while: strand ends as a failure, so its supervisor starts it again and
+/// the built-in field comes up. It ended as if the compositor had quit,
+/// with status 0, which `Restart=on-failure` leaves alone: a locked session
+/// with no field.
+#[test]
+fn a_connection_closed_while_locked_brings_the_field_back() {
+    let test = "connection_cut";
+    if !in_lock_vm(test) {
+        return;
+    }
+    let sway = Sway::start(test);
+    let proxy = proxy::Proxy::start(&sway.dir, "wayland-proxy", sway.socket());
+    let desktop = Desktop::start(&sway);
+    let keys = Keyboard::new(&sway);
+    let mut strand = Strand::prepare(&sway, &proxy.name(), "", CONFIG);
+    strand.supervised = true;
+    strand.run();
+    let mut vm = Vm {
+        sway,
+        _desktop: desktop,
+        keys,
+        strand,
+    };
+    vm.until("HEADLESS-1", "the desktop", Shot::desktop);
+    vm.lock();
+    vm.content();
+    let pid = vm.strand.pid().expect("strand under its supervisor");
+    proxy.cut();
+    let deadline = Instant::now() + WAIT;
+    while vm.strand.pid().is_none_or(|p| p == pid) {
+        assert!(
+            Instant::now() < deadline,
+            "never started again\n{}",
+            vm.strand.log_text()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    vm.fallback();
+    vm.fallback_passwords();
+}
+
 /// (lock-int review) The compositor ends the lock while it plays its way
 /// out (the proxy's `finished` once the exit has started, its pose 8 s
 /// long so the cap is far): `finished` after `locked` fails closed then

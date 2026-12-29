@@ -34,6 +34,8 @@ struct Shared {
     armed: AtomicBool,
     /// The `finished` went out.
     sent: AtomicBool,
+    /// Every client's connection, for [`Proxy::cut`].
+    clients: Mutex<Vec<UnixStream>>,
 }
 
 pub struct Proxy {
@@ -55,6 +57,7 @@ impl Proxy {
                 let Ok(server) = UnixStream::connect(&upstream) else {
                     return;
                 };
+                s.clients.lock().unwrap().push(client.try_clone().unwrap());
                 let ids = Arc::new(Mutex::new(Ids::default()));
                 let (c, sv) = (client.try_clone().unwrap(), server.try_clone().unwrap());
                 let ids2 = Arc::clone(&ids);
@@ -79,6 +82,14 @@ impl Proxy {
     /// is ended once.
     pub fn end(&self) {
         self.shared.armed.store(true, Ordering::Release);
+    }
+
+    /// Closes every client's connection with no word of why, as a
+    /// compositor does with a client that stopped reading.
+    pub fn cut(&self) {
+        for c in self.shared.clients.lock().unwrap().drain(..) {
+            let _ = c.shutdown(std::net::Shutdown::Both);
+        }
     }
 
     /// The `finished` went out.

@@ -727,10 +727,25 @@ fn nothing_to_run(boot: &Outcome) -> bool {
 /// Run the config in `dir` until the compositor goes away or SIGINT or
 /// SIGTERM arrives (then `Ok`, after the logic thread has flushed and
 /// ended), or until the logic thread fails.
+///
+/// (review) Started again with the session locked and the config directory
+/// gone, it still takes the lock back, on an empty config: the compositor
+/// keeps the session locked whatever is wrong here, and the built-in
+/// password field is the way out. It ends once that has unlocked.
 pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
-    if let Some(why) = not_a_config_dir(dir) {
-        return Err(DemoError::Config(why));
-    }
+    let missing = not_a_config_dir(dir);
+    let empty;
+    let dir = match &missing {
+        None => dir,
+        Some(why) => {
+            let Some(at) = lock::left_locked() else {
+                return Err(DemoError::Config(why.clone()));
+            };
+            log::error!("{why}, and the session is locked: only the built-in password field runs");
+            empty = at?;
+            &empty
+        }
+    };
     // Before any thread starts, so every thread has the signals blocked.
     let signals = signal_fd()?;
     // (M6, the owner's ruling of 2026-10-14) Icon names are looked up in
@@ -1017,6 +1032,9 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
         // (M5) A lock asked for ends pick mode and the outline.
         crate::ipc::inspect::lock_guard(mgr.state_mut());
         let held = guard.holds(mgr.state());
+        if let Some(why) = missing.as_ref().filter(|_| !held) {
+            break End::Failed(DemoError::Config(why.clone()));
+        }
         if signalled.get() && !held {
             break End::Done;
         }
@@ -1046,6 +1064,15 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
             .min();
         match mgr.dispatch(wait) {
             Ok(()) => {}
+            // (review) It may have closed this connection only (a client
+            // that stopped reading for a while) and run on with the session
+            // locked: a failure, so the supervisor starts strand again,
+            // which takes the lock back with the built-in field. One that
+            // did end leaves no session to start it in.
+            Err(e) if connection_closed(&e) && guard.holds(mgr.state()) => {
+                log::error!("the compositor closed the connection while locked: {e}");
+                break End::Failed(e.into());
+            }
             Err(e) if connection_closed(&e) => {
                 log::info!("the compositor went away: {e}");
                 break End::Done;

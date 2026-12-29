@@ -1137,6 +1137,15 @@ pub(super) fn has_lock(program: &strand_compiler::lower::Program) -> bool {
     })
 }
 
+/// (review) An empty config directory, made for a strand that stopped with
+/// the session locked and has none to come back to; `None` when the
+/// session was not left locked.
+pub(super) fn left_locked() -> Option<std::io::Result<PathBuf>> {
+    let marker = marker_path().filter(|m| m.exists())?;
+    let dir = marker.with_file_name("strand-no-config");
+    Some(std::fs::create_dir_all(&dir).map(|()| dir))
+}
+
 /// `$XDG_RUNTIME_DIR/strand-<WAYLAND_DISPLAY>.locked`.
 fn marker_path() -> Option<PathBuf> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)?;
