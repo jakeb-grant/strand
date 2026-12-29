@@ -154,13 +154,8 @@ fn check_config(
     let mut focus_id = None;
     for path in &found.files {
         let name = path.display().to_string();
-        let src = match std::fs::read(path).map(String::from_utf8) {
-            Ok(Ok(src)) => src,
-            Ok(Err(_)) => {
-                report.errors += 1;
-                let _ = writeln!(report.text, "error: {name}: not valid UTF-8\n");
-                continue;
-            }
+        let src = match strand_compiler::source::read_file(path) {
+            Ok(src) => src,
             Err(e) => {
                 report.errors += 1;
                 let _ = writeln!(report.text, "error: {name}: {e}\n");
@@ -915,6 +910,13 @@ mod tests {
         let report = check_dir(&t.0, Style::Plain).unwrap();
         assert_eq!(report.errors, 1);
         assert!(report.text.contains("not valid UTF-8"));
+        // (review) Nor is a file with no end, by its length or by itself.
+        std::fs::remove_file(t.0.join("bin.strand")).unwrap();
+        t.write("long.strand", &" ".repeat((1 << 20) + 1));
+        std::os::unix::fs::symlink("/proc/self/pagemap", t.0.join("proc.strand")).unwrap();
+        let report = check_dir(&t.0, Style::Plain).unwrap();
+        assert_eq!(report.errors, 2, "{}", report.text);
+        assert!(report.text.contains("larger than"), "{}", report.text);
     }
 
     #[test]

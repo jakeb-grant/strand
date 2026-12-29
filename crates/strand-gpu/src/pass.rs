@@ -588,7 +588,18 @@ pub(crate) fn module_source(code: &ShaderCode) -> String {
     s
 }
 
+/// (review) naga reads the file again here, as deep as the checker did.
 fn compile(
+    dev: &Device,
+    layout0: &wgpu::BindGroupLayout,
+    code: &ShaderCode,
+) -> Result<Pipeline, GpuError> {
+    let on_it = || compile_here(dev, layout0, code);
+    strand_scene::shader::on_a_deep_stack(on_it)
+        .unwrap_or_else(|e| Err(GpuError::new(GpuErrorKind::Shader, e.to_string())))
+}
+
+fn compile_here(
     dev: &Device,
     layout0: &wgpu::BindGroupLayout,
     code: &ShaderCode,

@@ -474,7 +474,7 @@ pub fn templates(program: &hir::Program, config_dir: Option<&Path>) -> Vec<Diagn
         let err = |msg: String, label: &str| {
             Diagnostic::error("check::file_template", msg).with_label_in(*file, *span, label)
         };
-        let text = match super::shaders::read_file(&full) {
+        let text = match crate::source::read_file(&full) {
             Ok(t) => t,
             Err(e) => {
                 out.push(

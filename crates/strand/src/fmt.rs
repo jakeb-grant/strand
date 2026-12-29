@@ -155,11 +155,8 @@ pub fn fmt_paths(paths: &[PathBuf], check: bool, style: Style) -> Report {
 /// Formats one file; true if its text changed (or would, with `check`).
 fn fmt_file(path: &Path, check: bool, style: Style) -> Result<bool, String> {
     let name = path.display().to_string();
-    let src = match std::fs::read(path).map(String::from_utf8) {
-        Ok(Ok(s)) => s,
-        Ok(Err(_)) => return Err(format!("error: {name}: not valid UTF-8\n")),
-        Err(e) => return Err(format!("error: {name}: {e}\n")),
-    };
+    let src =
+        strand_compiler::source::read_file(path).map_err(|e| format!("error: {name}: {e}\n"))?;
     let out = match format(&src) {
         Ok(out) => out,
         Err(FormatError::Syntax(diags)) => {

@@ -20,7 +20,7 @@ use std::time::SystemTime;
 
 use lsp_types::{Position, Range};
 use strand_compiler::schema::Schema;
-use strand_compiler::source::find_files;
+use strand_compiler::source::{self, find_files};
 use strand_compiler::syntax::Span;
 use strand_compiler::{Compiled, FileId, SourceMap};
 
@@ -592,7 +592,7 @@ impl Workspace {
                     input.text = d.text.clone();
                 } else if let Some(p) = uri_to_path(uri) {
                     input.disk = Stamp::of(&p);
-                    input.text = std::fs::read_to_string(p).unwrap_or_default().into();
+                    input.text = source::read_file(&p).unwrap_or_default().into();
                 }
                 (vec![input], Vec::new())
             }
@@ -615,7 +615,7 @@ impl Workspace {
                             }
                             None => {
                                 let disk = Stamp::of(&path);
-                                let text = std::fs::read_to_string(&path).ok()?;
+                                let text = source::read_file(&path).ok()?;
                                 let mut i = Input::new(path_to_uri(&path), name, text.into());
                                 i.disk = disk;
                                 Some(i)

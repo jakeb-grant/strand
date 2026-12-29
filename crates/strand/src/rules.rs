@@ -292,10 +292,8 @@ pub fn load(dir: &Path) -> Result<Build, String> {
     }
     let mut map = SourceMap::new();
     for path in &found.files {
-        let src =
-            std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        let src =
-            String::from_utf8(src).map_err(|_| format!("{}: not valid UTF-8", path.display()))?;
+        let src = strand_compiler::source::read_file(path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         map.add(path.display().to_string(), src);
     }
     let shown = map.clone();

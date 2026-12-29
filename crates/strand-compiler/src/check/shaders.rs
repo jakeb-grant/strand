@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 #[cfg(feature = "shaders")]
 use strand_scene::shader::{PRELUDE, PRELUDE_LINES};
-use strand_scene::shader::{ShaderCode, UniformType};
+use strand_scene::shader::{ShaderCode, UniformType, on_a_deep_stack};
 
 use crate::diagnostic::{Diagnostic, closest};
 use crate::hir::{self, ExprKind, Node};
@@ -62,22 +62,17 @@ pub fn resolve(path: &str, config_dir: &Path) -> PathBuf {
     }
 }
 
-/// Shader files larger than this are refused: a fragment shader is a few
-/// kilobytes, and the cap keeps a path such as `/dev/zero` from
-/// exhausting memory.
-pub const MAX_SHADER_BYTES: u64 = 1024 * 1024;
-
 /// Reads a resolved shader file for [`check`]: a regular file (following
-/// symlinks) of at most [`MAX_SHADER_BYTES`], as UTF-8. A FIFO or device
+/// symlinks) of at most 256 KiB, as UTF-8. A FIFO or device
 /// is refused before it is opened, so it cannot block the caller (the
 /// compiler worker, the LSP, `strand check`). The loader, the LSP and
 /// `strand check` all read through this (m4-audit).
 pub fn read_file(path: &Path) -> Result<String, String> {
-    read_bounded(path, MAX_SHADER_BYTES).map_err(|e| e.to_string())
+    read_bounded(path, strand_scene::shader::MAX_BYTES).map_err(|e| e.to_string())
 }
 
 /// A file a config names, read as [`read_file`] says, up to `max` bytes.
-pub(super) fn read_bounded(path: &Path, max: u64) -> std::io::Result<String> {
+pub(crate) fn read_bounded(path: &Path, max: u64) -> std::io::Result<String> {
     use std::io::{Error, Read as _};
     let meta = std::fs::metadata(path)?;
     if !meta.is_file() {
@@ -94,7 +89,7 @@ pub(super) fn read_bounded(path: &Path, max: u64) -> std::io::Result<String> {
     if bytes.len() as u64 > max {
         return Err(Error::other(format!("larger than {max} bytes")));
     }
-    String::from_utf8(bytes).map_err(|_| Error::other("not UTF-8"))
+    String::from_utf8(bytes).map_err(|_| Error::other("not valid UTF-8"))
 }
 
 /// Does `program` have a `shader` node at all (so a caller can skip the
@@ -168,59 +163,21 @@ fn load(path: &str, read: &Read<'_>) -> Result<Arc<ShaderCode>, Problem> {
         label: "this shader file".into(),
         help: Some("a relative path is under the config directory".into()),
     })?;
-    let uniforms = guarded(path, || reflect(path, &wgsl))?;
+    let uniforms = guarded(path, || {
+        on_a_deep_stack(|| reflect(path, &wgsl)).unwrap_or_else(|e| {
+            Err(Problem {
+                code: "check::shader",
+                message: format!("{path}: no thread to check it on: {e}"),
+                label: "this shader file".into(),
+                help: None,
+            })
+        })
+    })?;
     Ok(Arc::new(ShaderCode {
         path: path.to_string(),
         wgsl,
         uniforms: ShaderCode::packed(uniforms),
     }))
-}
-
-/// The most operators one expression may chain (`a + b + c`, `a.x.y`), the
-/// brackets it stands in counted with their own.
-#[cfg(feature = "shaders")]
-const MAX_CHAIN: usize = 1000;
-
-/// (review) Whether an expression chains past [`MAX_CHAIN`]: naga reads
-/// one by calling itself once an operator, here and again on the GPU
-/// thread, so a file of a few hundred kilobytes overflowed the stack,
-/// which no `catch_unwind` holds. The items of a long list each count
-/// from nothing.
-#[cfg(feature = "shaders")]
-fn chains_too_long(wgsl: &str) -> bool {
-    // The operators of the expression in each open bracket.
-    let mut open = vec![0usize];
-    let mut all = 0;
-    let mut rest = wgsl;
-    while let Some(c) = rest.chars().next() {
-        if rest.starts_with("//") {
-            rest = rest.find('\n').map_or("", |i| &rest[i..]);
-            continue;
-        }
-        if rest.starts_with("/*") {
-            rest = rest.find("*/").map_or("", |i| &rest[i + 2..]);
-            continue;
-        }
-        rest = &rest[c.len_utf8()..];
-        match c {
-            '{' | '}' | ';' => (open, all) = (vec![0], 0),
-            ')' | ']' if open.len() > 1 => all -= open.pop().unwrap_or(0),
-            ',' => all -= open.last_mut().map_or(0, std::mem::take),
-            _ if c.is_ascii_punctuation() && c != '_' => {
-                if let Some(n) = open.last_mut() {
-                    (*n, all) = (*n + 1, all + 1);
-                }
-                if matches!(c, '(' | '[') {
-                    open.push(0);
-                }
-            }
-            _ => {}
-        }
-        if all > MAX_CHAIN {
-            return true;
-        }
-    }
-    false
 }
 
 /// `f`, with a panic (naga's parser or validator on a malformed file) as a
@@ -439,12 +396,6 @@ fn reflect(path: &str, wgsl: &str) -> Result<Vec<(String, UniformType, u32)>, Pr
         label: "this shader file".into(),
         help,
     };
-    if chains_too_long(wgsl) {
-        return Err(bad(
-            format!("{path}: an expression in it has more than {MAX_CHAIN} operators"),
-            Some("split it up with `let`".into()),
-        ));
-    }
     let source = format!("{PRELUDE}{wgsl}");
     // `file:line:col` in the file, the prelude's lines subtracted.
     let at = |loc: Option<naga::SourceLocation>| match loc {
@@ -685,41 +636,41 @@ mod tests {
         assert_eq!(guarded("x", || Ok(3)).unwrap(), 3);
     }
 
-    /// (review) What naga would call itself too deep for is refused; the
-    /// most let through fits a thread's stack, and a long list is no
-    /// chain.
+    /// (review) naga calls itself once for each of these: a file as large as
+    /// one may be is checked, or refused for a reason of its own, and does
+    /// not end the process, here on a thread as small as the compiler's.
     #[cfg(feature = "shaders")]
     #[test]
-    fn an_endless_expression_is_refused_not_an_overflow() {
-        let file = |e: &str| {
+    fn a_shader_of_endless_depth_does_not_overflow_the_stack() {
+        let most = strand_scene::shader::MAX_BYTES as usize - 200;
+        let file = |first: &str, body: &str| {
             format!(
-                "@fragment\nfn main(v: StrandVertex) -> @location(0) vec4<f32> {{ let t = {e}; return vec4<f32>(f32(t)); }}\n"
+                "{first}@fragment\nfn main(v: StrandVertex) -> @location(0) vec4<f32> {{ {body} return vec4<f32>(1.0); }}\n"
             )
         };
-        let code = |e: String| {
-            let from = std::thread::Builder::new().stack_size(2 << 20);
-            from.spawn(move || reflect("x.wgsl", &file(&e)).map_err(|p| p.message))
-                .unwrap()
-                .join()
-                .unwrap()
-        };
-        for (what, link, first, last) in [
-            ("a sum", "1.0+", "", "1.0"),
-            ("a sum of calls", "max(1.0,2.0)+", "", "1.0"),
-            ("a sign", "-", "", "1.0"),
-            ("a comparison", "/**/!", "", "true"),
+        let long = |link: &str| link.repeat(most / link.len());
+        let named = most / 18;
+        let names: String = (0..named)
+            .map(|i| format!("const a{i}=a{};", i + 1))
+            .collect();
+        for (what, first, body) in [
+            ("signs", "", format!("let t = {}true;", long("!"))),
+            ("dereferences", "", format!("let t = {}v;", long("&*"))),
+            ("fields", "", format!("let t = v{};", long(".x"))),
+            ("indices", "", format!("let t = v{};", long("[0]"))),
+            ("arms", "", format!("if true{{}}{}", long("else if true{}"))),
+            (
+                "names",
+                &format!("{names}const a{named}=1.0;"),
+                String::new(),
+            ),
         ] {
-            let chain = |n: usize| format!("{first}{}{last}", link.repeat(n));
-            let long = code(chain(100_000));
-            assert!(
-                long.as_ref().is_err_and(|e| e.contains("operators")),
-                "{what}: {long:?}"
-            );
-            // naga may refuse it for a reason of its own.
-            let _ = code(chain(400));
+            let wgsl = file(first, &body);
+            let small = std::thread::Builder::new().stack_size(1 << 20);
+            let r = small.spawn(move || load("x.wgsl", &|_: &str| Ok(wgsl.clone())).map(|_| ()));
+            let r = r.unwrap().join().unwrap().map_err(|p| p.message);
+            assert!(!r.is_err_and(|e| e.contains("no thread")), "{what}");
         }
-        let list = format!("array<f32, 5000>({}1.0)[0]", "-1.0, ".repeat(4999));
-        assert!(code(list).is_ok());
     }
 
     #[cfg_attr(not(feature = "shaders"), allow(dead_code))]

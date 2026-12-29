@@ -194,7 +194,9 @@ impl Loader {
         c.check_shaders(&|path: &str| {
             let full = crate::check::shaders::resolve(path, &self.root);
             let mut cache = self.wgsl.borrow_mut();
-            let text = cache.entry(full.clone()).or_insert_with(|| read(&full));
+            let text = cache
+                .entry(full.clone())
+                .or_insert_with(|| read_shader(&full));
             text.as_ref().map(|t| t.to_string()).map_err(Clone::clone)
         });
         if let Some(extra) = &self.extra {
@@ -351,7 +353,7 @@ impl Loader {
                 // module changed.
                 let mut shaders = false;
                 for (p, t) in self.wgsl.get_mut().iter_mut() {
-                    let now = read(p);
+                    let now = read_shader(p);
                     shaders |= now != *t;
                     *t = now;
                 }
@@ -685,6 +687,11 @@ impl Loader {
 }
 
 fn read(p: &Path) -> Result<Arc<str>, String> {
+    let text = crate::source::read_file(p);
+    text.map(Arc::from).map_err(|e| e.to_string())
+}
+
+fn read_shader(p: &Path) -> Result<Arc<str>, String> {
     crate::check::shaders::read_file(p).map(Arc::from)
 }
 

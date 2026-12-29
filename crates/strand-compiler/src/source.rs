@@ -78,6 +78,18 @@ impl SourceMap {
 /// (`design.md`, "Change sources": the watcher watches to depth 3).
 pub const MAX_DEPTH: usize = 3;
 
+/// The largest `.strand` file, and the largest template a `file` output
+/// fills in.
+pub(crate) const MAX_BYTES: u64 = 1 << 20;
+
+/// (review) The text of a `.strand` file, as the loader and every tool that
+/// reads a config read it: a regular file of at most 1 MiB, in UTF-8. A
+/// config may only have been opened, and a link named `x.strand` in it lead
+/// to a file with no end.
+pub fn read_file(path: &Path) -> std::io::Result<String> {
+    crate::check::shaders::read_bounded(path, MAX_BYTES)
+}
+
 /// The result of scanning a config directory.
 #[derive(Debug, Default)]
 pub struct Discovery {
