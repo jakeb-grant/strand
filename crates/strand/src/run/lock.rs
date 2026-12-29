@@ -685,6 +685,11 @@ impl LockScreen {
         self.nodes.insert(surface, node);
         if (node == LOCK_FALLBACK_NODE || kind == Some(NodeKind::Lock)) && !self.on_content(surface)
         {
+            // (review) Off before a key can reach it. Logic turns them off
+            // too when it hears of the lock, which after a restart in a
+            // locked session is once the config has loaded, and the
+            // built-in field takes a password from the first frame.
+            strand_services::child::core_off();
             self.contents.push((surface, node));
             if let Some(f) = &mut self.fallback {
                 f.dirty();
@@ -710,6 +715,9 @@ impl LockScreen {
             .collect();
         if contents == self.contents {
             return;
+        }
+        if !contents.is_empty() {
+            strand_services::child::core_off();
         }
         self.contents = contents;
         if let Some(f) = &mut self.fallback {
@@ -2068,6 +2076,35 @@ mod tests {
         screen.paint(surface, &mut t)
     }
 
+    /// (review) A lock surface turns core dumps off as it is attached, on
+    /// the main thread, whether or not logic runs yet. (Each test is a
+    /// process of its own under nextest, as CI runs it.)
+    #[test]
+    fn a_lock_surface_turns_core_dumps_off() {
+        let soft = || {
+            let mut lim = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            // SAFETY: `getrlimit` writes one `rlimit`.
+            assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_CORE, &mut lim) }, 0);
+            lim.rlim_cur
+        };
+        let mut s = LockScreen::default();
+        // SAFETY: both calls take one `rlimit`.
+        unsafe {
+            let mut lim = std::mem::zeroed();
+            assert_eq!(libc::getrlimit(libc::RLIMIT_CORE, &mut lim), 0);
+            assert!(lim.rlim_max >= 8192, "a dump is allowed here");
+            lim.rlim_cur = 8192;
+            assert_eq!(libc::setrlimit(libc::RLIMIT_CORE, &lim), 0);
+        }
+        s.attached(SurfaceId(1), NodeId::new(9, 0), Some(NodeKind::Bar));
+        assert_eq!(soft(), 8192, "a bar takes no password");
+        s.attached(SurfaceId(2), LOCK_FALLBACK_NODE, None);
+        assert_eq!(soft(), 0);
+    }
+
     /// (lock-r2-1) While a lock is shown, a key or a pointer event on it
     /// wakes `auth` (which begins PAM again if its reader gave up); focus
     /// changes do not, and nothing does while no lock is.
@@ -2823,6 +2860,7 @@ mod tests {
             component: None,
             scope: None,
             handler: false,
+            source: None,
         };
         let mut secrets = Secrets::default();
         // No password input: the message stays.

@@ -99,6 +99,65 @@ impl std::fmt::Debug for Switched {
     }
 }
 
+/// The IPC socket's path while it is not bound yet. The shell before this
+/// one may still answer on it (`pkill strand; strand run &` starts the new
+/// one while the old one shuts down), so an address in use is tried again
+/// for a while; a shell that goes on answering keeps it.
+struct Socket {
+    path: Option<PathBuf>,
+    /// The next try, and how long the wait after it is.
+    next: Option<Instant>,
+    pause: Duration,
+}
+
+impl Socket {
+    const FIRST_PAUSE: Duration = Duration::from_millis(100);
+    /// Doubled from the first, the pauses add up to 6.3 s.
+    const LAST_PAUSE: Duration = Duration::from_millis(3200);
+
+    fn new(path: Option<PathBuf>) -> Socket {
+        Socket {
+            next: path.is_some().then(Instant::now),
+            path,
+            pause: Self::FIRST_PAUSE,
+        }
+    }
+
+    /// The server, if it is time for a try and it could be bound.
+    fn bind(
+        &mut self,
+        handle: &calloop::LoopHandle<'static, Inbox>,
+        now: Instant,
+    ) -> Option<ipc::Server> {
+        let path = self.path.as_deref()?;
+        if self.next.is_none_or(|t| t > now) {
+            return None;
+        }
+        self.next = None;
+        let e = match ipc::Server::bind(path, handle) {
+            Ok(s) => return Some(s),
+            Err(e) => e,
+        };
+        if e.kind() == std::io::ErrorKind::AddrInUse && self.pause <= Self::LAST_PAUSE {
+            if self.pause == Self::FIRST_PAUSE {
+                log::info!("{e}; waiting for it to end");
+            }
+            self.next = Some(now + self.pause);
+            self.pause *= 2;
+        } else {
+            log::warn!(
+                "no IPC socket (strand reload, strand watch): {}: {e}",
+                path.display()
+            );
+        }
+        None
+    }
+
+    fn wait(&self, now: Instant) -> Option<Duration> {
+        self.next.map(|t| t.saturating_duration_since(now))
+    }
+}
+
 /// The logic thread: mount `boot` (the loader's first outcome: its build,
 /// or nothing and its diagnostics on the overlay), then step until
 /// [`ToLogic::Shutdown`] (or until the main thread is gone), committing
@@ -114,19 +173,8 @@ pub fn logic(
     let (mut sleeper, ping) =
         Sleeper::with_worker(rx, live.worker).map_err(|e| format!("logic loop: {e}"))?;
     let handle = sleeper.event_loop.handle();
-    let server = live
-        .socket
-        .as_deref()
-        .and_then(|p| match ipc::Server::bind(p, &handle) {
-            Ok(s) => Some(s),
-            Err(e) => {
-                log::warn!(
-                    "no IPC socket (strand reload, strand watch): {}: {e}",
-                    p.display()
-                );
-                None
-            }
-        });
+    let mut socket = Socket::new(live.socket.clone());
+    let server = socket.bind(&handle, Instant::now());
     let rt = Runtime::new();
     let services_ping = ping.clone();
     let files_ping = ping.clone();
@@ -410,6 +458,9 @@ pub fn logic(
         // (report) `system.replay`, and glitch reports written.
         shell.record_replay();
         shell.reports_written();
+        if shell.server.is_none() {
+            shell.server = socket.bind(&handle, Instant::now());
+        }
         // Output a client's socket cannot take yet waits for its write
         // source to wake the loop (no polling).
         if let Some(s) = shell.server.as_mut() {
@@ -432,6 +483,7 @@ pub fn logic(
             }
         };
         also(trimmer.wait(now));
+        also(socket.wait(now));
         also(
             shell
                 .overlay

@@ -83,24 +83,11 @@ fn parse(text: &str, config: u64) -> Option<BTreeMap<String, (f32, f32)>> {
     Some(out)
 }
 
-/// Every `.strand` file under `dir`, names and contents, in name order.
+/// Every `.strand` file the config in `dir` loads, names and contents, in
+/// name order: the loader's own list, which takes each folder once however
+/// many links lead to it.
 pub(crate) fn config_hash(dir: &Path) -> u64 {
-    let mut files = Vec::new();
-    let mut walk = vec![dir.to_path_buf()];
-    while let Some(d) = walk.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                walk.push(p);
-            } else if p.extension().is_some_and(|x| x == "strand") {
-                files.push(p);
-            }
-        }
-    }
-    files.sort();
+    let files = strand_compiler::source::find_files(dir).map_or_else(|_| Vec::new(), |f| f.files);
     let mut bytes = Vec::new();
     for f in files {
         bytes.extend_from_slice(f.to_string_lossy().as_bytes());
@@ -112,6 +99,29 @@ pub(crate) fn config_hash(dir: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (review) Two links back to the folder they are in: walked by path
+    /// they branch at every level down to the system's limit of links, and
+    /// the shell never started.
+    #[test]
+    fn a_config_with_links_to_itself_is_hashed_at_once() {
+        let dir = std::env::temp_dir().join(format!("strand-kept-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("bar.strand"), "bar B {}").unwrap();
+        let plain = config_hash(&dir);
+        for link in ["a", "b"] {
+            std::os::unix::fs::symlink(&dir, dir.join(link)).unwrap();
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let of = dir.clone();
+        std::thread::spawn(move || tx.send(config_hash(&of)));
+        let hash = rx.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(hash, Ok(plain), "the same files, once each");
+        std::fs::write(dir.join("bar.strand"), "bar C {}").unwrap();
+        assert_ne!(config_hash(&dir), plain, "an edit is a new config");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn a_config_a_reload_committed_is_followed_once() {

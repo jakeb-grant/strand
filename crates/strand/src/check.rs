@@ -906,6 +906,9 @@ mod tests {
             e.contains(&format!("`strand new {}`", nope.display())),
             "{e}"
         );
+        // (review) A file's name mistyped is no place for a new shell.
+        let e = check_dir(&t.0.join("bra.strand"), Style::Plain).unwrap_err();
+        assert!(e.ends_with("bra.strand does not exist"), "{e}");
         let (text, ok) = run(&["--frob".into()], Style::Plain);
         assert!(!ok && text.contains("usage"));
         // Asking for help is not a failure.

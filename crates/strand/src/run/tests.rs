@@ -3144,6 +3144,30 @@ impl ClockShell {
     }
 }
 
+/// (review) `pkill strand; strand run &`: the shell before this one still
+/// answers on the socket for a moment. The new one takes it once that is
+/// over.
+#[test]
+fn a_shell_started_before_the_last_one_ended_gets_its_socket() {
+    let dir = temp_dir("socket-restart");
+    let path = dir.join("ipc.sock");
+    let last = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let mut s = ClockShell::start_in(dir, &clock_and("export state n = 1\n", "text num(n)"));
+    s.runs_on(&|t| t == ["1"]).unwrap();
+    // A regular shell answers; this listener took every connection too.
+    last.set_nonblocking(true).unwrap();
+    assert!(last.accept().is_ok(), "the new shell asked who answers");
+    drop(last);
+    let ran = s.until("a set through the socket", |_| {
+        std::os::unix::net::UnixStream::connect(&path).is_ok()
+    });
+    ran.unwrap();
+    s.set("bar.n", "2");
+    let ran = s.runs_on(&|t| t == ["2"]);
+    s.stop();
+    ran.unwrap();
+}
+
 /// A bar of a clock and `second`, with `before` above it.
 fn clock_and(before: &str, second: &str) -> String {
     format!("{before}bar Top {{\n  row {{ text clock.format(\"%H:%M:%S\"); {second} }}\n}}\n")

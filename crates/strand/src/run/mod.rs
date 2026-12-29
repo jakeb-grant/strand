@@ -707,6 +707,9 @@ pub(crate) fn not_a_config_dir(dir: &Path) -> Option<String> {
     let shown = dir.display();
     Some(if dir.exists() {
         format!("{shown} is not a directory")
+    } else if dir.extension().is_some_and(|x| x == "strand") {
+        // The name of a file, mistyped: a folder of that name helps nobody.
+        format!("{shown} does not exist")
     } else {
         format!("{shown} does not exist; `strand new {shown}` writes a starter shell there")
     })

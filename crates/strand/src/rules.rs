@@ -53,9 +53,13 @@ pub fn lua_no_anim() -> String {
     )
 }
 
-/// The same as a classic hyprlang `layerrule` line.
+/// The same as a classic hyprlang `layerrule` line, as Hyprland 0.53 to
+/// 0.56 read it: `CConfigManager::handleLayerrule` takes comma-separated
+/// parts, each a name, a space and a value, and knows the matches by
+/// `match:` and the effects by the names its Lua config has too. 0.52 and
+/// earlier wrote `noanim, <namespace>`, which 0.53 refuses.
 pub fn classic_no_anim() -> String {
-    "layerrule = noanim, ^(strand-.*)$\n".into()
+    "layerrule = no_anim on, match:namespace ^(strand-.*)$\n".into()
 }
 
 /// One layer surface's blur rule.
@@ -260,19 +264,19 @@ pub fn lua(rules: &[Rule]) -> String {
     out
 }
 
-/// The rules as the classic hyprlang `layerrule` lines (Hyprland before
-/// the Lua config).
+/// The rules as the classic hyprlang `layerrule` lines (Hyprland 0.53 to
+/// 0.56; [`classic_no_anim`] says how they are read).
 pub fn classic(rules: &[Rule]) -> String {
     let mut out = String::new();
     for r in rules {
-        let target = format!("^({})$", regex_escape(&r.namespace));
+        let target = format!("match:namespace ^({})$", regex_escape(&r.namespace));
         if r.blur {
-            let _ = writeln!(out, "layerrule = blur, {target}");
+            let _ = writeln!(out, "layerrule = blur on, {target}");
         }
         if r.blur_popups {
-            let _ = writeln!(out, "layerrule = blurpopups, {target}");
+            let _ = writeln!(out, "layerrule = blur_popups on, {target}");
         }
-        let _ = writeln!(out, "layerrule = ignorealpha {IGNORE_ALPHA}, {target}");
+        let _ = writeln!(out, "layerrule = ignore_alpha {IGNORE_ALPHA}, {target}");
     }
     out
 }
@@ -309,8 +313,8 @@ pub(crate) const USAGE: &str = "usage: strand compositor-rules [dir] [--classic]
     one keeping Hyprland's layer animations off every Strand surface, which \
     Strand animates itself, and one blurring behind each surface that asks \
     for `blur`, matched by its strand-<Name> namespace. The default is Hyprland's Lua config (hl.layer_rule, 0.55 and \
-    later); --classic prints `layerrule =` lines for a hyprlang config, which \
-    Hyprland reads no more from 0.57. \
+    later); --classic prints `layerrule =` lines for the hyprlang config of \
+    Hyprland 0.53 to 0.56. \
     Nothing is applied to the running session.\n";
 
 /// What `strand compositor-rules` was asked for.
@@ -362,6 +366,13 @@ pub fn run(args: &[String]) -> Result<String, String> {
         dir.display(),
         if classic { " --classic" } else { "" }
     );
+    if classic {
+        out.push_str(
+            "# For Hyprland 0.53 to 0.56. 0.52 and earlier write a rule as\n\
+             # `layerrule = noanim, ^(strand-.*)$`, with `blurpopups` and\n\
+             # `ignorealpha` for the names below.\n",
+        );
+    }
     out.push_str(&if classic {
         classic_no_anim()
     } else {
@@ -466,12 +477,32 @@ lock Gate { on key(k) { auth.submit(k.name) }; box { blur: 4 } }
         );
         assert_eq!(
             classic(&rules),
-            "layerrule = blur, ^(strand-Top)$\n\
-             layerrule = blurpopups, ^(strand-Top)$\n\
-             layerrule = ignorealpha 0.5, ^(strand-Top)$\n\
-             layerrule = blurpopups, ^(strand-Menu)$\n\
-             layerrule = ignorealpha 0.5, ^(strand-Menu)$\n"
+            "layerrule = blur on, match:namespace ^(strand-Top)$\n\
+             layerrule = blur_popups on, match:namespace ^(strand-Top)$\n\
+             layerrule = ignore_alpha 0.5, match:namespace ^(strand-Top)$\n\
+             layerrule = blur_popups on, match:namespace ^(strand-Menu)$\n\
+             layerrule = ignore_alpha 0.5, match:namespace ^(strand-Menu)$\n"
         );
+        // What Hyprland 0.53's parser asks of a line: each part between
+        // commas a name, a space and a value, the name one it knows.
+        for line in (classic_no_anim() + &classic(&rules)).lines() {
+            let rule = line.strip_prefix("layerrule = ").unwrap();
+            for part in rule.split(", ") {
+                let (name, value) = part.split_once(' ').unwrap();
+                assert!(
+                    [
+                        "no_anim",
+                        "blur",
+                        "blur_popups",
+                        "ignore_alpha",
+                        "match:namespace"
+                    ]
+                    .contains(&name),
+                    "{line}"
+                );
+                assert!(!value.is_empty(), "{line}");
+            }
+        }
         assert_eq!(regex_escape("a.b(c)$"), "a\\.b\\(c\\)\\$");
         assert_eq!(lua_escape("a\"b\\"), "a\\\"b\\\\");
     }
@@ -521,8 +552,13 @@ lock Gate { on key(k) { auth.submit(k.name) }; box { blur: 4 } }
         assert_eq!(out.matches("hl.layer_rule(").count(), 4, "{out}");
         let out = run(&[arg.clone(), "--classic".into()]).unwrap();
         assert!(out.starts_with("# Strand"), "{out}");
-        assert!(out.contains("layerrule = blur, ^(strand-Level)$"), "{out}");
-        assert!(out.contains("layerrule = noanim, ^(strand-.*)$"), "{out}");
+        for line in [
+            "layerrule = blur on, match:namespace ^(strand-Level)$",
+            "layerrule = no_anim on, match:namespace ^(strand-.*)$",
+            "# For Hyprland 0.53 to 0.56.",
+        ] {
+            assert!(out.contains(line), "{out}");
+        }
         std::fs::write(dir.join("shell.strand"), "panel P { text \"x\" }\n").unwrap();
         let out = run(std::slice::from_ref(&arg)).unwrap();
         assert!(
