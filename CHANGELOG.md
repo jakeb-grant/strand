@@ -296,11 +296,21 @@ Tools:
   malformed message, so that a later request to lock was never heard
   (RUSTSEC-2026-0724).
 - A picture made to do harm (an SVG with endless nesting or repeated
-  references, a JPEG that claims a huge size) could end the shell or
-  hang it. A notification can carry one. Such a picture is refused.
-- A PipeWire node with malformed volume properties could end the shell.
+  references, a JPEG that claims a huge size or thousands of passes)
+  could end the shell or hang it. A notification can carry one. Such a
+  picture is refused, and an SVG that is more than plain shapes is drawn
+  by a process of its own, which is ended after five seconds or at
+  1.5 GB.
+- A PipeWire node with malformed volume properties, or an error message
+  from PipeWire that is not text, could end the shell.
+- A media player with megabytes of metadata could make the shell hold
+  more than a gigabyte, or stop its media controls.
 - Wi-Fi: a password typed for a saved network is not sent to a network
-  of the same name with weaker security.
+  of the same name with weaker security, and a saved enterprise (802.1X)
+  network is not saved over with a password. With iwd, a network of the
+  same name without a password could be joined in place of the saved one.
+- A second `strand` started while the screen is locked no longer clears
+  the mark that brings the lock back after a crash.
 - polkit: a command line could draw a second line in the dialog or
   reverse how it reads. A dismissal sent as one dialog closed could
   fall on the next request.
