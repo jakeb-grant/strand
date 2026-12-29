@@ -132,13 +132,13 @@ unpatched wasm draws; eval's references already assume FMA.
 
 | File | brotli -q 11 (bytes) | raw (bytes) |
 |---|---:|---:|
-| the module | 2,282,940 | 7,978,819 |
+| the module | 2,538,290 | 8,997,359 |
 | its glue | 4,040 | 19,174 |
 | the two Liberation Sans faces | 339,322 | 825,388 |
 | the icons (`icons.json`) | 8,516 | 84,226 |
-| **what a reader fetches, once** | **2,634,818** | |
+| **what a reader fetches, once** | **2,890,169** | |
 
-The budget is 2,500,000 bytes brotli for the module
+The budget is 2,700,000 bytes brotli for the module
 (`WASM_BROTLI_BUDGET`). It is a tripwire: it fails CI's `wasm` job when
 a change adds a large dependency to the render path. Raise it with a
 reason in docs/internal/decisions.md.

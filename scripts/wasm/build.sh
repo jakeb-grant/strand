@@ -13,8 +13,8 @@
 # scripts/wasm/site.sh then adds the build to a built site.
 #
 # The budget is a tripwire, not a cap (docs/live-examples.md, "Size"):
-# WASM_BROTLI_BUDGET bytes of brotli -q 11 (default 2,500,000 against
-# 2.27 MB measured), so a change that adds a large dependency to the
+# WASM_BROTLI_BUDGET bytes of brotli -q 11 (default 2,700,000 against
+# 2.54 MB measured), so a change that adds a large dependency to the
 # render path is seen. Raise it, with a reason in docs/internal/decisions.md,
 # when the growth is worth it.
 #
@@ -27,7 +27,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target/wasm}
 OUT=target/wasm/pkg
-budget=${WASM_BROTLI_BUDGET:-2500000}
+budget=${WASM_BROTLI_BUDGET:-2700000}
 rust_opt=${WASM_RUST_OPT:-s}
 # First the lint no native build runs: no call to std's clock, which
 # panics in the browser (scripts/wasm/lint.sh).

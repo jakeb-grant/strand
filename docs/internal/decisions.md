@@ -16660,6 +16660,8 @@ The rule. Ten tests failed one to three runs each in about 240 over the ten nigh
 
 **2026-12-29 · final-review: the lock's marker is looked at again while the lock holds.** A strand that came back to its lock left the marker with the pid of the one that had died, and a second shell that was refused then took it for nobody's and removed it. It is now written anew whenever it names no running strand while the lock is held, and a process that has ended and not been waited for no longer counts as running.
 
+**2026-12-29 · final-review: the live examples' module may take 2,700,000 bytes.** It took 2,493,546 on `main`, 7 KB under the budget, and 2,538,290 with this branch, most of it the colour glyphs (skrifa's COLR walk and what paints it), which the examples should draw as the shell does. The 200 KB above that are room for the tripwire to work again.
+
 **2026-12-29 · final-review: what the fourth pass left.** A token's value that depends on a file-level `let` comparing a token is a cycle at runtime, which `strand check` does not say. Setting an optional settings field to null removes its key together with a comment above it. A slow D-Bus daemon's write past 5 s is logged as refused while the daemon may still do it. The lid recipes ask for the lock as the lid closes and do not hold logind's suspend up, so the desktop can show for an instant on waking.
 
 ## emoji-color
