@@ -41,11 +41,11 @@ def out(u):
 
 
 def spring(u, zeta=0.86, turns=7.5):
-    """A spring let go at 0 that has settled by u = 1."""
-    if u >= 1:
-        return 1.0
+    """A spring let go at 0 that is at rest at u = 1."""
     w = turns * math.sqrt(1 - zeta * zeta)
-    return 1 - math.exp(-zeta * turns * u) * (math.cos(w * u) + zeta * turns / w * math.sin(w * u))
+    left = lambda u: math.exp(-zeta * turns * u) * (math.cos(w * u) + zeta * turns / w * math.sin(w * u))
+    # What it still has to go at 1, 0.3%, is several pixels of a workspace's slide: eased in, not jumped.
+    return 1 - left(u) + left(1) * smooth(u)
 
 
 class Track:
@@ -139,10 +139,11 @@ def picture(art):
 
 
 class Film:
-    def __init__(self, name, services=None, header=None, size=(1440, 810), scale=2.0, spaces=5, slide="x", look="light"):
+    def __init__(self, name, services=None, header=None, size=(1440, 810), scale=3.0, spaces=5, slide="x", look="light"):
         self.name, self.size, self.scale, self.slide, self.style = name, size, scale, slide, look
         self.spaces_n = spaces
         self.k = 0
+        self.ends = None  # the film's last tick, when stills are taken after it
         self.steps, self.windows, self.focused, self.ws = [], [], None, 1
         self.pointer = [(0, (size[0] * 0.5, size[1] * 0.6))]  # (tick, place) knots, a line between
         self.press = []  # ticks a button went down
@@ -177,6 +178,8 @@ class Film:
         # eval's `warmup` counts from the first step, so it is waited out here
         self.wait(self.header["warmup"] + 100)
         self.start = self.k
+        for w in self.windows:
+            w.on = Track(1.0 if w is self.focused else 0.0)
 
     def step(self, *lines):
         self.steps += lines
@@ -193,6 +196,10 @@ class Film:
 
     def mark(self, name):
         self.marks[name] = self.k
+
+    def end(self):
+        """The film ends here, as it started; what follows is only for stills."""
+        self.ends = self.k
 
     def shot(self, name):
         """A picture of this moment, for the page or for looking at."""
@@ -266,6 +273,7 @@ class Film:
         w.since = self.k
         w.alpha = Track(0.0).to(self.k, 1.0, 13, out)
         w.scale = Track(0.9).to(self.k, 1.0, 26, spring)
+        w.on = Track(1.0)  # in front from its first frame
         if w not in self.windows:
             self.windows.append(w)
         self.focus(w)

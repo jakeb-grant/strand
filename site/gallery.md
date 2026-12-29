@@ -9,7 +9,7 @@ appear in their place.
 
 ## Island
 
-<video class="clip" src="assets/gallery/island.mp4" poster="assets/gallery/island.jpg" width="1600" height="900" controls loop muted playsinline preload="none" aria-label="A small glass pill at the top of the screen, over dunes at dusk, with the workspaces, a playing song and the clock. It opens into a card as the song changes, draws in round the volume, and opens again for a notification. Then it grows into a launcher: a search goes to the editor, a page shows each workspace drawn small, another plays music, and the last recolours the shell as each theme is picked"></video>
+<video class="clip" src="assets/gallery/island.mp4" poster="assets/gallery/island.jpg" width="1920" height="1080" controls loop muted playsinline preload="none" aria-label="A small glass pill at the top of the screen, over dunes at dusk, with the workspaces, a playing song and the clock. It opens into a card as the song changes, draws in round the volume, and opens again for a notification. Then it grows into a launcher: a search goes to the editor, a page shows each workspace drawn small, another plays music, and the last recolours the shell as each theme is picked"></video>
 
 A small glass island at the top of each monitor shows the workspaces, what
 is playing, the system's status and the clock. The launcher,
@@ -36,7 +36,7 @@ There is a to-do window too, with tags, due dates and repeating tasks.
 
 ## Desktop
 
-<video class="clip" src="assets/gallery/desktop.mp4" poster="assets/gallery/desktop.jpg" width="1600" height="900" controls loop muted playsinline preload="none" aria-label="A desktop with a bar along the top and a dock at the bottom, over a wallpaper of coloured ribbons. The icons in the dock grow under the pointer and one opens the photos. The control centre opens, the volume is dragged and Dark is pressed, then each wallpaper on the Style page changes the colour of everything. A notification arrives, and a grid of apps fills the screen and is searched"></video>
+<video class="clip" src="assets/gallery/desktop.mp4" poster="assets/gallery/desktop.jpg" width="1920" height="1080" controls loop muted playsinline preload="none" aria-label="A desktop with a bar along the top and a dock at the bottom, over a wallpaper of coloured ribbons. The icons in the dock grow under the pointer and one opens the photos. The control centre opens, the volume is dragged and Dark is pressed, then each wallpaper on the Style page changes the colour of everything. A notification arrives, a grid of apps fills the screen and is searched, another workspace slides in, and the first wallpaper comes back in light"></video>
 
 A traditional desktop, made for the mouse. The bar has the workspaces, the
 focused window, the clock and the tray. The clock opens your notifications
@@ -65,7 +65,7 @@ you can edit both files by hand.
 
 ## Rail
 
-<video class="clip" src="assets/gallery/rail.mp4" poster="assets/gallery/rail.jpg" width="1600" height="900" controls loop muted playsinline preload="none" aria-label="A thin metal frame round the screen, wider on the left, where the workspaces are stops on a line with a map of the windows. Windows scroll sideways. The frame opens into a drawer of pages: music, notifications, networks, and sound, where the volume is dragged along a ruled scale. The rail itself becomes that scale for a moment, a palette finds a window by name, a message opens the lower corner, and then everything turns light, moves to the right side and changes from amber to blue"></video>
+<video class="clip" src="assets/gallery/rail.mp4" poster="assets/gallery/rail.jpg" width="1920" height="1080" controls loop muted playsinline preload="none" aria-label="A thin metal frame round the screen, wider on the left, where the workspaces are stops on a line with a map of the windows. Windows scroll sideways. The frame opens into a drawer of pages: music, notifications, networks, and sound, where the volume is dragged along a ruled scale. The rail itself becomes that scale for a moment, a palette finds a window by name, a message opens the lower corner, and then everything turns light, changes from amber to blue, and goes back to how it was"></video>
 
 A frame round the screen with one wide side, the rail, made for
 compositors whose windows scroll sideways, such as niri. The rail lists
@@ -101,7 +101,7 @@ and the line to add so that it answers logind.
 
 ## Pocket
 
-<video class="clip" src="assets/gallery/pocket.mp4" poster="assets/gallery/pocket.jpg" width="1600" height="900" controls loop muted playsinline preload="none" aria-label="A shell like a printed poster in black, red and cream. The wallpaper is the time in huge figures beside a red disc, and its pieces slide to new places on each workspace. The volume fills a tall red block along the bottom, a menu finds an app by name, two notifications slide in as black blocks, and one press swaps paper for ink. Then an accent colour is edited in the file and the disc changes with it"></video>
+<video class="clip" src="assets/gallery/pocket.mp4" poster="assets/gallery/pocket.jpg" width="1920" height="1080" controls loop muted playsinline preload="none" aria-label="A shell like a printed poster in black, red and cream. The wallpaper is the time in huge figures beside a red disc, and its pieces slide to new places on each workspace. The volume fills a tall red block along the bottom, a menu finds an app by name, two notifications slide in as black blocks, and one press swaps paper for ink. Then an accent colour is edited in the file and the disc changes with it, and the poster goes back to paper"></video>
 
 A whole shell in one file of about 400 lines, and the best one to read
 first if you want to write your own. It has a bar, notifications, the

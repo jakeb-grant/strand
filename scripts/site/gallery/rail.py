@@ -1,6 +1,6 @@
 # Rail's film: niri's strip of windows with the rail's map following it, the
 # drawer opening under the pointer, the rail as a scale, other workspaces, the
-# palette, a message, then daylight, another accent and the rail on the right.
+# palette, a message, then daylight and another accent, and back.
 from film import Film, action, clock, note
 
 GAP, TOP, TALL = 16, 24, 762
@@ -79,7 +79,7 @@ def film():
         f.wait(66)
     f.wait(480)
     f.shot("gauge")
-    f.set("audio.sink.volume", 0.6)
+    f.set("audio.sink.volume", 0.55)
     f.wait(700)
     f.back(900)
     f.wait(300)
@@ -116,22 +116,35 @@ def film():
     f.set("notifications.popups", [])
     f.wait(350)
 
-    # daylight, the other side, another accent
+    # daylight and another accent, and back
     f.bring_pointer()
     f.back(900)
+    f.set("notifications.all", old)
     f.click(32, 675, 500, after=650)
     f.shot("system")
     f.click(340, 379, 460, after=0)
     f.turn("light")
-    f.wait(1000)
+    f.wait(900)
     f.shot("light")
+    f.click(380, 486, 420, after=1100)
+    f.shot("blue")
+    f.click(396, 379, 420, after=0)
+    f.turn("graphite")
+    f.wait(700)
+    f.click(268, 486, 440, after=500)
+    f.key("Escape", 250)
+    f.go(720, 486, 620)
+    f.strip(edit, 1100)
+    f.end()
+
+    # for a still: the rail on the right
+    f.click(32, 675, 500, after=650)
+    f.click(340, 379, 460, after=0)
+    f.turn("light")
+    f.click(380, 486, 420, after=700)
     f.click(394, 432, 380, after=0)
     for w in f.windows:
         f.move(w, (w.x.at(f.k) - 56, TOP, w.w.at(f.k), TALL))
-    f.wait(900)
+    f.wait(1200)
     f.shot("right")
-    f.click(1308, 484, 620, after=700)
-    f.shot("blue")
-    f.key("escape", 700)
-    f.shot("end")
     return f

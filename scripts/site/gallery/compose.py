@@ -1,13 +1,10 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = ["numpy", "opencv-python-headless"]
-# ///
 # compose.py SCENE [--stills [NAME…]] [--draft]: lays the frames eval kept of a
 # scene (film.py) with its wallpaper, windows, pointer and camera, as a
 # compositor does, and writes target/gallery/SCENE.mp4 (or, with --stills, the
 # moments the scene marked with `shot`, as target/gallery/SCENE/NAME.png).
-import importlib, json, math, multiprocessing as mp, os, subprocess, sys
+import importlib, json, math, os, subprocess, sys
 from collections import OrderedDict
+from concurrent.futures import ProcessPoolExecutor
 
 import cv2
 import numpy as np
@@ -17,22 +14,28 @@ import film as F
 
 cv2.setNumThreads(1)
 FPS = 60
-LOOP = 26
 LAYERS = {"background": 0, "bottom": 1, "top": 3, "overlay": 4}
 
 
 class Cache(OrderedDict):
-    def __init__(self, n):
+    """Pictures kept up to `mb` megabytes: a whole screen is 126 MB, so a count says nothing."""
+
+    def __init__(self, mb):
         super().__init__()
-        self.n = n
+        self.room, self.used = mb * 1e6, 0
+
+    @staticmethod
+    def size(v):
+        return sum(getattr(q, "nbytes", 0) for q in (v if isinstance(v, tuple) else (v,)))
 
     def get_or(self, key, make):
         if key in self:
             self.move_to_end(key)
             return self[key]
         v = self[key] = make()
-        while len(self) > self.n:
-            self.popitem(last=False)
+        self.used += self.size(v)
+        while self.used > self.room and len(self) > 1:
+            self.used -= self.size(self.popitem(last=False)[1])
         return v
 
 
@@ -132,8 +135,8 @@ class Compose:
                 shown.append((self.layer.get(i, 3), i, latest[sid], round(o[0] * f.scale), round(o[1] * f.scale), blur))
             self.when.append(fr["k"])
             self.what.append(tuple(sorted(shown)))
-        self.first, self.last = f.start, f.k
-        self.pics, self.stages, self.masks = Cache(60), Cache(14), Cache(80)
+        self.first, self.last = f.start, f.ends or f.k
+        self.pics, self.stages, self.masks = Cache(700), Cache(700), Cache(200)
         self.cursor = load(os.path.join(F.OUT, "pointer.png"))
 
     def shown(self, k):
@@ -298,12 +301,7 @@ def chunk(a):
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{size[0]}x{size[1]}", "-r", str(FPS), "-i", "-",
                             "-c:v", "libx264", "-preset", "ultrafast", "-qp", "8", "-pix_fmt", "yuv444p", path], stdin=subprocess.PIPE)
     for k in ks:
-        im = C.frame(k, size)
-        # the end fades into the frames before the start, so that the film runs round
-        u = (k - (C.last - LOOP) + 1) / (LOOP + 1)
-        if u > 0:
-            im = im * (1 - u) + C.frame(k - C.last + C.first + LOOP, size) * u
-        enc.stdin.write(eight(im, 1).tobytes())
+        enc.stdin.write(eight(C.frame(k, size), 1).tobytes())
     enc.stdin.close()
     return enc.wait()
 
@@ -324,18 +322,21 @@ def main():
         return
     size = (960, 540) if draft else (1920, 1080)
     init(name)
-    ks = list(range(C.first + LOOP, C.last))
-    jobs = min(12, os.cpu_count() - 2)
+    ks = list(range(C.first, C.last))
+    jobs = int(os.environ.get("JOBS", 4))  # up to 3 GB each
     n = math.ceil(len(ks) / (jobs * 2))
     parts = [(ks[i : i + n], size, os.path.join(out, f"part-{i:05}.mkv")) for i in range(0, len(ks), n)]
-    with mp.Pool(jobs, init, (name,)) as pool:
-        assert not any(pool.map(chunk, parts, chunksize=1))
+    # An executor and not a Pool: when the memory cap kills a worker it says so, where a Pool waits for ever.
+    with ProcessPoolExecutor(jobs, initializer=init, initargs=(name,)) as pool:
+        assert not any(pool.map(chunk, parts))
     with open(os.path.join(out, "parts.txt"), "w") as h:
         h.writelines(f"file '{p[2]}'\n" for p in parts)
     subprocess.check_call(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", os.path.join(out, "parts.txt"), "-c", "copy", os.path.join(out, "whole.mkv")])
     for p in parts:
         os.remove(p[2])
-    print(f"{name}: {len(ks) / FPS:.1f} s")
+    # The page plays it round and round, so it ends as it starts.
+    off = np.abs(C.frame(C.first, size) - C.frame(C.last - 1, size)).max(axis=2) > 0.04
+    print(f"{name}: {len(ks) / FPS:.1f} s, {off.mean():.1%} of the last frame differs from the first")
 
 
 if __name__ == "__main__":

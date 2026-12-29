@@ -1,6 +1,6 @@
 # Desktop's film: the dock opens an app, the control centre goes dark, a
 # wallpaper recolours everything, a message arrives, the app grid finds an
-# app, and another workspace slides in.
+# app, another workspace slides in, and it is day again.
 from film import APPS, Film, action, networks, note
 
 KEPT = ["files", "web", "mail", "calendar", "photos", "music", "notes", "chat", "term", "edit"]
@@ -98,5 +98,21 @@ def film():
     f.workspace(2)
     f.wait(1500)
     f.shot("code")
+
+    # daylight again, and back to the first
     f.bring_pointer()
+    f.click(1372, 16, 520, after=350)
+    f.click(1200, 460, after=450)
+    f.click(1153, 265, ms=460, after=800)
+    f.click(1246, 133, ms=380, after=0)
+    f.turn("light")
+    f.wait(900)
+    f.shot("dawn")
+    f.toggle("control.open")
+    f.set("notifications.all", old)
+    photos.till = f.k
+    f.go(720, 486, 700)
+    f.workspace(1)
+    f.focus(chat)
+    f.wait(1300)
     return f

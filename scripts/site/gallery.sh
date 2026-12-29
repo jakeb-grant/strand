@@ -7,17 +7,23 @@
 #   target/gallery/SHELL.mp4, SHELL.jpg   the film and a frame of it for the page
 #   target/gallery/SHELL/NAME.png         with --stills: the moments it marks
 #
-# Run it by hand. It needs docker, uv, ffmpeg and ImageMagick, and the fonts the
-# shells name in target/gallery/fonts (or FONTS).
+# Run it by hand. It needs docker and ImageMagick, and the fonts the shells name in
+# target/gallery/fonts (or FONTS). The drawing takes up to 14 GB of memory.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 [ "$#" -gt 0 ] || { sed -n '2,13p' "$0"; exit 2; }
-for t in ffmpeg magick uv docker; do command -v "$t" >/dev/null || { echo "gallery: needs $t" >&2; exit 1; }; done
+for t in magick docker; do command -v "$t" >/dev/null || { echo "gallery: needs $t" >&2; exit 1; }; done
 name=$1; shift
 G=target/gallery; KIT=scripts/site/gallery; BIN=${BIN:-target/container/release}; OUT=$G/$name; STAGE=$OUT/stage
-export PYTHONDONTWRITEBYTECODE=1
-PY=(uv run -q --no-project --with numpy --with opencv-python-headless python)
+DRAW=strand-gallery:$(sha256sum "$KIT/Dockerfile" | cut -c1-12)
+docker image inspect "$DRAW" >/dev/null 2>&1 || docker build -q -t "$DRAW" -f "$KIT/Dockerfile" "$KIT" >&2
+# Held to 14 GB, and the first to go if the machine runs short: it draws at three
+# times the size, and must not take the desktop down with it.
+draw() {
+  docker run --rm --init --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e JOBS \
+    --memory 14g --memory-swap 14g --oom-score-adj 1000 --cpu-shares 256 --shm-size 1g -v "$ROOT:$ROOT" -w "$ROOT" "$DRAW" "$@"
+}
 mkdir -p "$OUT/windows" "$G/icons" eval/scenarios/local
 
 # The stage: the icons, the art, the fonts and the page the windows are drawn by.
@@ -29,7 +35,7 @@ cp -r "${FONTS:-$G/fonts}" "$STAGE/fonts"
 # The shell, on a copy that may be written to, with the album covers it shows.
 rm -rf "$G/shells/$name"; cp -r "examples/$name" "$G/shells/$name"; cp -r "$KIT/art" "$G/shells/$name/"
 
-"${PY[@]}" "$KIT/film.py" "$name"
+draw python3 "$KIT/film.py" "$name"
 IMAGE=strand-viewer-check:$(sha256sum scripts/eval/Dockerfile.viewer | cut -c1-12)
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -t "$IMAGE" -f scripts/eval/Dockerfile.viewer scripts/eval >&2
 pages() {
@@ -43,9 +49,9 @@ STRAND_EVAL_FONTS=${FONTS:-$ROOT/$G/fonts} scripts/container/run.sh \
   "$BIN/strand-eval" run "eval/scenarios/local/gallery-$name.scn" --out "$OUT/run" >"$OUT/eval.log" 2>&1 ||
   { grep -v '^ *|' "$OUT/eval.log" | cut -c1-300 | tail -30 >&2; [ -f "$OUT/run/gallery-$name/trace.json" ] || exit 1; }
 wait "$pages"
-"${PY[@]}" "$KIT/compose.py" "$name" "$@"
+draw python3 "$KIT/compose.py" "$name" "$@"
 case " $* " in *" --stills "*) exit ;; esac
-ffmpeg -v error -y -i "$OUT/whole.mkv" -vf "scale=1600:900:flags=lanczos:out_range=tv:out_color_matrix=bt709,format=yuv420p" -c:v libx264 -preset slower -crf "${CRF:-25}" \
+draw ffmpeg -v error -y -i "$OUT/whole.mkv" -vf "scale=1920:1080:flags=lanczos:out_range=tv:out_color_matrix=bt709,format=yuv420p" -c:v libx264 -preset slower -crf "${CRF:-25}" \
   -x264-params aq-mode=3 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -movflags +faststart -an "$G/$name.mp4"
-ffmpeg -v error -y -ss "$(cat "$OUT/poster")" -i "$OUT/whole.mkv" -vf scale=1600:900:flags=lanczos -frames:v 1 -q:v 3 "$G/$name.jpg"
+draw ffmpeg -v error -y -ss "$(cat "$OUT/poster")" -i "$OUT/whole.mkv" -vf scale=1920:1080:flags=lanczos -frames:v 1 -q:v 3 "$G/$name.jpg"
 ls -l "$G/$name.mp4" "$G/$name.jpg"

@@ -1,6 +1,7 @@
 # Pocket's film: the minute turns on the poster, each workspace rearranges it,
 # the volume key raises a block, the menu finds an app, messages stack up, the
-# ground turns to ink, and one line of the file changes the colour of it all.
+# ground turns to ink, one line of the file changes the colour of it all, and it is
+# paper again.
 from film import Film, action, note
 
 FILE = "edit:ink:name=strand&file=shell.strand&from=12&cur=16&accent="
@@ -106,8 +107,13 @@ def film():
         w.alpha.to(f.k, 0.0, 1)
     f.back(700)
     f.workspace(1)
-    f.wait(1150)
+    f.wait(1250)
     shot("night")
+
+    # to paper again, and down to the disc
+    f.set("shell.prefs.dark", False)
+    f.turn("paper")
+    f.wait(700)
     f.look(*DISC, 950)
-    f.wait(1420)
+    f.wait(1100)
     return f
