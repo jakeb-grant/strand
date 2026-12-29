@@ -95,11 +95,15 @@ pub(crate) fn letter(letters: &Node, scope: &TokenScope, index: u32, count: u32)
 /// whole layout's were applied when it arrived) and no caret stops.
 pub(crate) fn split(layout: &TextLayout) -> Vec<Arc<TextLayout>> {
     let mut out = Vec::new();
+    // (review) Copied for each letter, so without the letters: a text may be
+    // a track's title, of any length.
+    let mut bare = layout.clone();
+    bare.uploads = Vec::new();
+    bare.carets = Vec::new();
+    bare.runs = Vec::new();
     for run in &layout.runs {
         for g in &run.glyphs {
-            let mut one = layout.clone();
-            one.uploads.clear();
-            one.carets.clear();
+            let mut one = bare.clone();
             one.runs = vec![GlyphRun {
                 font_size: run.font_size,
                 color: run.color,
@@ -188,4 +192,58 @@ pub(crate) fn items(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use strand_scene::Scale;
+    use strand_text::{AtlasSlot, CaretStop, PageId, PlacedGlyph, TextKey};
+
+    /// (review) A text is split in its own length: each letter was given a
+    /// copy of all of them first, minutes for a page of text.
+    #[test]
+    fn a_long_text_is_split_in_no_time() {
+        const LETTERS: usize = 60_000;
+        let scale = Scale::ONE;
+        let page = PageId {
+            scale,
+            index: 0,
+            generation: 0,
+        };
+        let glyph = |i: usize| PlacedGlyph {
+            x: i as i32,
+            y: 0,
+            slot: AtlasSlot {
+                page,
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            },
+        };
+        let mut layout = TextLayout::empty(TextKey(1), scale);
+        layout.runs = vec![GlyphRun {
+            font_size: 14.0,
+            color: None,
+            colored: false,
+            glyphs: (0..LETTERS).map(glyph).collect(),
+            underline: None,
+            strike: None,
+        }];
+        layout.carets = vec![
+            CaretStop {
+                byte: 0,
+                x: 0.0,
+                line: 0
+            };
+            LETTERS
+        ];
+        let from = std::time::Instant::now();
+        let parts = split(&layout);
+        assert!(from.elapsed().as_secs() < 5, "{:?}", from.elapsed());
+        assert_eq!(parts.len(), LETTERS);
+        assert_eq!(parts[7].runs[0].glyphs, [glyph(7)]);
+        assert!(parts[7].carets.is_empty());
+    }
 }

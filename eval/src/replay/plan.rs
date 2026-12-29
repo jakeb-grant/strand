@@ -344,12 +344,17 @@ fn set_value(v: &Json) -> String {
     }
 }
 
-/// (report review) `v` with each held-back text (`{"~text": N}`) as N
-/// `x`s.
+/// (review) A held-back text (`{"~text": N}`) as N `x`s, as far as one can
+/// matter to a picture: the report says how many, and may be a stranger's.
+fn stand_in(v: &Json, unsaid: u64) -> String {
+    "x".repeat(v["~text"].as_u64().unwrap_or(unsaid).min(4096) as usize)
+}
+
+/// (report review) `v` with each held-back text as its [`stand_in`].
 pub(crate) fn unheld(v: &Json) -> Json {
     match v {
         Json::Object(o) if o.len() == 1 && o.get("~text").is_some_and(Json::is_u64) => {
-            Json::String("x".repeat(o["~text"].as_u64().unwrap_or(0) as usize))
+            Json::String(stand_in(v, 0))
         }
         Json::Object(o) => Json::Object(o.iter().map(|(k, v)| (k.clone(), unheld(v))).collect()),
         Json::Array(a) => Json::Array(a.iter().map(unheld).collect()),
@@ -2539,7 +2544,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                 let Some(line) = j.get("line") else { continue };
                 let text = match &line["text"] {
                     Json::String(s) => s.clone(),
-                    other => "x".repeat(other["~text"].as_u64().unwrap_or(1) as usize),
+                    other => stand_in(other, 1),
                 };
                 let mut step = format!("line action {action}");
                 if line["stderr"].as_bool() == Some(true) {
@@ -2575,10 +2580,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                     }
                     Some(j) => match &j["err"] {
                         Json::String(s) => format!("answer {name} error {}", quoted(s)),
-                        other => {
-                            let n = other["~text"].as_u64().unwrap_or(1) as usize;
-                            format!("answer {name} error {}", quoted(&"x".repeat(n)))
-                        }
+                        other => format!("answer {name} error {}", quoted(&stand_in(other, 1))),
                     },
                     None => continue,
                 };
@@ -3177,6 +3179,17 @@ impl Plan {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// (review) A stranger's report may say any length.
+    #[test]
+    fn a_held_back_text_is_as_long_as_a_picture_needs() {
+        let v = json!({"a": [{"~text": 3}, {"~text": u64::MAX}], "b": {"~text": -1}});
+        let got = unheld(&v);
+        assert_eq!(got["a"][0], "xxx");
+        assert_eq!(got["a"][1], "x".repeat(4096));
+        assert_eq!(got["b"], v["b"]);
+        assert_eq!(stand_in(&json!({"~text": "?"}), 1), "x");
+    }
 
     #[test]
     fn keyed_diffs_undo_to_the_list_before_them() {

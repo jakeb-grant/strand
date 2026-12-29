@@ -166,10 +166,24 @@ pub struct Bundle {
     pub history: Json,
 }
 
+/// (review) The largest file of a report that is read, some twenty times the
+/// largest a shell has written.
+const MAX_FILE: u64 = 256 << 20;
+
+/// A file of the report, which may be a stranger's: a regular one of a size
+/// that can be held, and no link.
+fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
+    let io = |e| Error::Io(path.display().to_string(), e);
+    let meta = std::fs::symlink_metadata(path).map_err(io)?;
+    if !meta.is_file() || meta.len() > MAX_FILE {
+        return Err(io(std::io::Error::other("not a file a report holds")));
+    }
+    std::fs::read(path).map_err(io)
+}
+
 fn read_json(path: &Path) -> Result<Json, Error> {
-    let text =
-        std::fs::read_to_string(path).map_err(|e| Error::Io(path.display().to_string(), e))?;
-    serde_json::from_str(&text).map_err(|e| Error::Config(format!("{}: {e}", path.display())))
+    let text = read_file(path)?;
+    serde_json::from_slice(&text).map_err(|e| Error::Config(format!("{}: {e}", path.display())))
 }
 
 fn read_opt_json(path: &Path) -> Result<Json, Error> {
@@ -184,7 +198,7 @@ fn read_dump(path: &Path) -> Result<Option<Dump>, Error> {
     if !path.is_file() {
         return Ok(None);
     }
-    let bytes = std::fs::read(path).map_err(|e| Error::Io(path.display().to_string(), e))?;
+    let bytes = read_file(path)?;
     flight::read(&bytes)
         .map(Some)
         .map_err(|e| Error::Config(format!("{}: {e}", path.display())))
@@ -292,4 +306,33 @@ fn surface_rec(s: &Json) -> SurfaceRec {
 pub fn node_ref_at(e: &Entry) -> String {
     let bits = e.rec.u64(0);
     format!("{}.{}", bits as u32, (bits >> 32) as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// (review) A stranger's report reads no file outside it, and none that
+    /// has no end.
+    #[test]
+    fn a_reports_file_is_a_file_of_its_own() {
+        let dir = std::env::temp_dir().join(format!("strand-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("bundle.json");
+        std::fs::write(dir.join("elsewhere"), "{}").unwrap();
+        for to in [dir.join("elsewhere"), "/dev/zero".into()] {
+            std::os::unix::fs::symlink(&to, &file).unwrap();
+            assert!(read_json(&file).is_err(), "a link to {}", to.display());
+            std::fs::remove_file(&file).unwrap();
+        }
+        std::fs::File::create(&file)
+            .unwrap()
+            .set_len(MAX_FILE + 1)
+            .unwrap();
+        assert!(read_json(&file).is_err(), "a file with no end");
+        std::fs::write(&file, "{}").unwrap();
+        assert!(read_json(&file).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -223,7 +223,8 @@ draws nothing. Two `file`s may not write the same path. It writes
 only when the text would change, atomically, and catches up when the
 shell starts. It never overwrites a file it did not write: if
 `colors.css` already exists, Strand asks first. Removing the `file`
-stops the updates and leaves the file where it is. Editing
+stops the updates and leaves the file where it is; put the `file` back
+and Strand writes over it again, with any edit you made. Editing
 `colors.css.tmpl` rewrites it at once.
 
 For one line, `text:` replaces the template file, as in the last line

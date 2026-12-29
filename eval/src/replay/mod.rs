@@ -368,14 +368,9 @@ fn flat_icons(b: &Bundle, dest: &Path) -> Result<Option<PathBuf>, Error> {
     let io = |p: &Path, e| Error::Io(p.display().to_string(), e);
     let _ = std::fs::remove_dir_all(dest);
     std::fs::create_dir_all(dest).map_err(|e| io(dest, e))?;
-    let mut from: Vec<PathBuf> = std::fs::read_dir(b.config_dir().join("icons"))
-        .map(|rd| {
-            rd.flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-                .collect()
-        })
-        .unwrap_or_default();
+    let icons = b.config_dir().join("icons");
+    let mut from = files_in(&icons);
+    from.retain(|p| p.parent() == Some(&icons));
     theme.sort();
     from.extend(theme);
     for p in from {

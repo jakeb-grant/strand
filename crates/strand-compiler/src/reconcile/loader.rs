@@ -764,10 +764,11 @@ impl Cache {
         ));
         let _ = std::fs::remove_dir_all(&tmp);
         // (review) A config kept closed to others is no more open here.
-        let mut made = std::fs::DirBuilder::new();
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut made, 0o700);
-        made.create(&tmp)?;
+        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+            .create(&tmp)?;
+        #[cfg(not(unix))]
+        std::fs::create_dir(&tmp)?;
         let mut manifest = format!(
             "{key}\n{COMPILER_VERSION}\n{}\n",
             blake3::Hash::from(schema.fingerprint()).to_hex()

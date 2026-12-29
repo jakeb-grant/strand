@@ -176,6 +176,53 @@ fn load(path: &str, read: &Read<'_>) -> Result<Arc<ShaderCode>, Problem> {
     }))
 }
 
+/// The most operators one expression may chain (`a + b + c`, `a.x.y`), the
+/// brackets it stands in counted with their own.
+#[cfg(feature = "shaders")]
+const MAX_CHAIN: usize = 1000;
+
+/// (review) Whether an expression chains past [`MAX_CHAIN`]: naga reads
+/// one by calling itself once an operator, here and again on the GPU
+/// thread, so a file of a few hundred kilobytes overflowed the stack,
+/// which no `catch_unwind` holds. The items of a long list each count
+/// from nothing.
+#[cfg(feature = "shaders")]
+fn chains_too_long(wgsl: &str) -> bool {
+    // The operators of the expression in each open bracket.
+    let mut open = vec![0usize];
+    let mut all = 0;
+    let mut rest = wgsl;
+    while let Some(c) = rest.chars().next() {
+        if rest.starts_with("//") {
+            rest = rest.find('\n').map_or("", |i| &rest[i..]);
+            continue;
+        }
+        if rest.starts_with("/*") {
+            rest = rest.find("*/").map_or("", |i| &rest[i + 2..]);
+            continue;
+        }
+        rest = &rest[c.len_utf8()..];
+        match c {
+            '{' | '}' | ';' => (open, all) = (vec![0], 0),
+            ')' | ']' if open.len() > 1 => all -= open.pop().unwrap_or(0),
+            ',' => all -= open.last_mut().map_or(0, std::mem::take),
+            _ if c.is_ascii_punctuation() && c != '_' => {
+                if let Some(n) = open.last_mut() {
+                    (*n, all) = (*n + 1, all + 1);
+                }
+                if matches!(c, '(' | '[') {
+                    open.push(0);
+                }
+            }
+            _ => {}
+        }
+        if all > MAX_CHAIN {
+            return true;
+        }
+    }
+    false
+}
+
 /// `f`, with a panic (naga's parser or validator on a malformed file) as a
 /// `check::shader` problem: the checker never panics, and a bad file
 /// being edited must not end the compile thread or, at boot, strand.
@@ -392,6 +439,12 @@ fn reflect(path: &str, wgsl: &str) -> Result<Vec<(String, UniformType, u32)>, Pr
         label: "this shader file".into(),
         help,
     };
+    if chains_too_long(wgsl) {
+        return Err(bad(
+            format!("{path}: an expression in it has more than {MAX_CHAIN} operators"),
+            Some("split it up with `let`".into()),
+        ));
+    }
     let source = format!("{PRELUDE}{wgsl}");
     // `file:line:col` in the file, the prelude's lines subtracted.
     let at = |loc: Option<naga::SourceLocation>| match loc {
@@ -630,6 +683,43 @@ mod tests {
         assert!(p.message.contains("fx/bad.wgsl"), "{}", p.message);
         assert!(p.message.contains("naga fell over"), "{}", p.message);
         assert_eq!(guarded("x", || Ok(3)).unwrap(), 3);
+    }
+
+    /// (review) What naga would call itself too deep for is refused; the
+    /// most let through fits a thread's stack, and a long list is no
+    /// chain.
+    #[cfg(feature = "shaders")]
+    #[test]
+    fn an_endless_expression_is_refused_not_an_overflow() {
+        let file = |e: &str| {
+            format!(
+                "@fragment\nfn main(v: StrandVertex) -> @location(0) vec4<f32> {{ let t = {e}; return vec4<f32>(f32(t)); }}\n"
+            )
+        };
+        let code = |e: String| {
+            let from = std::thread::Builder::new().stack_size(2 << 20);
+            from.spawn(move || reflect("x.wgsl", &file(&e)).map_err(|p| p.message))
+                .unwrap()
+                .join()
+                .unwrap()
+        };
+        for (what, link, first, last) in [
+            ("a sum", "1.0+", "", "1.0"),
+            ("a sum of calls", "max(1.0,2.0)+", "", "1.0"),
+            ("a sign", "-", "", "1.0"),
+            ("a comparison", "/**/!", "", "true"),
+        ] {
+            let chain = |n: usize| format!("{first}{}{last}", link.repeat(n));
+            let long = code(chain(100_000));
+            assert!(
+                long.as_ref().is_err_and(|e| e.contains("operators")),
+                "{what}: {long:?}"
+            );
+            // naga may refuse it for a reason of its own.
+            let _ = code(chain(400));
+        }
+        let list = format!("array<f32, 5000>({}1.0)[0]", "-1.0, ".repeat(4999));
+        assert!(code(list).is_ok());
     }
 
     #[cfg_attr(not(feature = "shaders"), allow(dead_code))]

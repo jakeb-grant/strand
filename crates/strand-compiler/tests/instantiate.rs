@@ -7610,6 +7610,25 @@ fn a_saved_token_still_equals_the_token() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// (review) A theme's token may compare with another (the ring of the
+/// chosen accent), and the shell compare with one too: the first reads the
+/// tokens made before it, while the program mounts and after.
+#[test]
+fn a_token_may_compare_with_a_token() {
+    let src = "tokens t { ring: accent == $blue ? $red : $green }\nuse tokens t\nstate accent: color = $blue\nbar B {\n  text accent == $blue ? \"blue\" : \"-\"\n  box { bg: $ring; on click { accent = $green } }\n}\n";
+    let mut shell = boot(&[("t.strand", src)], dp1);
+    assert_eq!(shell.scene.texts(), ["blue"]);
+    let ring = |shell: &Shell| shell.inst.token("ring").map(|(v, _)| v);
+    let role = |shell: &Shell, name: &str| shell.inst.token(name).map(|(v, _)| v);
+    assert_eq!(ring(&shell), role(&shell, "red"));
+    let b = shell.inst.nodes_handling("click")[0];
+    shell.inst.event(b, "click", Vec::new());
+    let u = shell.flush();
+    assert!(u.errors.is_empty(), "{:?}", u.errors);
+    assert_eq!(shell.scene.texts(), ["-"]);
+    assert_eq!(ring(&shell), role(&shell, "green"));
+}
+
 /// A colour in a `state` that is not saved stays the token, so it follows
 /// the theme; so does a settings field whose default is one, until it is
 /// written, also when its whole record is written back as it was.

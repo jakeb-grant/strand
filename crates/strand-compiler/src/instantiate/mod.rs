@@ -63,7 +63,7 @@ pub use overlay::{TOKENS_FILE, TokenOverlay};
 pub use report::{CellTap, CellWrite};
 
 use crate::hir::{DefId, DefKind};
-use crate::lower::{Node, Program};
+use crate::lower::{Node, Program, TokenDef};
 use crate::source::FileId;
 use crate::syntax::Span;
 use crate::vm::value::{NodeState, Value};
@@ -353,6 +353,9 @@ pub(crate) struct Ctx {
     pub(crate) releases: Cell<usize>,
     /// (M5) The token table memo, once `boot` made it.
     pub(crate) tokens_memo: Cell<Option<Memo<TokenTable>>>,
+    /// (review) The token tables being made ([`Ctx::table_with`]), the
+    /// innermost last: what a token's value reads of another.
+    making: RefCell<Vec<TokenTable>>,
     /// (M6) The palette the token table is made over
     /// ([`Ctx::current_palette`]), which `$palette.<name>` outside
     /// templates reads too.
@@ -571,6 +574,11 @@ impl VmHooks for Ctx {
         rt: &Runtime,
         e: &strand_scene::TokenExpr,
     ) -> Option<strand_scene::PropValue> {
+        // (review) Read by a token's own value: the table as it is so far
+        // (making another for it had no end, nor could the memo be read).
+        if let Some(t) = self.making.borrow().last() {
+            return t.eval(e);
+        }
         match self.tokens_memo.get() {
             Some(m) => m.get(rt).ok()?.eval(e),
             // While the program mounts (the table's memo is made after
@@ -984,7 +992,6 @@ impl Ctx {
     ) -> Result<TokenTable, Error> {
         let prog = self.vm.prog.clone();
         let types = &prog.types;
-        let root = self.vm.root.clone();
         let report = !self.vm.other_mode_active();
         // The built-in theme's base tokens under everything: a config
         // with no theme file (the hello bar) is themed, and a theme that
@@ -1004,18 +1011,41 @@ impl Ctx {
                 t.insert(path, v);
             }
         }
+        self.making.borrow_mut().push(t);
+        let made = self.token_entries(rt, &prog, report);
+        let mut t = self.making.borrow_mut().pop().unwrap_or_default();
+        made?;
+        if report {
+            self.token_overlay(rt, &prog, &mut t);
+        } else {
+            self.storage.tokens.apply_quietly(rt, types, &mut t);
+        }
+        Ok(t)
+    }
+
+    /// The program's own tokens, evaluated into the table being made.
+    fn token_entries(
+        self: &Rc<Self>,
+        rt: &Runtime,
+        prog: &Program,
+        report: bool,
+    ) -> Result<(), Error> {
+        let root = self.vm.root.clone();
+        let enter = |e: &TokenDef, origin: String| match self.vm.eval(rt, e.value, &root) {
+            Ok(v) => {
+                if let Some(t) = self.making.borrow_mut().last_mut() {
+                    convert::token_entry(&prog.types, t, &e.path, &e.ty, &v);
+                    t.set_origin(e.path.clone(), origin);
+                }
+            }
+            Err(err) if report => self.error(format!("token `${}`", e.path), err),
+            Err(_) => {}
+        };
         // Component token defaults (`$Toast.radius`) before the sets, so
         // a set's `override Toast.radius` replaces them.
         for c in prog.components.values() {
             for e in &c.tokens {
-                match self.vm.eval(rt, e.value, &root) {
-                    Ok(v) => {
-                        convert::token_entry(types, &mut t, &e.path, &e.ty, &v);
-                        t.set_origin(e.path.clone(), format!("component {}", c.name));
-                    }
-                    Err(err) if report => self.error(format!("token `${}`", e.path), err),
-                    Err(_) => {}
-                }
+                enter(e, format!("component {}", c.name));
             }
         }
         let set = match prog.use_tokens {
@@ -1039,22 +1069,10 @@ impl Ctx {
                 continue;
             };
             for e in &s.entries {
-                match self.vm.eval(rt, e.value, &root) {
-                    Ok(v) => {
-                        convert::token_entry(types, &mut t, &e.path, &e.ty, &v);
-                        t.set_origin(e.path.clone(), format!("tokens {}", s.name));
-                    }
-                    Err(err) if report => self.error(format!("token `${}`", e.path), err),
-                    Err(_) => {}
-                }
+                enter(e, format!("tokens {}", s.name));
             }
         }
-        if report {
-            self.token_overlay(rt, &prog, &mut t);
-        } else {
-            self.storage.tokens.apply_quietly(rt, types, &mut t);
-        }
-        Ok(t)
+        Ok(())
     }
 }
 
@@ -1119,6 +1137,7 @@ impl Ctx {
             palette_ok: Cell::new(None),
             releases: Cell::new(0),
             tokens_memo: Cell::new(None),
+            making: RefCell::default(),
             palette_memo: Cell::new(None),
             cell_ids: RefCell::default(),
             secret_cells: RefCell::default(),

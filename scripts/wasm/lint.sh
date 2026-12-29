@@ -22,4 +22,4 @@ done
 args=()
 for c in "${crates[@]}"; do args+=(-p "$c"); done
 CLIPPY_CONF_DIR=$ROOT/scripts/wasm cargo clippy -q --target wasm32-unknown-unknown --no-default-features \
-  "${args[@]}" --lib -- -D clippy::disallowed_methods
+  "${args[@]}" --lib -- -D warnings -D clippy::disallowed_methods
