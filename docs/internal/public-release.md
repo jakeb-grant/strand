@@ -108,7 +108,8 @@ Read 2026-12-24. What each read found and what was done about it is in
       here, the commits show it, and it needs no statement
 - [x] What it needs to run (compositors, libraries) is in the README
 - [x] A looping clip at the top of the README (2026-12-25): the shell
-      the guide builds, in use (`scripts/site/readme-clip.sh`)
+      the guide builds, in use; since 2026-12-28 the gallery's four
+      shells (`scripts/site/readme-loop.sh`)
 - [x] The README and the installer say what to do after installing
 - [x] A gallery of whole shells to copy (2026-12-25): `examples/` holds
       four, the maintainer's own shell among them, and the site's

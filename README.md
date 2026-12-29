@@ -9,13 +9,12 @@ follows.
 [Guide](https://strand.jacobgrant.dev/guide/index.html) ·
 [Playground](https://strand.jacobgrant.dev/playground.html)
 
-![The shell the guide builds, in use: the workspace changes, the launcher filters its list, the control centre opens and the volume moves, the accent colour changes and everything follows, a notification arrives](docs/images/shell.gif)
+[![Four shells in use, one after another: a pill at the top of the screen opens into a launcher that filters as you type; a drawer slides out of a side rail; a poster of the time rearranges as the workspace changes; a desktop takes its colours from each wallpaper picked](docs/images/shells.webp)](https://strand.jacobgrant.dev)
 
-That is the shell you build in the
-[guide](https://strand.jacobgrant.dev/guide/index.html).
-[The gallery](https://strand.jacobgrant.dev/gallery.html) has four
-complete shells to copy, from [`examples/`](examples), and films of them
-in use:
+All four are complete shells to copy from [`examples/`](examples), and
+[the gallery](https://strand.jacobgrant.dev/gallery.html) has a longer
+film of each. The [guide](https://strand.jacobgrant.dev/guide/index.html)
+takes you through building your own.
 
 | [![A dark glass launcher over dunes, open on a playing song](site/assets/gallery/island-small.jpg)](https://strand.jacobgrant.dev/gallery.html#island) | [![A desktop with a dock and two windows over a bright wallpaper](site/assets/gallery/desktop-small.jpg)](https://strand.jacobgrant.dev/gallery.html#desktop) |
 |---|---|
