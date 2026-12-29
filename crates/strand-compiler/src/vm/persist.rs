@@ -54,23 +54,42 @@ pub fn decode_bytes_dropping(types: &TypeTable, ty: &Ty, bytes: &[u8]) -> Option
 /// have fails the field, as a bad value does, the message naming where
 /// it is (`mons[0]: unknown field "scael"`).
 pub fn decode_item(types: &TypeTable, ty: &Ty, item: &toml_edit::Item) -> Result<Value, String> {
+    item_in(types, ty, item, true)
+}
+
+/// (review) Whether [`decode_item`] reads `item`, or why not, making none of
+/// the defaults a record's missing fields take: of a type that holds itself
+/// many times over they are more than memory holds, and `strand check` reads
+/// configs nobody has run.
+pub fn fits_item(types: &TypeTable, ty: &Ty, item: &toml_edit::Item) -> Result<(), String> {
+    item_in(types, ty, item, false).map(drop)
+}
+
+/// [`decode_item`]; `fill`: a record's missing fields take their defaults,
+/// else null.
+fn item_in(
+    types: &TypeTable,
+    ty: &Ty,
+    item: &toml_edit::Item,
+    fill: bool,
+) -> Result<Value, String> {
     match (ty.non_null(), item) {
         (Ty::Dict(k, v), toml_edit::Item::Table(t)) => decode_entries(
             types,
             k,
-            t.iter().map(|(key, i)| (key, decode_item(types, v, i))),
+            t.iter().map(|(key, i)| (key, item_in(types, v, i, fill))),
         ),
-        (Ty::Record(r), toml_edit::Item::Table(t)) => decode_record(types, *r, t),
+        (Ty::Record(r), toml_edit::Item::Table(t)) => decode_record(types, *r, t, fill),
         (Ty::List(e, _), toml_edit::Item::ArrayOfTables(a)) => Ok(Value::list(
             a.iter()
                 .enumerate()
                 .map(|(i, t)| {
                     match e.non_null() {
-                        Ty::Record(r) => decode_record(types, *r, t),
+                        Ty::Record(r) => decode_record(types, *r, t, fill),
                         Ty::Dict(k, v) => decode_entries(
                             types,
                             k,
-                            t.iter().map(|(key, i)| (key, decode_item(types, v, i))),
+                            t.iter().map(|(key, i)| (key, item_in(types, v, i, fill))),
                         ),
                         _ => Err(format!("expected {}", types.show(e))),
                     }
@@ -79,7 +98,7 @@ pub fn decode_item(types: &TypeTable, ty: &Ty, item: &toml_edit::Item) -> Result
                 .collect::<Result<_, _>>()?,
         )),
         _ => match item.as_value() {
-            Some(v) => decode_toml(types, ty, v),
+            Some(v) => decode_toml(types, ty, v, fill),
             None if matches!(ty, Ty::Optional(_)) => Ok(Value::Null),
             None => Err(format!("expected {}", types.show(ty))),
         },
@@ -93,6 +112,7 @@ fn decode_record(
     types: &TypeTable,
     r: crate::ty::RecordId,
     t: &dyn toml_edit::TableLike,
+    fill: bool,
 ) -> Result<Value, String> {
     let def = types.record(r);
     if let Some((key, _)) = t.iter().find(|(key, _)| def.field(key).is_none()) {
@@ -101,11 +121,12 @@ fn decode_record(
     let mut fields = Vec::with_capacity(def.fields.len());
     for f in &def.fields {
         fields.push(match t.get(&f.name) {
-            Some(i) => decode_item(types, &f.ty, i).map_err(|m| match m.starts_with('[') {
+            Some(i) => item_in(types, &f.ty, i, fill).map_err(|m| match m.starts_with('[') {
                 true => format!("{}{m}", f.name),
                 false => format!("{}: {m}", f.name),
             })?,
-            None => super::builtins::default_of(types, &f.ty),
+            None if fill => super::builtins::default_of(types, &f.ty),
+            None => Value::Null,
         });
     }
     Ok(Value::record(r, fields))
@@ -130,7 +151,7 @@ fn decode_entries<'a>(
     entries: impl Iterator<Item = (&'a str, Result<Value, String>)>,
 ) -> Result<Value, String> {
     let mut out: Vec<(Value, Value)> = Vec::new();
-    let mut texts: Vec<&str> = Vec::new();
+    let mut texts: std::collections::HashMap<String, &str> = Default::default();
     for (text, value) in entries {
         let key = match key_text(types, k, text, &mut Dropped::default()) {
             Some(Some(key)) => key,
@@ -143,23 +164,27 @@ fn decode_entries<'a>(
             }
         };
         let value = value.map_err(|m| format!("{text:?}: {m}"))?;
-        if let Some(i) = out
-            .iter()
-            .position(|(o, _)| super::value::key_cmp(o, &key).is_eq())
+        // By the text it is written as, one for each key.
+        if let Some(name) = key_string(types, k, &key)
+            && let Some(first) = texts.insert(name, text)
         {
-            return Err(format!("key {text:?}: the same key as {:?}", texts[i]));
+            return Err(format!("key {text:?}: the same key as {first:?}"));
         }
         out.push((key, value));
-        texts.push(text);
     }
     Ok(Value::Dict(std::rc::Rc::new(Dict::from_entries(out))))
 }
 
-fn decode_toml(types: &TypeTable, ty: &Ty, v: &toml_edit::Value) -> Result<Value, String> {
+fn decode_toml(
+    types: &TypeTable,
+    ty: &Ty,
+    v: &toml_edit::Value,
+    fill: bool,
+) -> Result<Value, String> {
     use toml_edit::Value as T;
     let want = || format!("expected {}", types.show(ty));
     Ok(match (ty, v) {
-        (Ty::Optional(t), v) => decode_toml(types, t, v)?,
+        (Ty::Optional(t), v) => decode_toml(types, t, v, fill)?,
         (Ty::Prim(p), v) => match (p, v) {
             (Prim::Bool, T::Boolean(b)) => Value::Bool(*b.value()),
             (Prim::Text | Prim::Path | Prim::Font, T::String(s)) => Value::text(s.value().as_str()),
@@ -186,15 +211,17 @@ fn decode_toml(types: &TypeTable, ty: &Ty, v: &toml_edit::Value) -> Result<Value
         (Ty::List(t, _), T::Array(a)) => Value::list(
             a.iter()
                 .enumerate()
-                .map(|(i, x)| decode_toml(types, t, x).map_err(|m| at_index(i, m)))
+                .map(|(i, x)| decode_toml(types, t, x, fill).map_err(|m| at_index(i, m)))
                 .collect::<Result<_, _>>()?,
         ),
-        (Ty::Record(r), T::InlineTable(t)) => decode_record(types, *r, t)?,
+        (Ty::Record(r), T::InlineTable(t)) => decode_record(types, *r, t, fill)?,
         // (dictionary) An inline table, `{ "DP-1" = "…" }`.
         (Ty::Dict(k, t), T::InlineTable(table)) => decode_entries(
             types,
             k,
-            table.iter().map(|(key, x)| (key, decode_toml(types, t, x))),
+            table
+                .iter()
+                .map(|(key, x)| (key, decode_toml(types, t, x, fill))),
         )?,
         _ => return Err(want()),
     })

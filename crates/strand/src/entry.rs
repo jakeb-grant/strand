@@ -242,8 +242,20 @@ fn one_shot(cmd: &str) -> Option<OneShot> {
     })
 }
 
+/// (review) A program started by one that ignores its children's ends (a
+/// session script, some launchers) ignores them too, and the kernel then
+/// keeps no exit status: every action's command failed with "No child
+/// processes".
+fn wait_for_children() {
+    // SAFETY: `SIG_DFL` runs no code of ours, and no other thread runs yet.
+    unsafe {
+        libc::signal(libc::SIGCHLD, libc::SIG_DFL);
+    }
+}
+
 /// `main`'s body: the idle hooks, then the command line.
 pub fn main() -> ExitCode {
+    wait_for_children();
     // (proc-keeper) The keeper strand starts for its actions' output, before
     // anything else.
     if std::env::args_os()
@@ -291,6 +303,13 @@ pub fn main() -> ExitCode {
     if let Some(tool) = args.first().and_then(|a| tool(a)) {
         let color = std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
         let style = if color { Style::Color } else { Style::Plain };
+        // (review) These read a config that may be a stranger's.
+        strand_core::limits::hold(if args[0] == "fmt" {
+            "strand fmt"
+        } else {
+            "strand check"
+        });
+        let _work = strand_core::limits::working();
         let (text, ok) = tool(&args[1..], style);
         to_stderr(&text);
         return if ok {
@@ -459,6 +478,34 @@ mod tests {
         assert_eq!(help_asked(&os(&["set", "a.b", "--help"])), None);
         assert_eq!(help_asked(&os(&["frobnicate", "--help"])), None);
         assert_eq!(help_asked(&os(&["--help"])), None);
+    }
+
+    /// (review) Started with its children's ends ignored, it hears of them
+    /// all the same. In a process of its own: this test runs itself again.
+    #[test]
+    fn a_childs_end_is_heard_whoever_started_strand() {
+        if std::env::var_os("STRAND_SIGCHLD_CASE").is_some() {
+            // SAFETY: only this process's own handling of the signal.
+            unsafe { libc::signal(libc::SIGCHLD, libc::SIG_IGN) };
+            assert!(std::process::Command::new("true").status().is_err());
+            wait_for_children();
+            assert!(
+                std::process::Command::new("true")
+                    .status()
+                    .is_ok_and(|s| s.success())
+            );
+            return;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "entry::tests::a_childs_end_is_heard_whoever_started_strand",
+            ])
+            .env("STRAND_SIGCHLD_CASE", "1")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"));
     }
 
     #[test]

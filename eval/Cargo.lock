@@ -2090,6 +2090,7 @@ name = "strand-core"
 version = "0.2.0"
 dependencies = [
  "foldhash",
+ "rustix",
  "serde_json",
  "slotmap",
  "toml_edit",

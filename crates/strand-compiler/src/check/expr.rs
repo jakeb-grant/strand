@@ -2229,7 +2229,10 @@ impl<'a> Checker<'a> {
             }
             filled[i] = true;
             let want = p.ty.clone();
-            let v = if channels && !matches!(a.kind, ArgKind::From(_)) || !channels {
+            let mut given = self.given.iter().rev();
+            let v = if let Some((_, v)) = given.find(|(e, _)| std::ptr::eq(*e, &a.value)) {
+                v.clone()
+            } else if channels && !matches!(a.kind, ArgKind::From(_)) || !channels {
                 self.expr(&a.value, Some(&want))
             } else {
                 // The `from` colour itself does not see the channels.
@@ -2981,16 +2984,25 @@ impl<'a> Checker<'a> {
             .iter()
             .find(|a| matches!(&a.kind, ArgKind::Named(n) if n.name == "init"))
             .or_else(|| args.iter().find(|a| a.kind == ArgKind::Positional));
-        // `init`'s type, its diagnostics rolled back: the call checks it.
+        let before = self.given.len();
         let u = match init {
+            // (review) Checked once, here, and given to the call: checked
+            // again there, one `reduce` in another's `init` doubled the work.
+            Some(a) if !takes_type(&a.value) => {
+                let h = self.expr(&a.value, None);
+                let ty = h.ty.clone();
+                self.given.push((&a.value, h));
+                ty
+            }
+            // `0` or `[]`, which takes its type from the parameter: its
+            // diagnostics rolled back, the call checks it.
             Some(a) => {
                 let mark = (self.diags.len(), self.refs.len());
                 let reported = self.reported.clone();
                 let suggestions = self.suggestions_left.clone();
                 self.speculating += 1;
                 // A whole number is an `int` here, as `state n = 0` is.
-                let whole =
-                    matches!(&a.value.kind, ast::ExprKind::Number(_)) && takes_type(&a.value);
+                let whole = matches!(&a.value.kind, ast::ExprKind::Number(_));
                 let h = self.expr(&a.value, whole.then_some(&Ty::INT));
                 self.speculating -= 1;
                 self.diags.truncate(mark.0);
@@ -3033,6 +3045,7 @@ impl<'a> Checker<'a> {
             vec![sig(&u)]
         };
         let (_, out, ret) = self.call_overloads(&sigs, args, label, span);
+        self.given.truncate(before);
         (out, ret)
     }
 

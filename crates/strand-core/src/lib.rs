@@ -45,6 +45,8 @@ mod events;
 pub mod flight;
 pub mod ipc;
 pub mod keyed;
+#[cfg(not(target_family = "wasm"))]
+pub mod limits;
 mod order;
 pub mod persist;
 pub mod rate;

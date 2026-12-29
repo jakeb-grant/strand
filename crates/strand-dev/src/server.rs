@@ -257,6 +257,8 @@ impl Server<'_> {
                     continue;
                 },
             };
+            // (review) What one message asks for is bounded (`strand-dev lsp`).
+            let _work = strand_core::limits::working();
             match msg {
                 Message::Request(req) => {
                     if self.conn.handle_shutdown(&req)? {
@@ -382,6 +384,7 @@ impl Server<'_> {
 
     /// Publishes the configs waiting for the debounce.
     fn flush(&mut self) -> Result<()> {
+        let _work = strand_core::limits::working();
         self.deadline = None;
         let keys: Vec<ConfigKey> = self.dirty.drain().collect();
         for k in keys {

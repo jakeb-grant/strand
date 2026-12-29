@@ -296,7 +296,10 @@ No Strand dependency:
   strand-core             the reactive graph; its `ipc` (serde_json) is shared by
                           strand, strand-services and strand-dev; its `command`
                           (which program a command runs past `stdbuf`/`env`) by
-                          strand-compiler's `permit exec` and the runtimes' headlines
+                          strand-compiler's `permit exec` and the runtimes' headlines;
+                          its `limits` (memory and processor time) hold `strand check`,
+                          `strand fmt` and `strand-dev lsp`, which read configs nobody
+                          has trusted yet
   strand-watch            EventSink, CompositorEvent; portal follow
   strand-fuzzy            nucleo's matcher wrapped
   strand-icons            the icon theme lookup

@@ -637,7 +637,7 @@ proof  = "read"
 [[claim]]
 page   = "site/tools/editor.md"
 text   = "The language server is `strand-dev lsp`."
-source = ['crates/strand-dev/src/main.rs "Some("lsp") => match strand_dev::run_stdio() {"']
+source = ['crates/strand-dev/src/main.rs "match strand_dev::run_stdio() {"']
 proof  = "crates/strand-dev/tests/lsp.rs::the_binary_serves_stdio"
 
 [[claim]]
@@ -3735,7 +3735,7 @@ proof  = "crates/strand-compiler/src/vm/persist.rs::records_read_from_sections_a
 [[claim]]
 page   = "site/how-to/settings-file.md"
 text   = "A field you leave out of a record is its default"
-source = ['docs/spec.md "default. A key the record does not have is a bad value, so a typo"', 'crates/strand-compiler/src/vm/persist.rs "None => super::builtins::default_of(types, &f.ty),"']
+source = ['docs/spec.md "default. A key the record does not have is a bad value, so a typo"', 'crates/strand-compiler/src/vm/persist.rs "None if fill => super::builtins::default_of(types, &f.ty),"']
 proof  = "crates/strand-compiler/src/vm/persist.rs::records_read_from_sections_and_arrays_of_tables"
 
 [[claim]]
@@ -3765,7 +3765,7 @@ proof  = "crates/strand-core/tests/settings.rs::a_header_above_the_first_table_s
 [[claim]]
 page   = "site/help/troubleshooting.md"
 text   = "TOML table, and one bad entry keeps the whole field as it was, with a"
-source = ['docs/spec.md "that does not fit) keeps the whole field"', 'crates/strand-compiler/src/vm/persist.rs "the same key as {:?}"']
+source = ['docs/spec.md "that does not fit) keeps the whole field"', 'crates/strand-compiler/src/vm/persist.rs "the same key as {first:?}"']
 proof  = "crates/strand-compiler/tests/instantiate.rs::a_settings_dictionary_reads_a_table_and_keeps_its_last_good_value (each notice pinned)"
 
 [[claim]]

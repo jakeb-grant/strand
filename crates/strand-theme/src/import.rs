@@ -517,9 +517,19 @@ fn json_color(v: &serde_json::Value) -> Option<Color> {
     }
 }
 
+/// (review) The longest path of keys a colour is taken from, in bytes: a
+/// path is kept for each key under it, and 1 MiB holds one long key over
+/// tens of thousands.
+const MAX_PATH: usize = 1024;
+
+/// Whether `path` is one a colour is taken from ([`MAX_PATH`]).
+fn short(path: &[String]) -> bool {
+    path.iter().map(String::len).sum::<usize>() <= MAX_PATH
+}
+
 /// Every object key of the JSON document `text` (already parsed, so
-/// valid), as the path of keys leading to it, in document order: the
-/// source order serde_json's sorted maps lose.
+/// valid), as the path of keys leading to it ([`short`] ones), in document
+/// order: the source order serde_json's sorted maps lose.
 fn key_order(text: &str) -> Vec<Vec<String>> {
     let mut order = Vec::new();
     let mut path: Vec<String> = Vec::new();
@@ -562,7 +572,9 @@ fn key_order(text: &str) -> Vec<Vec<String>> {
                     let key = serde_json::from_str::<String>(&text[i..end]).unwrap_or_default();
                     path.push(key);
                     *keyed = true;
-                    order.push(path.clone());
+                    if short(&path) {
+                        order.push(path.clone());
+                    }
                 }
             }
             _ => {}
@@ -649,7 +661,9 @@ pub fn matugen(text: &str) -> Result<Partial, String> {
         }
         let mut path: Vec<String> = prefix.iter().map(|s| s.to_string()).collect();
         path.push(k.to_string());
-        extras.push((path, c));
+        if short(&path) {
+            extras.push((path, c));
+        }
     };
     // colors.<mode>.<role>
     if let Some(by_mode) = colors.get(mode).and_then(|m| m.as_object())
@@ -697,7 +711,9 @@ fn collect_tokens(
             continue;
         }
         path.push(k.clone());
-        collect_tokens(child, path, ty, out);
+        if short(path) {
+            collect_tokens(child, path, ty, out);
+        }
         path.pop();
     }
 }
@@ -718,8 +734,10 @@ const COLOUR_GROUPS: &[&str] = &[
 /// shorter path.
 fn ranked_role_of_path(path: &[String]) -> Option<(Role, (usize, usize))> {
     let words = path_words(path);
+    // No role's name has as many words.
+    let last = words.len().saturating_sub(8);
     let (i, role) =
-        (0..words.len()).find_map(|i| Some((i, Role::from_name(&words[i..].join("_"))?)))?;
+        (last..words.len()).find_map(|i| Some((i, Role::from_name(&words[i..].join("_"))?)))?;
     let others = words[..i]
         .iter()
         .filter(|w| !COLOUR_GROUPS.contains(&w.as_str()))
@@ -755,18 +773,16 @@ pub fn w3c(text: &str) -> Result<Partial, String> {
     let json: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let mut tokens = Vec::new();
     collect_tokens(&json, &mut Vec::new(), None, &mut tokens);
-    let by_path: BTreeMap<String, serde_json::Value> = tokens
-        .iter()
-        .map(|(p, v, _)| (p.join("."), v.clone()))
-        .collect();
+    let by_path: BTreeMap<String, &serde_json::Value> =
+        tokens.iter().map(|(p, v, _)| (p.join("."), v)).collect();
     let resolve = |v: &serde_json::Value| -> Option<Color> {
-        let mut v = v.clone();
+        let mut v = v;
         for _ in 0..16 {
             match v.as_str().map(str::trim) {
                 Some(s) if s.starts_with('{') && s.ends_with('}') => {
-                    v = by_path.get(&s[1..s.len() - 1])?.clone();
+                    v = by_path.get(&s[1..s.len() - 1])?;
                 }
-                _ => return json_color(&v),
+                _ => return json_color(v),
             }
         }
         None
@@ -841,5 +857,49 @@ mod tests {
         assert_eq!(yaml_get(&p, "system").unwrap(), "base16");
         let keys: Vec<&str> = p.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(keys, ["system", "base00", "base01"]);
+    }
+
+    /// The most memory this process has held, in MiB.
+    #[cfg(target_os = "linux")]
+    fn peak() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find(|l| l.starts_with("VmHWM:")).unwrap();
+        let kb: u64 = line.split_whitespace().nth(1).unwrap().parse().unwrap();
+        kb >> 10
+    }
+
+    /// (review) A theme file of 1 MiB can hold one long key over many short
+    /// ones, and every key's path was kept whole: 42 GB.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_long_group_of_many_keys_is_not_copied_for_each() {
+        let colour = r##"{"$value":"#ff0000","$type":"color"}"##;
+        let keys: Vec<String> = (0..8_000).map(|i| format!("\"{i}\":0")).collect();
+        let text = format!(
+            r#"{{"color":{{"accent":{colour},"mine":{colour}}},"{}":{{{}}}}}"#,
+            "x".repeat(200_000),
+            keys.join(",")
+        );
+        let before = peak();
+        let p = w3c(&text).unwrap();
+        assert!(
+            peak() < before + 100,
+            "{before} MiB before, {} after",
+            peak()
+        );
+        assert_eq!(p.extras.len(), 2, "{:?}", p.extras);
+    }
+
+    /// (review) A key of many words was tried as a role from each of them on,
+    /// the rest of it joined anew.
+    #[test]
+    fn a_key_of_many_words_is_no_role() {
+        let text = format!(
+            r##"{{"color":{{"accent":{{"$value":"#ff0000"}}}},"{}a":{{"$value":"#ffffff"}}}}"##,
+            "a-".repeat(250_000)
+        );
+        let at = std::time::Instant::now();
+        w3c(&text).unwrap();
+        assert!(at.elapsed().as_secs() < 10, "{:?}", at.elapsed());
     }
 }

@@ -82,10 +82,15 @@ fn unescape(raw: &str) -> String {
             Some('0') => out.push('\0'),
             Some('u') => {
                 let rest = chars.as_str();
+                // (review) The `}` is looked for no further than the digits
+                // go, or each `\u{` without one read the rest of the text.
                 let decoded = rest
                     .strip_prefix('{')
-                    .and_then(|r| r.split_once('}'))
-                    .and_then(|(hex, _)| u32::from_str_radix(hex, 16).ok().map(|v| (hex.len(), v)))
+                    .and_then(|r| {
+                        let end = r.find(|c: char| !c.is_ascii_hexdigit())?;
+                        r[end..].starts_with('}').then(|| &r[..end])
+                    })
+                    .and_then(|hex| u32::from_str_radix(hex, 16).ok().map(|v| (hex.len(), v)))
                     .and_then(|(len, v)| char::from_u32(v).map(|c| (len, c)));
                 match decoded {
                     Some((len, ch)) => {
@@ -1201,5 +1206,9 @@ mod tests {
     fn escapes() {
         assert_eq!(unescape(r#""a\"b\n\u{2039}""#), "a\"b\n‹");
         assert_eq!(unescape(r#""bad \u{zz}""#), "bad u{zz}");
+        // (review) Each looked for its `}` to the end of the text: over a
+        // minute for these.
+        let open = r"\u{1".repeat(200_000);
+        assert_eq!(unescape(&format!("\"{open}\"")), "u{1".repeat(200_000));
     }
 }

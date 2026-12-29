@@ -583,6 +583,9 @@ pub(crate) struct Checker<'a> {
     pub inferred: HashSet<DefId>,
     /// Overload attempts in progress ([`Checker::call_overloads`]).
     pub speculating: u32,
+    /// (review) Arguments checked before the call they are in, to learn
+    /// their type ([`Checker::reduce_call`]): the call takes them as they are.
+    pub given: Vec<(&'a ast::Expr, hir::Expr)>,
     /// Diagnostics and references of declarations first checked during an
     /// overload attempt: they belong to the declaration, not the attempt,
     /// so a failed attempt does not drop them.
@@ -686,6 +689,7 @@ impl<'a> Checker<'a> {
             new_param_pins: HashMap::new(),
             inferred: HashSet::new(),
             speculating: 0,
+            given: Vec::new(),
             kept: Vec::new(),
             kept_refs: Vec::new(),
             let_colours: Vec::new(),

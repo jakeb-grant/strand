@@ -66,11 +66,20 @@ impl Dict {
     /// with one key the later wins (a literal's computed keys, a store
     /// edited by hand).
     pub fn from_entries(entries: impl IntoIterator<Item = (Value, Value)>) -> Self {
-        let mut d = Dict::default();
-        for (k, v) in entries {
-            d.insert(k, v);
-        }
-        d
+        // Sorted once: put in one at a time, many out of order take the
+        // square of their number.
+        let mut entries: Vec<(Value, Value)> =
+            entries.into_iter().map(|(k, v)| (dict_key(k), v)).collect();
+        entries.sort_by(|(a, _), (b, _)| key_cmp(a, b));
+        // Of two with one key, the later.
+        entries.dedup_by(|later, kept| {
+            let same = key_cmp(&later.0, &kept.0).is_eq();
+            if same {
+                std::mem::swap(later, kept);
+            }
+            same
+        });
+        Dict { entries }
     }
 
     /// The entries, in key order.

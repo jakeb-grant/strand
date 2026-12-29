@@ -16,13 +16,17 @@ fn main() -> ExitCode {
             println!("strand-dev {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Some("lsp") => match strand_dev::run_stdio() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("strand-dev lsp: {e}");
-                ExitCode::FAILURE
+        Some("lsp") => {
+            // (review) An editor opens a config before anyone trusts it.
+            strand_core::limits::hold("strand-dev lsp");
+            match strand_dev::run_stdio() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("strand-dev lsp: {e}");
+                    ExitCode::FAILURE
+                }
             }
-        },
+        }
         Some("reference") => reference(std::env::args().nth(2)),
         Some("inspect") => {
             match strand_dev::inspect::run(std::env::args_os().nth(2).map(Into::into)) {

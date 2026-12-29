@@ -10,7 +10,7 @@
 //! first write. A file that cannot be read, or is not TOML, is an error:
 //! the shell takes nothing from it (every field keeps its last good
 //! value) and never writes it. A field whose value does not read as its
-//! type (`persist::decode_item`, the shell's own decoder: a wrong type,
+//! type (`persist::fits_item`, the shell's own decoder: a wrong type,
 //! a key a record does not have, a dictionary key that does not read)
 //! is a warning, as the shell keeps that field's last good value and
 //! loads the rest; so is a key no declaration of the file has, which the
@@ -22,6 +22,7 @@
 //! `strand check` runs it, like [`super::paths::check`]; the TOML files
 //! join the source map so the report shows their lines.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -33,7 +34,7 @@ use crate::hir::{self, Node, StateInit};
 use crate::source::FileId;
 use crate::syntax::Span;
 use crate::ty::{Ty, TypeTable};
-use crate::vm::persist::{decode_item, key_text};
+use crate::vm::persist::{fits_item, key_text};
 
 /// One `state x from "file.toml" { … }`.
 struct Decl<'a> {
@@ -153,6 +154,12 @@ fn nodes<'a>(program: &'a hir::Program, ns: &'a [Node], out: &mut Vec<Decl<'a>>)
     }
 }
 
+/// (review) The most wrong values told of one field, the most keys no
+/// declaration has, and the most wrong values of a file: a file of nothing
+/// else is told of all the same.
+const MOST: usize = 20;
+const MOST_IN_FILE: usize = 200;
+
 /// Settings files larger than this are not read by the check.
 const MAX_SETTINGS_BYTES: u64 = 16 << 20;
 
@@ -208,20 +215,22 @@ fn check_file(
         }
     };
     let root = doc.as_table();
-    let mut said: Vec<(String, String)> = Vec::new();
+    let mut said: HashSet<(&str, String)> = HashSet::new();
     for d in decls {
         for f in d.fields {
             let Some((key, item)) = root.get_key_value(&f.name) else {
                 continue;
             };
+            if said.len() >= MOST_IN_FILE {
+                break;
+            }
             let mut found = Vec::new();
             faults(types, &f.ty, item, "", &mut found);
             for (at, why) in found {
                 // Two declarations of one file, one report.
-                if said.iter().any(|s| s.0 == f.name && s.1 == why) {
+                if !said.insert((&f.name, why.clone())) {
                     continue;
                 }
-                said.push((f.name.clone(), why.clone()));
                 let at = at.or_else(|| key.span()).or_else(|| item.span());
                 out.push(
                     Diagnostic::warning(
@@ -247,10 +256,9 @@ fn check_file(
         .iter()
         .flat_map(|d| d.fields.iter().map(|f| f.name.as_str()))
         .collect();
-    for (k, _) in root.iter() {
-        if names.contains(&k) {
-            continue;
-        }
+    let declared: HashSet<&str> = names.iter().copied().collect();
+    let unknown = root.iter().filter(|(k, _)| !declared.contains(k));
+    for (k, _) in unknown.take(MOST) {
         let at = root
             .key(k)
             .and_then(toml_edit::Key::span)
@@ -306,7 +314,7 @@ fn faults(
     at: &str,
     out: &mut Vec<(Option<Range<usize>>, String)>,
 ) {
-    let Err(why) = decode_item(types, ty, item) else {
+    let Err(why) = fits_item(types, ty, item) else {
         return;
     };
     let before = out.len();
@@ -315,6 +323,9 @@ fn faults(
             if let Some(t) = item.as_table_like() {
                 let def = types.record(*r);
                 for (k, child) in t.iter() {
+                    if out.len() >= MOST {
+                        break;
+                    }
                     let key = t.get_key_value(k).and_then(|(key, _)| key.span());
                     match def.field(k) {
                         // A key the record does not have.
@@ -336,6 +347,9 @@ fn faults(
         Ty::Dict(k, v) => {
             if let Some(t) = item.as_table_like() {
                 for (text, child) in t.iter() {
+                    if out.len() >= MOST {
+                        break;
+                    }
                     let key = t.get_key_value(text).and_then(|(key, _)| key.span());
                     let reads = matches!(
                         key_text(types, k, text, &mut Default::default()),
@@ -353,7 +367,7 @@ fn faults(
                     // read as the dictionary.
                     let mut one = toml_edit::Table::new();
                     one.insert(text, child.clone());
-                    if let Err(m) = decode_item(types, ty, &toml_edit::Item::Table(one)) {
+                    if let Err(m) = fits_item(types, ty, &toml_edit::Item::Table(one)) {
                         out.push((key.or_else(|| child.span()), joined(at, &m)));
                     }
                 }
@@ -374,6 +388,9 @@ fn faults(
                 },
             };
             for (i, el) in elems.iter().enumerate() {
+                if out.len() >= MOST {
+                    break;
+                }
                 let n = out.len();
                 faults(types, e, el, &joined(at, &format!("[{i}]")), out);
                 if out.len() > n && out[n].0.is_none() {
@@ -587,5 +604,30 @@ mod tests {
             [("check::settings_unknown_key", 1)]
         );
         assert!(got[0].2.contains("`compat` is not a setting of `mons`"));
+    }
+
+    /// (review) A record's fields that are not written take their defaults,
+    /// and a type may hold itself many times over: twelve times, nine deep,
+    /// was five thousand million values. A settings file is only checked
+    /// here, so none is made.
+    #[test]
+    fn a_type_that_holds_itself_costs_no_defaults() {
+        let fields: Vec<String> = (0..12).map(|i| format!("f{i}: A")).collect();
+        let src = format!(
+            "type A {{ {} }}\nstate s from \"s.toml\" {{ x: [A] = [] }}\n",
+            fields.join("; ")
+        );
+        assert_eq!(checked(&src, Some("x = [{}]\n")), vec![]);
+    }
+
+    /// (review) Each wrong value was compared with every one before it. What
+    /// is said stops at [`MOST`] for a field.
+    #[test]
+    fn a_file_of_wrong_values_is_told_of_briefly() {
+        let toml = format!("x = [{}]\n", "1,".repeat(500_000));
+        let at = std::time::Instant::now();
+        let said = checked("state s from \"s.toml\" { x: [text] = [] }\n", Some(&toml));
+        assert_eq!(said.len(), MOST);
+        assert!(at.elapsed().as_secs() < 30, "{:?}", at.elapsed());
     }
 }

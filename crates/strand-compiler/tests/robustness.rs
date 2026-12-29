@@ -581,6 +581,23 @@ fn nested_overloaded_calls_stay_cheap() {
     gate(elapsed, Duration::from_secs(2), "nested overloaded calls");
 }
 
+/// (review) `reduce` learns its `init`'s type before it checks the call, so
+/// one in another's `init` was checked twice at each level: 40 of them, a
+/// line of a kilobyte, never ended.
+#[test]
+fn nested_reduce_calls_stay_cheap() {
+    let mut x = String::from("0");
+    for _ in 0..60 {
+        x = format!("[0].reduce({x}, (a, b) => a + b)");
+    }
+    let (map, _) = SourceMap::single("deep.strand", format!("let t = {x}\n"));
+    let started = Instant::now();
+    let out = strand_compiler::compile(&map);
+    let elapsed = started.elapsed();
+    assert_eq!(out.errors(), 0, "{:?}", out.diagnostics.first());
+    gate(elapsed, Duration::from_secs(2), "nested reduce calls");
+}
+
 /// Components whose parameters are inferred from callers are ordered in
 /// linear time: a chain of 3,000 (each calling the next) checks about as
 /// fast as the same chain with typed parameters.

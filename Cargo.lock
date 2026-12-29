@@ -3053,6 +3053,7 @@ dependencies = [
  "criterion",
  "foldhash",
  "proptest",
+ "rustix",
  "serde_json",
  "slotmap",
  "strand-test-support",
