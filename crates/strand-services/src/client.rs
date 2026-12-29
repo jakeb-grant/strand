@@ -187,9 +187,9 @@ static LOST: AtomicBool = AtomicBool::new(false);
 static UNSTARTED: AtomicBool = AtomicBool::new(false);
 
 /// (final-review) Whether the thread the services share is gone though the
-/// shell did not end it, or never started. A service's own panic ends that service alone; with
-/// the thread, nothing answers any more, the password check included (the
-/// lock's guard asks, and shows its fallback).
+/// shell did not end it, or never started. A service's own panic ends that
+/// service alone; with the thread, nothing answers any more, the password
+/// check included (the lock's guard asks, and shows its fallback).
 pub fn services_lost() -> bool {
     LOST.load(Ordering::Acquire) || UNSTARTED.load(Ordering::Acquire)
 }
@@ -2835,28 +2835,12 @@ mod tests {
     use super::*;
 
     /// (final-review) A shared thread that ends as it should is not lost; one
-    /// a panic ends is.
+    /// a panic ends is, and ends alone: what the services held is dropped
+    /// inside the runtime, since a D-Bus connection spawns its cleanup there,
+    /// and outside it a second panic ended the whole process. One test, in
+    /// this order: `LOST` is the process's.
     #[test]
-    fn a_shared_thread_that_panics_is_lost() {
-        let end = |job: Option<Job>| {
-            let mut shared = Shared::start().unwrap();
-            if let Some(job) = job {
-                assert!(shared.spawn(job));
-            } else {
-                shared.jobs.take();
-            }
-            let _ = shared.thread.take().unwrap().join();
-            services_lost()
-        };
-        assert!(!end(None));
-        assert!(end(Some(Box::new(|| panic!("a job's own")))));
-    }
-
-    /// (final-review) What the services held is dropped inside the runtime
-    /// when a panic ends their thread: a D-Bus connection spawns its cleanup
-    /// there, and outside it a second panic ended the whole process.
-    #[test]
-    fn a_shared_thread_that_panics_ends_alone() {
+    fn a_shared_thread_that_panics_is_lost_and_ends_alone() {
         struct Connection(std::sync::mpsc::Sender<()>);
         impl Drop for Connection {
             fn drop(&mut self) {
@@ -2864,19 +2848,25 @@ mod tests {
                 let _ = self.0.send(());
             }
         }
-        let mut shared = Shared::start().unwrap();
-        let (dropped_tx, dropped) = std::sync::mpsc::channel();
-        assert!(shared.spawn(Box::new(move || {
-            let held = Connection(dropped_tx);
-            Box::pin(async move {
-                let _held = held;
-                std::future::pending::<()>().await
-            })
-        })));
-        assert!(shared.spawn(Box::new(|| panic!("a job's own"))));
-        let _ = shared.thread.take().unwrap().join();
-        assert!(dropped.try_recv().is_ok());
-        assert!(services_lost());
+        for panics in [false, true] {
+            let mut shared = Shared::start().unwrap();
+            let (dropped_tx, dropped) = std::sync::mpsc::channel();
+            assert!(shared.spawn(Box::new(move || {
+                let held = Connection(dropped_tx);
+                Box::pin(async move {
+                    let _held = held;
+                    std::future::pending::<()>().await
+                })
+            })));
+            if panics {
+                assert!(shared.spawn(Box::new(|| panic!("a job's own"))));
+            } else {
+                shared.jobs.take();
+            }
+            let _ = shared.thread.take().unwrap().join();
+            assert!(dropped.try_recv().is_ok(), "panics: {panics}");
+            assert_eq!(services_lost(), panics);
+        }
     }
 
     /// (audit-runtime-bound) Blocking work still running on the shared
