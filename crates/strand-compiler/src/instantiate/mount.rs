@@ -4805,9 +4805,10 @@ impl Ctx {
                 let waits = debounce.map(|d| (d, self.clone(), env.clone()));
                 self.probe(rt, id, move |rt| {
                     tracks(rt).is_ok()
-                        && waits
-                            .as_ref()
-                            .is_none_or(|(d, ctx, e)| ctx.eval(rt, *d, e).is_ok())
+                        && waits.as_ref().is_none_or(|(d, ctx, e)| {
+                            // As the timer reads it: a negative one is none.
+                            ctx.eval(rt, *d, e).is_ok_and(|d| d.as_duration().is_some())
+                        })
                 });
                 let weak = Rc::downgrade(self);
                 rt.on_cleanup(move || {

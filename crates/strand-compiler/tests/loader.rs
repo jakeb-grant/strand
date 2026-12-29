@@ -432,3 +432,30 @@ fn a_second_declaration_that_makes_a_use_ambiguous_is_held_back() {
     assert_eq!(both, [b, c]);
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// (review) A config folder emptied to be filled again leaves the last good
+/// config in the cache, and the cache is closed to other users.
+#[cfg(unix)]
+#[test]
+fn an_emptied_folder_does_not_replace_the_last_good_config() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let d = dir("emptied");
+    let bar = write(&d, "bar.strand", BAR);
+    let clock = write(&d, "clock.strand", CLOCK);
+    let mut l = loader(&d);
+    assert!(l.boot().build.is_some());
+    l.store_cache();
+    let first = cached_manifest(&d);
+    for e in std::fs::read_dir(d.join("cache")).unwrap() {
+        let mode = e.unwrap().metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+    for p in [&bar, &clock] {
+        std::fs::remove_file(p).unwrap();
+    }
+    l.changed([(bar, false), (clock, false)]);
+    l.store_cache();
+    assert!(l.cache_error().is_none(), "{:?}", l.cache_error());
+    assert_eq!(cached_manifest(&d), first);
+    let _ = std::fs::remove_dir_all(d);
+}

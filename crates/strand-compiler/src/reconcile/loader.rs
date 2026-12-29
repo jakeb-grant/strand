@@ -665,7 +665,11 @@ impl Loader {
         if !std::mem::take(&mut self.unstored) {
             return;
         }
-        if let Some(cache) = &self.cache {
+        // (review) A folder emptied to be filled again is no config to go
+        // back to: what was good before it stays.
+        if let Some(cache) = &self.cache
+            && !self.live.is_empty()
+        {
             self.cache_error = cache
                 .store(&self.live, &self.schema)
                 .err()
@@ -759,7 +763,11 @@ impl Cache {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp)?;
+        // (review) A config kept closed to others is no more open here.
+        let mut made = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut made, 0o700);
+        made.create(&tmp)?;
         let mut manifest = format!(
             "{key}\n{COMPILER_VERSION}\n{}\n",
             blake3::Hash::from(schema.fingerprint()).to_hex()

@@ -153,6 +153,9 @@ fn nodes<'a>(program: &'a hir::Program, ns: &'a [Node], out: &mut Vec<Decl<'a>>)
     }
 }
 
+/// Settings files larger than this are not read by the check.
+const MAX_SETTINGS_BYTES: u64 = 16 << 20;
+
 fn check_file(
     types: &TypeTable,
     path: &Path,
@@ -164,7 +167,9 @@ fn check_file(
         return;
     };
     let shown = path.display().to_string();
-    let text = match std::fs::read_to_string(path) {
+    // (review) The path is the config's, and a config somebody was sent is
+    // checked as it is opened in an editor.
+    let text = match super::shaders::read_bounded(path, MAX_SETTINGS_BYTES) {
         Ok(t) => t,
         // The shell starts from the defaults and writes it when a value
         // is first set.

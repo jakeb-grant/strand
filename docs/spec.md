@@ -3191,7 +3191,8 @@ new program with the running one.
    blank frame; the rest is held back with its diagnostics.
 5. **Keep the last good tree.** On error the running shell stays as it
    was. The last good sources are cached, so a config broken at boot
-   runs its last good version.
+   runs its last good version. A config directory left with no
+   `.strand` file caches nothing over them.
 
 ## 11. Settings files
 

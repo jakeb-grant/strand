@@ -2452,6 +2452,18 @@ fn a_debounce_follows_its_duration() {
     assert_eq!(shell.inst.value_of("t", "fired").unwrap(), Value::int(1));
 }
 
+/// (review) A debounce of less than no time is reported: the number is
+/// there, but it is no duration.
+#[test]
+fn a_negative_debounce_is_reported() {
+    let src = "state x = 0\nstate d = 1s\non change x after d { x += 0 }\nbar B { text \"x\" }\n";
+    let mut shell = boot(&[("t.strand", src)], dp1);
+    let before = Value::Num(-3000.0, strand_compiler::vm::Num::Ms);
+    shell.inst.set_value("t", "d", before).unwrap();
+    let u = shell.flush();
+    assert_eq!(u.errors.len(), 1, "{:?}", u.errors);
+}
+
 /// Surfaces send `show` and `hide`, their content is mounted when first
 /// shown and frozen while hidden, and the services their body reads are
 /// held only while shown.
@@ -2822,6 +2834,21 @@ fn a_frozen_component_runs_on_once_its_value_is_back() {
         shell.inst.set_value("t", "by", Value::int(good)).unwrap();
         assert_eq!(shell.flush().recovered.len(), 1, "{what}, again");
     }
+}
+
+/// (review) Two `on change` that feed each other are cut and reported as
+/// they were before a fault could be over by itself: the value they watch
+/// can be read, but it was never what failed.
+#[test]
+fn a_loop_of_changes_is_reported() {
+    let src = "state a = 0\nstate b = 0\non change a { b = a + 1 }\non change b { a = b + 1 }\nbar B { text join(\" \", a, b) }\n";
+    let mut shell = boot(&[("t.strand", src)], dp1);
+    shell.inst.set_value("t", "a", Value::int(1)).unwrap();
+    let u = shell.flush();
+    assert_eq!(u.errors.len(), 1, "{:?}", u.errors);
+    assert!(u.errors[0].to_string().contains("cycle"), "{}", u.errors[0]);
+    shell.inst.freeze(&u.errors[0]);
+    assert!(shell.at(1.0).recovered.is_empty(), "nor is it over");
 }
 
 /// (review) Two faults in one component: it runs on when both are over.

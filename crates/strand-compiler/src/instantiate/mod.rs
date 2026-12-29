@@ -2894,7 +2894,11 @@ impl Instance {
         }
         {
             let mut standing = self.ctx.standing.borrow_mut();
-            standing.retain(|e| e.source.is_none() || e.source != err.source);
+            // One a fault: (review) without a source, by where it happened.
+            standing.retain(|e| match (e.source, err.source) {
+                (None, None) => (e.scope, &e.what, e.span) != (err.scope, &err.what, err.span),
+                (a, b) => a != b,
+            });
             standing.push(err.clone());
         }
         let frozen = match err.scope {
@@ -2950,9 +2954,12 @@ impl Instance {
     }
 
     /// Whether what failed as `err` has a value now; `None` when that
-    /// cannot be asked (a handler's error, a fault only a reload ends).
+    /// cannot be asked (a handler's error, a fault only a reload ends:
+    /// (review) an `on change` cut for feeding itself has a value to read
+    /// all along, and that value was never what failed).
     fn computes(&self, err: &RuntimeError) -> Option<bool> {
-        let id = err.source.filter(|_| !err.handler)?;
+        let cut = matches!(err.error, strand_core::Error::Cycle { .. });
+        let id = err.source.filter(|_| !err.handler && !cut)?;
         let memo = self.ctx.em.borrow().bindings.get(&id).map(|b| b.memo);
         if let Some(memo) = memo {
             return Some(memo.get_untracked(&self.rt).is_ok());

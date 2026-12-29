@@ -73,27 +73,28 @@ pub const MAX_SHADER_BYTES: u64 = 1024 * 1024;
 /// compiler worker, the LSP, `strand check`). The loader, the LSP and
 /// `strand check` all read through this (m4-audit).
 pub fn read_file(path: &Path) -> Result<String, String> {
-    use std::io::Read as _;
-    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    read_bounded(path, MAX_SHADER_BYTES).map_err(|e| e.to_string())
+}
+
+/// A file a config names, read as [`read_file`] says, up to `max` bytes.
+pub(super) fn read_bounded(path: &Path, max: u64) -> std::io::Result<String> {
+    use std::io::{Error, Read as _};
+    let meta = std::fs::metadata(path)?;
     if !meta.is_file() {
-        return Err("not a regular file".into());
+        return Err(Error::other("not a regular file"));
     }
-    if meta.len() > MAX_SHADER_BYTES {
-        return Err(format!(
-            "{} bytes is larger than {MAX_SHADER_BYTES}",
-            meta.len()
-        ));
+    if meta.len() > max {
+        let len = meta.len();
+        return Err(Error::other(format!("{len} bytes is larger than {max}")));
     }
-    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
     // Bounded again: the file may grow between the stat and the read.
-    f.take(MAX_SHADER_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_SHADER_BYTES {
-        return Err(format!("larger than {MAX_SHADER_BYTES} bytes"));
+    let f = std::fs::File::open(path)?;
+    f.take(max + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(Error::other(format!("larger than {max} bytes")));
     }
-    String::from_utf8(bytes).map_err(|_| "not UTF-8".to_string())
+    String::from_utf8(bytes).map_err(|_| Error::other("not UTF-8"))
 }
 
 /// Does `program` have a `shader` node at all (so a caller can skip the

@@ -795,6 +795,33 @@ mod tests {
         assert!(report.text.contains("0 errors"), "{}", report.text);
     }
 
+    /// (review) A config somebody was sent names its settings file: one
+    /// that never ends or never answers is refused unread, since opening
+    /// the folder in an editor is enough to have it read.
+    #[test]
+    fn a_settings_path_that_is_no_file_is_refused() {
+        let t = TempDir::new();
+        let fifo = t.0.join("s.toml");
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status();
+        assert!(made.unwrap().success());
+        t.write("a.strand", "state s from \"s.toml\" { a: bool = false }\n");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let dir = t.0.clone();
+        std::thread::spawn(move || tx.send(check_dir(&dir, Style::Plain).unwrap().text));
+        let text = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the check ends");
+        assert!(text.contains("not a regular file"), "{text}");
+        let big = std::fs::File::create(t.0.join("big.toml")).unwrap();
+        big.set_len(1 << 40).unwrap();
+        t.write(
+            "a.strand",
+            "state s from \"big.toml\" { a: bool = false }\n",
+        );
+        let text = check_dir(&t.0, Style::Plain).unwrap().text;
+        assert!(text.contains("larger than"), "{text}");
+    }
+
     /// (check-settings) `strand check` reads the settings files the
     /// config declares, beside it and through a symlink, as `strand run`
     /// would: a typo'd key in a `[[profiles."a + b".mons]]` table is a
