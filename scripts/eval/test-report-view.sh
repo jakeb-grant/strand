@@ -208,6 +208,56 @@ case " ${mounts[*]} " in *":/opt/empty:ro"*) no "a directory with no file of its
 case " ${mounts[*]} " in *"$ROOT/inside"*) no "a path in the checkout was mounted" ;; *) ok "the checkout is run.sh's already" ;; esac
 grep -q "read-only at" "$DIR/err" && ok "it says what it mounted" || no "it printed nothing: $(cat "$DIR/err")"
 
+# (review) A stranger's bundle: a file at a path the image runs programs,
+# loads code or reads settings from is left out, and named.
+H=$DIR/hostile
+hostile=(/usr/local/sbin /usr/bin /opt/cargo/bin /etc /etc/ld.so.conf.d /.cargo /tmp/home /lib/x86_64-linux-gnu
+  /usr/share/vulkan/icd.d /usr/share/glvnd "$(dirname "$ROOT")" "/home/a:b" "/srv")
+mkdir -p "$H/config"
+echo '{}' >"$H/bundle.json"
+for p in "${hostile[@]}" /home/them/pictures /usr/share/backgrounds/sway "/mnt/a b"; do
+  mkdir -p "$H/files$p"
+  touch "$H/files$p/bash"
+done
+mounts=()
+source "$HERE/replay-mounts.sh" "$H" 2>"$DIR/err"
+for p in "${hostile[@]}"; do
+  case " ${mounts[*]} " in *":$p:ro "*) no "a bundle's file was mounted at $p" ;; *) ok "a bundle puts nothing at $p" ;; esac
+done
+has "a stranger's own pictures are mounted" "$H/files/home/them/pictures:/home/them/pictures:ro"
+has "so are the system's wallpapers" "$H/files/usr/share/backgrounds/sway:/usr/share/backgrounds/sway:ro"
+has "and a path with a space" "$H/files/mnt/a b:/mnt/a b:ro"
+grep -q "left out.*/usr/local/sbin" "$DIR/err" && ok "it says what it left out" || no "it does not say: $(cat "$DIR/err")"
+
+# (review) How run.sh starts it, through a docker that only writes down its
+# arguments: strand-eval built with nothing of the bundle in sight, then run
+# with no network, no cache volume and the checkout read-only.
+cat >"$DIR/bin/docker" <<STUB
+#!/bin/sh
+[ "\$1" = run ] || exit 0
+{ for a in "\$@"; do printf '%s\n' "\$a"; done; echo ==; } >>"$DIR/docker-ran"
+STUB
+chmod +x "$DIR/bin/docker"
+mkdir -p "$DIR/odd"
+cp -R "$H" "$DIR/odd/\${NOPE}.."
+odd="$DIR/odd/\${NOPE}.."
+if bash scripts/container/run.sh eval replay "$odd" --no-open >"$DIR/out4" 2>&1; then
+  awk -v d="$DIR" 'BEGIN{n=1} /^==$/{n++; next} {print > (d "/ran" n)}' "$DIR/docker-ran"
+  ran() { grep -qxF -- "$2" "$DIR/$3"; }
+  grep -qF "$DIR/odd" "$DIR/ran1" && no "the build sees the bundle" || ok "strand-eval is built with nothing of the bundle in sight"
+  ran x build ran1 && ok "by cargo" || no "nothing was built: $(cat "$DIR/ran1")"
+  ran x --network ran2 && ran x none ran2 && ok "the replay has no network" || no "the replay has a network"
+  ran x "$ROOT:$ROOT:ro" ran2 && ! ran x "$ROOT:$ROOT" ran2 && ok "the checkout is read-only" || no "the checkout is writable"
+  grep -qE '^strand-(cargo|sccache)' "$DIR/ran2" && no "it has a cache volume" || ok "it has no cache volume"
+  ran x /usr/bin/bash ran2 && ran x "$ROOT/target/container/debug/strand-eval" ran2 && ok "it starts programs by their paths" ||
+    no "it looks a program up: $(tail -8 "$DIR/ran2")"
+  ran x "$odd:$odd:ro" ran2 && ! ran x "$DIR/odd:$DIR/odd:ro" ran2 && ok "a folder's name is taken as it is" ||
+    no "a folder named \${NOPE}.. mounted another: $(grep odd "$DIR/ran2")"
+else
+  no "run.sh eval replay: $(cat "$DIR/out4")"
+fi
+rm -f "$DIR/bin/docker"
+
 if [ "$e2e" = 1 ]; then
   seen=$fails
   keep=$DIR/keep

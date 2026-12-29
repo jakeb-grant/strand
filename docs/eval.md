@@ -2247,10 +2247,14 @@ says so).
 
 `scripts/report-view.sh` runs `scripts/container/run.sh eval replay <bundle>` (which mounts
 the bundle read-only, and each directory of its `files/` tree that
-holds a file at the path it was copied from, as `eval local` mounts a
-local config, with the host fonts: `scripts/eval/replay-mounts.sh`
-after `local-mounts.sh`), copies the run into `<bundle>/replay/`
-(`index.html`, `replay.txt`, `fidelity.json`, `summary.txt`, and
+holds a file at the path it was copied from, with the host fonts:
+`scripts/eval/replay-mounts.sh` after `local-mounts.sh`). A report may
+come from anyone, so `strand-eval` is built before the bundle is mounted
+and runs with no network, the checkout read-only and none of the build
+caches, and a file of the bundle's at a path where no config or picture
+lives (`/usr/bin`, `/etc`) is left out and named. The replay reads the
+revision it prints from `.git` and runs no git. It copies the run into
+`<bundle>/replay/` (`index.html`, `replay.txt`, `fidelity.json`, `summary.txt`, and
 `<id>/` with `checks.json`, `trace.json`, `scenario.scn` and the
 frames) and opens the viewer in the browser unless
 `--no-open` is given. Agents and tests always pass `--no-open`;

@@ -1,4 +1,6 @@
-# Sourced by scripts/container/run.sh for `run.sh eval local …` alone
+# Sourced by scripts/container/run.sh for `run.sh eval local …` and `eval
+# replay …` (which takes the arguments' directories and the fonts, and none of
+# the local scenarios' configs: what it replays may be a stranger's)
 # (docs/eval.md, "Local configs and fonts"; docs/internal/decisions.md eval-local).
 # Adds to run.sh's `mounts` and `envs`, read-only:
 #
@@ -25,12 +27,18 @@ local_mount() { # DIR: mounted read-only at its own path, once
   local_seen+=("$d")
   mounts+=(-v "$d:$d:ro")
 }
-local_path() { # PATH (maybe with ${VAR}): its directory mounted
+local_named() { # PATH, maybe with ${VAR}, as a scenario writes one
   local p=$1 name
   while [[ "$p" =~ \$\{([A-Za-z_][A-Za-z0-9_]*)\} ]]; do
     name=${BASH_REMATCH[1]}
     p=${p//"\${$name}"/${!name:-}}
   done
+  local_path "$p"
+}
+# PATH as it is: its directory mounted. An argument is taken by its name, so a
+# folder called `${X}..` is that folder and not the one above it.
+local_path() {
+  local p=$1
   case "$p" in /*) ;; *) return ;; esac
   if [ -d "$p" ]; then
     local_mount "$(cd "$p" && pwd -P)"
@@ -40,13 +48,13 @@ local_path() { # PATH (maybe with ${VAR}): its directory mounted
 }
 
 local_dir=$ROOT/eval/scenarios/local
-if [ -d "$local_dir" ]; then
+if [ -d "$local_dir" ] && [ -z "${replaying:-}" ]; then
   while IFS= read -r -d '' scn; do
     # The header only: up to the first `=== ` line.
     while IFS= read -r line; do
       case "$line" in "=== "*) break ;; esac
       if [[ "$line" =~ ^[[:space:]]*(config|config_dir)[[:space:]]*=[[:space:]]*\"([^\"]*)\" ]]; then
-        local_path "${BASH_REMATCH[2]}"
+        local_named "${BASH_REMATCH[2]}"
       fi
     done <"$scn"
   done < <(find "$local_dir" -name '*.scn' -print0)

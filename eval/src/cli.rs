@@ -67,6 +67,55 @@ pub fn build_info() -> BuildInfo {
     let rev = git(&["rev-parse", "--short=8", "HEAD"]).unwrap_or_else(|| "unknown".into());
     let dirty =
         git(&["status", "--porcelain", "--untracked-files=no"]).is_some_and(|s| !s.is_empty());
+    build_of(rev, dirty)
+}
+
+/// [`build_info`] for a replay, without running git. The checkout is found
+/// from the current directory, and a report may hold one of its own: `git
+/// status` in it would run what its `.git/config` names (`core.fsmonitor`,
+/// a `clean` filter). So the revision is read from the files, and whether
+/// there are changes is not said.
+fn build_info_unrun() -> BuildInfo {
+    let rev = crate::scenario::eval_root()
+        .parent()
+        .and_then(read_rev)
+        .unwrap_or_else(|| "unknown".into());
+    build_of(rev, false)
+}
+
+/// The revision checked out in `repo` (a clone or a worktree), its first
+/// eight digits, read from its `.git`.
+fn read_rev(repo: &Path) -> Option<String> {
+    let read = |p: PathBuf| std::fs::read_to_string(p).ok();
+    let dot = repo.join(".git");
+    let git = match read(dot.clone()) {
+        // A worktree: `gitdir: /clone/.git/worktrees/name`.
+        Some(link) => repo.join(link.trim().strip_prefix("gitdir: ")?),
+        None => dot,
+    };
+    let head = read(git.join("HEAD"))?;
+    let head = head.trim();
+    let rev = match head.strip_prefix("ref: ") {
+        None => head.to_string(),
+        Some(name) => {
+            // A worktree's branches are its clone's.
+            let common =
+                read(git.join("commondir")).map_or_else(|| git.clone(), |c| git.join(c.trim()));
+            read(common.join(name))
+                .map(|r| r.trim().to_string())
+                .or_else(|| {
+                    read(common.join("packed-refs"))?.lines().find_map(|l| {
+                        let (rev, n) = l.split_once(' ')?;
+                        (n == name).then(|| rev.to_string())
+                    })
+                })?
+        }
+    };
+    let hex = rev.len() >= 40 && rev.bytes().all(|b| b.is_ascii_hexdigit());
+    hex.then(|| rev[..8].to_string())
+}
+
+fn build_of(rev: String, dirty: bool) -> BuildInfo {
     BuildInfo {
         rev,
         dirty,
@@ -235,7 +284,7 @@ pub fn replay(args: &[String]) -> Result<(), Error> {
         traced,
         gpu: a.has("--gpu"),
     };
-    let build = build_info();
+    let build = build_info_unrun();
     let out = match a.value(&["--out", "-o"]) {
         Some(o) => out_dir(Some(PathBuf::from(o)), &build)?,
         None => {
@@ -1236,4 +1285,73 @@ pub fn local(args: &[String]) -> Result<(), Error> {
     }
     flags.extend(words);
     check(&flags)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// (review) A report that holds a checkout of its own: the revision
+    /// is read as git gives it, in a clone, with packed branches, detached
+    /// and in a worktree, and nothing its `.git/config` names runs, which
+    /// `git status` there does run.
+    #[test]
+    fn a_replays_revision_is_read_without_running_git() {
+        let dir = std::env::temp_dir().join(format!("strand-eval-rev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let ran = dir.join("ran");
+        let git_in = |at: &Path, args: &[&str]| {
+            let o = Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@localhost"])
+                .args(args)
+                .current_dir(at)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{args:?}: {o:?}");
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        let git = |args: &[&str]| git_in(&repo, args);
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a"), "a").unwrap();
+        git(&["add", "a"]);
+        git(&["commit", "-q", "-m", "a"]);
+        let rev = git(&["rev-parse", "HEAD"])[..8].to_string();
+        assert_eq!(read_rev(&repo).as_deref(), Some(&*rev), "a branch");
+        let tree = dir.join("tree");
+        git(&[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "other",
+            &tree.to_string_lossy(),
+        ]);
+        assert_eq!(read_rev(&tree).as_deref(), Some(&*rev), "a worktree");
+        git(&["pack-refs", "--all"]);
+        assert_eq!(read_rev(&repo).as_deref(), Some(&*rev), "packed");
+        git(&["checkout", "-q", "--detach"]);
+        assert_eq!(read_rev(&repo).as_deref(), Some(&*rev), "detached");
+        assert_eq!(read_rev(&dir), None, "no checkout");
+
+        let hook = dir.join("hook");
+        std::fs::write(&hook, format!("#!/bin/sh\ntouch {}\n", ran.display())).unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        git(&["config", "core.fsmonitor", &hook.to_string_lossy()]);
+        assert_eq!(read_rev(&repo).as_deref(), Some(&*rev));
+        assert!(
+            !ran.exists(),
+            "reading the revision ran the config's program"
+        );
+        git(&["status", "--porcelain"]);
+        assert!(
+            ran.exists(),
+            "git status runs it, or this test proves nothing"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

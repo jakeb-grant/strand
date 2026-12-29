@@ -18,8 +18,10 @@
 #                                               `local`: with the local configs
 #                                               and host fonts read-only,
 #                                               scripts/eval/local-mounts.sh;
-#                                               `replay`: those and the bundle's
-#                                               files, replay-mounts.sh)
+#                                               `replay`: a glitch report and
+#                                               its files, replay-mounts.sh,
+#                                               with no network and the
+#                                               checkout read-only)
 #        scripts/container/run.sh CMD [ARGS...] e.g. cargo test -p strand-watch
 #        scripts/container/run.sh shell         an interactive bash
 # Env:   CARGO_BUILD_JOBS (default: the cores shared among the strand
@@ -164,10 +166,29 @@ done
 tty=()
 [ -t 0 ] && [ -t 1 ] && tty=(-it)
 
+# (review) `eval replay <bundle>`: the bundle may be a stranger's, attached to
+# a public issue. strand-eval is built before anything of it is mounted, and
+# then runs by its own path with no network, no cache volumes and the checkout
+# read-only, but for the three directories a replay writes.
+run_as=(bash)
+if [ "$1" = eval ] && [ "${2:-}" = replay ]; then
+  "$HERE/run.sh" cargo build -q --locked --manifest-path eval/Cargo.toml --bin strand-eval
+  mounts=(--network none -v "$ROOT:$ROOT:ro")
+  case "$common" in "" | "$ROOT"/*) ;; *) mounts+=(-v "$common:$common:ro") ;; esac
+  for d in target/report-view target/eval eval/scenarios/local; do
+    mkdir -p "$ROOT/$d"
+    mounts+=(-v "$ROOT/$d:$ROOT/$d")
+  done
+  [ "$uid" = 1000 ] || mounts+=(-v "$names/passwd:/etc/passwd:ro" -v "$names/group:/etc/group:ro")
+  run_as=(/usr/bin/bash)
+fi
+
 # `eval local`: the configs the gitignored local scenarios name and the
 # host's font directories, read-only, for this command alone
-# (scripts/eval/local-mounts.sh).
+# (scripts/eval/local-mounts.sh). `eval replay`: the bundle and the fonts.
 if [ "$1" = eval ] && { [ "${2:-}" = local ] || [ "${2:-}" = replay ]; }; then
+  replaying=
+  [ "$2" = local ] || replaying=1
   # shellcheck source=scripts/eval/local-mounts.sh
   source "$HERE/../eval/local-mounts.sh" "${@:3}"
 fi
@@ -182,7 +203,14 @@ fi
 case "$1" in
   ci) set -- bash "$HERE/ci.sh" ;;
   affected) shift; set -- bash "$HERE/affected.sh" "$@" ;;
-  eval) shift; set -- bash "$HERE/../eval/eval.sh" "$@" ;;
+  eval)
+    shift
+    if [ "${1:-}" = replay ]; then
+      set -- "$ROOT/target/container/debug/strand-eval" "$@"
+    else
+      set -- bash "$HERE/../eval/eval.sh" "$@"
+    fi
+    ;;
   shell) set -- bash ;;
 esac
 
@@ -193,4 +221,4 @@ exec docker run --rm --init "${tty[@]}" \
   --shm-size=2g \
   "${devices[@]}" "${mounts[@]}" "${envs[@]}" \
   -w "$ROOT" \
-  "$IMAGE" bash -c 'mkdir -p "$HOME" && exec "$@"' bash "$@"
+  "$IMAGE" "${run_as[@]}" -c 'mkdir -p "$HOME" && exec "$@"' bash "$@"
