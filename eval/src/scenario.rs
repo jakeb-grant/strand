@@ -575,9 +575,15 @@ pub fn eval_root() -> PathBuf {
 
 /// (replayfix) The `eval/` of the strand checkout `dir` is in (`dir` or
 /// one of its parents holds `eval/Cargo.toml` of the `strand-eval`
-/// package), if any.
+/// package), if any. (review) Not one inside a glitch report: a replay
+/// writes there, and the report may be somebody else's.
 pub fn checkout_eval(dir: &Path) -> Option<PathBuf> {
-    dir.ancestors().find_map(|d| {
+    let report = dir
+        .ancestors()
+        .filter(|d| d.join("bundle.json").exists())
+        .last()
+        .and_then(Path::parent);
+    report.unwrap_or(dir).ancestors().find_map(|d| {
         let eval = d.join("eval");
         let manifest = std::fs::read_to_string(eval.join("Cargo.toml")).ok()?;
         manifest

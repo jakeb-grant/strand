@@ -1974,6 +1974,41 @@ fn the_replay_shows_time_not_only_painted_frames() {
     }
 }
 
+/// (review) A report somebody sent chooses the names under its `files/`:
+/// a copy named for a device, or a pipe, is told apart from it unread, and
+/// a link leads nowhere.
+#[test]
+fn a_reports_files_cannot_make_the_replay_read_for_ever() {
+    let root = tmp("endless");
+    let bundle = root.join("report");
+    Fx::session().write_to(&bundle);
+    let files = bundle.join("files");
+    let same = root.join("same.txt");
+    std::fs::write(&same, "as it was").unwrap();
+    let copy = files.join(same.strip_prefix("/").unwrap());
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    std::fs::write(&copy, "as it was").unwrap();
+    let b = strand_eval::replay::bundle::Bundle::read(&bundle).unwrap();
+    let before = strand_eval::replay::files_changed(&b);
+    std::fs::create_dir_all(files.join("dev")).unwrap();
+    std::fs::write(files.join("dev/zero"), "").unwrap();
+    for link in ["a", "b"] {
+        std::os::unix::fs::symlink(&files, files.join(link)).unwrap();
+    }
+    std::os::unix::fs::symlink("/dev/zero", files.join("c")).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(strand_eval::replay::files_changed(&b)));
+    let mut changed = rx
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("it ends");
+    assert!(
+        !changed.contains(&same.display().to_string()),
+        "{changed:?}"
+    );
+    changed.retain(|p| p != "/dev/zero");
+    assert_eq!(changed, before);
+}
+
 /// (replayfix) Outside a strand checkout `strand-eval replay` never
 /// reaches into the tree it was built in: its scenario goes under
 /// `${XDG_CACHE_HOME:-~/.cache}/strand-eval/scenarios/local/`; inside
@@ -2052,6 +2087,12 @@ fn the_replay_works_where_it_is_run_not_where_it_was_built() {
     )
     .unwrap();
     assert_eq!(checkout_eval(&fake), None);
+    // (review) Nor is one a report holds: a replay writes there.
+    let planted = bundle.join("eval");
+    std::fs::create_dir_all(&planted).unwrap();
+    std::fs::copy(other.join("eval/Cargo.toml"), planted.join("Cargo.toml")).unwrap();
+    assert_eq!(checkout_eval(&bundle), None);
+    assert_eq!(checkout_eval(&planted), None);
     // The cache: an absolute $XDG_CACHE_HOME, else ~/.cache.
     assert_eq!(
         cache_root(Some("/c".into()), Some("/h".into())),

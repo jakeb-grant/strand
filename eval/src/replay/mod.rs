@@ -140,37 +140,51 @@ pub fn local_dir() -> PathBuf {
     crate::scenario::eval_root().join("scenarios").join("local")
 }
 
+/// (review) The files under `dir`. A link is none of them: a report copies
+/// files, so one in a report somebody sent leads out of it, or back up.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            match e.file_type() {
+                Ok(t) if t.is_dir() => stack.push(e.path()),
+                Ok(t) if t.is_file() => out.push(e.path()),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// (review) Whether `a`, a report's copy, and `b`, the file of its path
+/// here, hold the same. `b` may be anything a report's `files/` can spell,
+/// `/dev/zero` too: only a regular file of the copy's length is read.
+fn same_file(a: &Path, b: &Path) -> bool {
+    let len = |p| {
+        std::fs::metadata(p)
+            .ok()
+            .filter(|m| m.is_file())
+            .map(|m| m.len())
+    };
+    len(a).is_some()
+        && len(a) == len(b)
+        && matches!((std::fs::read(a), std::fs::read(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 /// (replay-owner) The files the bundle copied (`files/<path>`) that are
 /// not, now, what is at their path: a replay reads a file where the live
 /// shell read it, which in the container is the bundle's copy (mounted
 /// there) and on a desktop the file as it is now.
 pub fn files_changed(b: &Bundle) -> Vec<String> {
     let root = b.dir.join("files");
-    let mut out = Vec::new();
-    let mut stack = vec![root.clone()];
-    while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-                continue;
-            }
-            let Ok(rel) = p.strip_prefix(&root) else {
-                continue;
-            };
-            let at = Path::new("/").join(rel);
-            let same = match (std::fs::read(&p), std::fs::read(&at)) {
-                (Ok(a), Ok(b)) => a == b,
-                _ => false,
-            };
-            if !same {
-                out.push(at.display().to_string());
-            }
-        }
-    }
+    let mut out: Vec<String> = files_in(&root)
+        .into_iter()
+        .filter_map(|p| {
+            let at = Path::new("/").join(p.strip_prefix(&root).ok()?);
+            (!same_file(&p, &at)).then(|| at.display().to_string())
+        })
+        .collect();
     out.sort();
     out
 }
@@ -343,23 +357,11 @@ pub fn replay(
 /// name, the config's first. `None` when the bundle copied no theme
 /// icon: the config's copy is used as it is.
 fn flat_icons(b: &Bundle, dest: &Path) -> Result<Option<PathBuf>, Error> {
-    let mut theme = Vec::new();
-    let mut stack = vec![b.dir.join("files")];
-    while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.components().any(|c| c.as_os_str() == "icons")
-                && p.extension().is_some_and(|x| x == "svg" || x == "png")
-            {
-                theme.push(p);
-            }
-        }
-    }
+    let mut theme = files_in(&b.dir.join("files"));
+    theme.retain(|p| {
+        p.components().any(|c| c.as_os_str() == "icons")
+            && p.extension().is_some_and(|x| x == "svg" || x == "png")
+    });
     if theme.is_empty() {
         return Ok(None);
     }
