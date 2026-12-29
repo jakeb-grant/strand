@@ -249,6 +249,7 @@ whole (decisions.md ipc-large-answer, audit-ipc-turn-backlog).
   RestartSec=100ms
   RestartSteps=5
   RestartMaxDelaySec=2s
+  TimeoutStopSec=10
   KillMode=process
   OOMPolicy=continue
 
@@ -260,6 +261,9 @@ whole (decisions.md ipc-large-answer, audit-ipc-turn-backlog).
   `StartLimitIntervalSec=0` keeps a crash loop from ending the lock's
   way out (`tests/lock.rs::the_supervisor_gives_up_as_systemd_does_unless_the_unit_lifts_the_limit`);
   the delay growing from 100 ms to 2 s is the brake instead.
+  Strand does not end on SIGTERM while the session is locked, so
+  `TimeoutStopSec=10` is how long a power-off from the lock screen
+  waits for it (systemd's own is 90 s).
   (public-release) A launched app is double-forked and not given a
   systemd scope, so it stays in the unit's control group:
   `KillMode=process` keeps a restart of strand from ending every app
@@ -3163,6 +3167,14 @@ when it has read them to their end (`Release { run }`); when the
 socket reaches its end (strand exited, crashed or was restarted) the
 keeper reads every pipe it still holds to its end, drops the bytes and
 exits when none is left. Its argv never matches `^strand run`.
+(final-review) SVGs that are more than plain shapes in colours are drawn
+the same way, by `/proc/self/exe __svg` (`crates/strand/src/apart.rs`):
+`main` gives the renderer `strand_render::image::draw_svgs_apart`, the
+image thread asks one drawing at a time over a socket pair, and the
+process is ended after 5 s or past 1.5 GiB and otherwise when the thread
+runs out of pictures. A program that does not call `draw_svgs_apart`
+(strand-eval, a test, the site) draws them itself, as `svg` elements
+always are, within `media/svg_guard.rs`'s bounds.
 
 `strand_services::child` is the spawn contract: every program Strand
 starts, in any crate, the keeper included, must run `child::restore_in_child()` as its

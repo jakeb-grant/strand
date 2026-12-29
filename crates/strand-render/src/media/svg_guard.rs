@@ -13,6 +13,12 @@
 //! layers it holds at once and the pixels its filters visit are added up
 //! first. All of it is set far above any drawing seen (thousands of times
 //! an icon's), so what is refused is a file made to be refused.
+//!
+//! What this counts is not all that can take long: a style sheet's
+//! selectors, a dash a thousandth of a pixel long, a path that crosses
+//! itself at every edge. So only a [`plain`] SVG is drawn in the shell's
+//! own process, where there is another to draw the rest
+//! ([`crate::image::draw_svgs_apart`]).
 
 use std::collections::HashMap;
 
@@ -32,8 +38,15 @@ const LEVELS_INLINE: u32 = 128;
 const STACK: usize = 32 << 20;
 
 /// How many elements there may be with every reference followed, 64 bytes
-/// of attributes counted as one more.
-const MAX_ELEMENTS: u64 = 4_000_000;
+/// of attributes counted as one more. usvg holds some 500 bytes for each.
+const MAX_ELEMENTS: u64 = 2_000_000;
+
+/// The longest [`plain`] SVG, the most stops its gradients may have, and the
+/// most pixels its elements may cover were each as large as the box: about
+/// a second's.
+const MAX_PLAIN: usize = 32 << 10;
+const MAX_PLAIN_STOPS: usize = 64;
+const MAX_PLAIN_PIXELS: u64 = 1 << 27;
 
 /// How many times a style rule may be held against an element.
 const MAX_MATCHES: u64 = 50_000_000;
@@ -76,6 +89,92 @@ pub(crate) fn with_tree<R: Send>(
     })
 }
 
+/// (review) Whether drawing `text` into `px` pixels can only take a moment,
+/// whatever its numbers: a short file of shapes in colours and gradients,
+/// with nothing that is drawn again elsewhere (`use`, a mask, a pattern),
+/// styled by rules or dashed. Read by the names of its elements alone, in any
+/// namespace, so one that is not known is not plain. Most symbolic icons
+/// are.
+pub(crate) fn plain(text: &str, px: u64) -> bool {
+    const DRAWN: &[&str] = &[
+        "svg",
+        "g",
+        "path",
+        "rect",
+        "circle",
+        "ellipse",
+        "line",
+        "polyline",
+        "polygon",
+        "defs",
+        "linearGradient",
+        "radialGradient",
+        "stop",
+        "title",
+        "desc",
+        "metadata",
+    ];
+    // What Inkscape and others write beside a drawing.
+    const NOTES: &[&str] = &[
+        "namedview",
+        "grid",
+        "guide",
+        "page",
+        "perspective",
+        "RDF",
+        "Work",
+        "format",
+        "type",
+        "creator",
+        "Agent",
+        "rights",
+        "date",
+        "license",
+        "License",
+        "permits",
+        "requires",
+    ];
+    // An entity or an escape could spell what is looked for below.
+    if text.len() > MAX_PLAIN || text.contains(['&', '\\']) {
+        return false;
+    }
+    let dashed = text.match_indices("stroke-dasharray").any(|(i, name)| {
+        let value = text[i + name.len()..]
+            .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '=' | '"' | '\''));
+        !value.starts_with("none")
+    });
+    if dashed {
+        return false;
+    }
+    let (mut stops, mut covered) = (0, 0u64);
+    let mut rest = text;
+    while let Some(i) = rest.find('<') {
+        rest = &rest[i + 1..];
+        if rest.starts_with(['/', '?']) {
+            continue;
+        }
+        if let Some(comment) = rest.strip_prefix("!--") {
+            let Some(end) = comment.find("-->") else {
+                return false;
+            };
+            rest = &comment[end..];
+            continue;
+        }
+        let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '/' | '>'));
+        let name = &rest[..end.unwrap_or(rest.len())];
+        let name = name.rsplit(':').next().unwrap_or(name);
+        stops += usize::from(name == "stop");
+        covered = covered.saturating_add(px);
+        if !(DRAWN.contains(&name) || NOTES.contains(&name))
+            || stops > MAX_PLAIN_STOPS
+            || covered > MAX_PLAIN_PIXELS
+        {
+            return false;
+        }
+    }
+    true
+}
+
 fn parse(text: &str) -> Result<Document<'_>, String> {
     strand_icons::xml::scan(text.as_bytes(), ENTITY_BYTES)?;
     let options = ParsingOptions {
@@ -111,16 +210,32 @@ enum Subject<'a> {
     Id(&'a str),
 }
 
-/// The style rules that name an element by id, and how many there are.
+/// The style rules that name an element by id or say `inherit`, and how
+/// many there are.
 #[derive(Default)]
 struct Styles<'a> {
-    rules: Vec<(Vec<Subject<'a>>, Vec<Named<'a>>)>,
+    rules: Vec<Rule<'a>>,
     count: u64,
 }
 
-/// A reference in a value: the id, and whether what holds it hands it down
-/// to its children (`fill`, `stroke` and the markers are inherited).
-type Named<'a> = (&'a str, bool);
+struct Rule<'a> {
+    subjects: Vec<Subject<'a>>,
+    named: Vec<Named<'a>>,
+    inherits: bool,
+}
+
+/// How often what an element refers to is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Times {
+    Once,
+    /// `fill` and `stroke` are handed down: for each element in it.
+    Each,
+    /// A marker is too, and drawn at each point of a path.
+    Point,
+}
+
+/// A reference in a value: the id, and how often it is drawn.
+type Named<'a> = (&'a str, Times);
 
 /// The ids `url(#…)` names in `value`, `prop` the property it is the value
 /// of (`None`: `value` is declarations, which name their own).
@@ -135,10 +250,14 @@ fn urls<'a>(prop: Option<&str>, value: &'a str, out: &mut Vec<Named<'a>>) {
             &value[decl..start]
         });
         if let Some(id) = name.strip_prefix('#') {
-            let down = ["fill", "stroke", "marker"]
-                .iter()
-                .any(|p| prop.contains(p));
-            out.push((id.trim(), down));
+            let times = if prop.contains("marker") {
+                Times::Point
+            } else if prop.contains("fill") || prop.contains("stroke") {
+                Times::Each
+            } else {
+                Times::Once
+            };
+            out.push((id.trim(), times));
         }
         from = end;
     }
@@ -154,7 +273,8 @@ impl<'a> Styles<'a> {
             s.count += 1;
             let mut named = Vec::new();
             urls(None, body, &mut named);
-            if named.is_empty() {
+            let inherits = body.contains("inherit");
+            if named.is_empty() && !inherits {
                 continue;
             }
             let subjects = selectors.split(',').map(|one| {
@@ -180,15 +300,20 @@ impl<'a> Styles<'a> {
                     Subject::Tag(word(0))
                 }
             });
-            s.rules.push((subjects.collect(), named));
+            s.rules.push(Rule {
+                subjects: subjects.collect(),
+                named,
+                inherits,
+            });
         }
         s
     }
 
-    /// What the rules that may style `n` name.
-    fn named(&self, n: Node<'_, '_>, out: &mut Vec<Named<'a>>) {
-        for (subjects, named) in &self.rules {
-            let styled = subjects.iter().any(|s| match s {
+    /// What the rules that may style `n` name; whether one says `inherit`.
+    fn named(&self, n: Node<'_, '_>, out: &mut Vec<Named<'a>>) -> bool {
+        let mut inherits = false;
+        for rule in &self.rules {
+            let styled = rule.subjects.iter().any(|s| match s {
                 Subject::Any => true,
                 Subject::Tag(t) => n.tag_name().name() == *t,
                 Subject::Id(i) => n.attribute("id") == Some(*i),
@@ -197,9 +322,11 @@ impl<'a> Styles<'a> {
                     .is_some_and(|v| v.split_whitespace().any(|w| w == *c)),
             });
             if styled {
-                out.extend(named.iter().copied());
+                out.extend(rule.named.iter().copied());
+                inherits |= rule.inherits;
             }
         }
+        inherits
     }
 }
 
@@ -209,8 +336,10 @@ struct Size {
     /// How deep it nests by itself, and with what it refers to.
     height: u32,
     levels: u32,
-    /// Its elements by itself, and with what they refer to.
+    /// Its elements by itself, what it `use`s among them; the points of
+    /// their paths; and its elements with what they refer to.
     own: u64,
+    points: u64,
     all: u64,
 }
 
@@ -242,8 +371,8 @@ fn measure(doc: &Document<'_>, most: u64) -> Result<u32, String> {
         }
     }
     let mut state = vec![State::New; nodes];
-    // What an element refers to: nodes, each with whether its children do.
-    let refers = |n: Node<'_, '_>, out: &mut Vec<(NodeId, bool)>| {
+    // What an element refers to: nodes, each with how often it is drawn.
+    let refers = |n: Node<'_, '_>, out: &mut Vec<(NodeId, Times)>| {
         let mut named: Vec<Named<'_>> = Vec::new();
         let mut at = Some(n);
         while let Some(e) = at {
@@ -257,24 +386,19 @@ fn measure(doc: &Document<'_>, most: u64) -> Result<u32, String> {
                         "use" | "pattern" | "mask" | "clipPath" | "marker" | "filter" | "feImage"
                     );
                     if let (true, Some(id)) = (follows, value.trim().strip_prefix('#')) {
-                        named.push((id, false));
+                        named.push((id, Times::Once));
                     }
                 } else {
                     urls((name != "style").then_some(name), value, &mut named);
                 }
             }
-            styles.named(e, &mut named);
+            inherits |= styles.named(e, &mut named);
             // `mask="inherit"` takes what the parent refers to.
             at = inherits.then(|| e.parent_element()).flatten();
         }
-        for (id, down) in named {
+        for (id, times) in named {
             for t in ids.get(id).into_iter().flatten() {
-                let gradient = doc
-                    .get_node(*t)
-                    .is_some_and(|t| t.tag_name().name().ends_with("Gradient"));
-                if !gradient {
-                    out.push((*t, down));
-                }
+                out.push((*t, times));
             }
         }
     };
@@ -308,10 +432,17 @@ fn measure(doc: &Document<'_>, most: u64) -> Result<u32, String> {
             State::Done(s) => s,
             _ => Size::default(),
         };
-        let bytes: usize = n.attributes().map(|a| a.value().len()).sum();
-        let own = 1 + bytes as u64 / 64;
+        let len = |of: &[&str]| -> u64 {
+            let named = n
+                .attributes()
+                .filter(|a| of.is_empty() || of.contains(&a.name()));
+            named.map(|a| a.value().len() as u64).sum()
+        };
+        let own = 1 + len(&[]) / 64;
         let mut s = Size {
             own,
+            // `h1` is a point.
+            points: 1 + len(&["d", "points"]) / 2,
             all: own,
             ..Size::default()
         };
@@ -320,12 +451,34 @@ fn measure(doc: &Document<'_>, most: u64) -> Result<u32, String> {
             s.height = s.height.max(c.height);
             s.levels = s.levels.max(c.levels);
             s.own = s.own.saturating_add(c.own);
+            s.points = s.points.saturating_add(c.points);
             s.all = s.all.saturating_add(c.all);
         }
-        for (t, down) in &to {
+        let name = n.tag_name().name();
+        if name.ends_with("Gradient") {
+            // Its stops are read for each shape, each beside the others.
+            s.all = s.all.saturating_add(s.own.saturating_mul(s.own) / 1024);
+        }
+        if name == "use" {
+            // What is used is its child: what `use` hands down reaches it.
+            for (t, _) in &to {
+                let t = size(*t);
+                s.height = s.height.max(t.height);
+                s.own = s.own.saturating_add(t.own);
+                s.points = s.points.saturating_add(t.points);
+            }
+        }
+        // The dashes are read again for each shape inside.
+        let dashes = len(&["stroke-dasharray", "style"]) / 64;
+        s.all = s.all.saturating_add(dashes.saturating_mul(s.own));
+        for (t, times) in &to {
             let t = size(*t);
             // Handed down, each element inside refers to it.
-            let (depth, times) = if *down { (s.height, s.own) } else { (0, 1) };
+            let (depth, times) = match times {
+                Times::Once => (0, 1),
+                Times::Each => (s.height, s.own),
+                Times::Point => (s.height, s.own.saturating_add(s.points)),
+            };
             s.levels = s.levels.max(depth + t.levels);
             s.all = s.all.saturating_add(t.all.saturating_mul(times));
         }
@@ -432,7 +585,7 @@ impl Cost {
         );
         let px = area(size);
         let held = held + px * 4.0;
-        self.add(px, held)?;
+        self.add(px * 6.0, held)?;
         self.nodes(g, t, size, held)?;
         for f in g.filters() {
             self.filter(f, t, size, held)?;
@@ -506,8 +659,18 @@ impl Cost {
         self.add(100.0 + 20.0 * p.data().len() as f64 + px / 8.0, held)?;
         let paints = [p.fill().map(|f| f.paint()), p.stroke().map(|s| s.paint())];
         for paint in paints.into_iter().flatten() {
-            let usvg::Paint::Pattern(tile) = paint else {
-                continue;
+            let tile = match paint {
+                usvg::Paint::Pattern(tile) => tile,
+                // Worked out at each pixel, between its stops.
+                usvg::Paint::LinearGradient(g) => {
+                    self.add(px * (2.0 + g.stops().len() as f64 / 16.0), held)?;
+                    continue;
+                }
+                usvg::Paint::RadialGradient(g) => {
+                    self.add(px * (2.0 + g.stops().len() as f64 / 16.0), held)?;
+                    continue;
+                }
+                usvg::Paint::Color(_) => continue,
             };
             let (sx, sy) = t.pre_concat(tile.transform()).get_scale();
             // Not held to the canvas by resvg.
@@ -742,6 +905,121 @@ mod tests {
             assert!(r.is_err(), "{what}: {r:?}");
         }
         assert!(drawn(&layers(20)).is_ok());
+    }
+
+    /// (review) What is counted has to be what usvg makes: a reference that
+    /// reaches further than the element it is written on (`inherit` in a
+    /// style sheet, a paint handed down through `use`), and what is made
+    /// anew for each shape, each vertex or each stop.
+    #[test]
+    fn what_multiplies_out_of_sight_is_refused() {
+        let rects = RECT.replace(" fill=\"#fff\"", "").repeat(10);
+        let inherit: String = (0..22)
+            .map(|i| {
+                format!(
+                    "<mask id=\"d{i}\"><g mask=\"url(#d{})\"><path d=\"M0 0h9v9z\"/></g></mask>",
+                    i + 1
+                )
+            })
+            .collect();
+        let handed: String = (0..7)
+            .map(|i| {
+                format!(
+                    "<pattern id=\"d{i}\" width=\"1\" height=\"1\"><g fill=\"url(#d{})\"><use xlink:href=\"#r\"/></g></pattern>",
+                    i + 1
+                )
+            })
+            .collect();
+        let stops = |n: usize| "<stop offset=\".5\"/>".repeat(n);
+        let path = "<path d=\"M0 0h9v9z\"/>";
+        for (what, body) in [
+            (
+                "a style sheet's inherit",
+                format!(
+                    "<style>path{{mask:inherit}}</style>{inherit}<mask id=\"d22\">{RECT}</mask><g mask=\"url(#d0)\">{path}</g>"
+                ),
+            ),
+            (
+                "a paint handed through use",
+                format!(
+                    "<defs><g id=\"r\">{rects}</g></defs>{handed}<pattern id=\"d7\" width=\"1\" height=\"1\">{RECT}</pattern><g fill=\"url(#d0)\">{path}</g>"
+                ),
+            ),
+            (
+                "stops for each shape",
+                format!(
+                    "<linearGradient id=\"g\">{}</linearGradient><g fill=\"url(#g)\">{}</g>",
+                    (0..20_000)
+                        .map(|i| format!("<stop offset=\"{}\"/>", i as f32 / 2e4))
+                        .collect::<String>(),
+                    path.repeat(5000)
+                ),
+            ),
+            (
+                "a marker at each vertex",
+                format!(
+                    "<marker id=\"k\" markerWidth=\"9\" markerHeight=\"9\">{rects}</marker><path d=\"M0 0{}\" stroke=\"#000\" marker-mid=\"url(#k)\"/>",
+                    "h1".repeat(300_000)
+                ),
+            ),
+            (
+                "equal stops",
+                format!(
+                    "<radialGradient id=\"g\" r=\"0\">{}</radialGradient><g fill=\"url(#g)\">{}</g>",
+                    stops(30_000),
+                    path.repeat(20)
+                ),
+            ),
+            (
+                "dashes for each shape",
+                format!(
+                    "<g stroke=\"#000\" stroke-dasharray=\"{}\">{}</g>",
+                    "1 ".repeat(100_000),
+                    path.repeat(3000)
+                ),
+            ),
+        ] {
+            let r = drawn(&body);
+            assert!(r.is_err(), "{what}: {r:?}");
+        }
+    }
+
+    /// (review) Only shapes in colours are drawn in the shell's process.
+    #[test]
+    fn only_shapes_in_colours_are_plain() {
+        let svg = |body: &str| {
+            format!(
+                "<?xml version=\"1.0\"?><!-- a <use> in a note --><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:s=\"http://www.w3.org/2000/svg\">{body}</svg>"
+            )
+        };
+        for body in [
+            RECT,
+            "<g opacity=\".5\"><path style=\"stroke-dasharray:none;fill:#000\" d=\"M0 0h9\"/></g>",
+            "<path stroke-dasharray=\"none\" d=\"M0 0h9\"/>",
+            "<defs><linearGradient id=\"a\"><stop/><stop offset=\"1\"/></linearGradient></defs><circle r=\"9\" fill=\"url(#a)\"/>",
+            "<sodipodi:namedview><inkscape:grid/></sodipodi:namedview><metadata><rdf:RDF><cc:Work><dc:format>image/svg+xml</dc:format></cc:Work></rdf:RDF></metadata>",
+        ] {
+            assert!(plain(&svg(body), 512 * 512), "{body}");
+        }
+        assert!(!plain(&svg(&RECT.repeat(20)), 4096 * 4096));
+        let dtd = format!("<!DOCTYPE svg [<!ENTITY a \"b\">]>{}", svg(RECT));
+        for text in [
+            svg("<style>a{}</style>"),
+            svg("<use/>"),
+            svg("<s:use/>"),
+            svg("<mask/>"),
+            svg("<image/>"),
+            svg("<g stroke-dasharray=\"1\"/>"),
+            svg("<g style=\"stroke-&#100;asharray:1\"/>"),
+            svg("<g style=\"stroke-\\64 asharray:1\"/>"),
+            svg("<g stroke-dasharray=\"none\"/><g stroke-dasharray=\".1\"/>"),
+            svg("<g/><!-- "),
+            svg(&"<stop/>".repeat(65)),
+            svg(&RECT.repeat(1000)),
+            dtd,
+        ] {
+            assert!(!plain(&text, 1), "{}", &text[..text.len().min(300)]);
+        }
     }
 
     /// An SVG inside an SVG (a `data:` URL) is held to the same: usvg

@@ -252,6 +252,15 @@ pub fn main() -> ExitCode {
     {
         return crate::run::keep();
     }
+    // (review) So is the process that draws the SVGs; every other command
+    // starts it when it has one to draw.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == crate::apart::ARG)
+    {
+        return crate::apart::main();
+    }
+    strand_render::image::draw_svgs_apart(crate::apart::APART);
     // A text worker that goes quiet after shaping keeps the allocator's
     // freed pages, which only its own thread can return: it trims as its
     // queue drains (decisions.md, wave4-exitMemory); so does the image

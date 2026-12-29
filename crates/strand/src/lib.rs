@@ -9,6 +9,7 @@
 //!
 //! See `docs/design.md` for the design and roadmap.
 
+mod apart;
 mod check;
 mod demo;
 mod entry;
