@@ -2415,16 +2415,24 @@ is expected is a load error whose help suggests rounding it (`.round()`,
 - Precedence and associativity are grammar.md's. `==` and `!=` compare
   values; `<`, `<=`, `>`, `>=` compare ordered values (numbers, lengths,
   angles, durations, percentages, dates). `&&` and `||` short-circuit.
-- A percentage beside a `float`, or where a `float` is expected, is its
-  fraction: `5%` is 0.05, so `audio.sink.volume += 5%` is a step of 0.05
-  and `audio.sink.volume > 50%` compares with 0.5. So it is wherever a
-  `float` takes it: a declared `let`, a parameter and its default, a
-  function's result, a field, a list's item, and each branch of a `?:`,
-  `??` or `match` that goes there. The place decides, not the branch
-  beside it: `width: on ? 100% : 300` is the whole width or 300 pixels.
-  Where nothing says (`let w = on ? 100% : 300`), it stays a percentage,
-  and `strand check` warns (`check::percent_or_number`): declare the type,
-  `let w: length`. `+`, `-` and `%`
+- A percentage where a `float` is declared is its fraction: `5%` is 0.05
+  in a `let`, a parameter and its default, a function's result, a field,
+  a list's item, and each branch of a `?:`, `??` or `match` that goes
+  there. The place decides, not the branch beside it: `width: on ? 100% :
+  300` is the whole width or 300 pixels.
+- In `+`, `-`, `%` and a comparison, a percentage beside a fraction is
+  one too: `audio.sink.volume += 5%` is a step of 0.05, and
+  `audio.sink.volume > 50%` compares with 0.5. A number is a fraction
+  when it is declared `float`, is written as one (`0.5`, `1.0`), or comes
+  from such numbers: through a name, a list, a component's parameter, a
+  lambda's. Any other number is one of pixels or of percent, and beside
+  it, or given to it, a percentage stays one: with `component Card(w =
+  300)`, `Card { w: 100% }` is the whole width.
+- Where nothing says what a number is (`let w = on ? 100% : 300`, `state
+  level = 0` and then `level > 50%`), the percentage stays one, and
+  `strand check` warns (`check::percent_or_number`): declare the type,
+  `let w: length` or `state level: float`.
+- `+`, `-` and `%`
   between a percentage and a length, an `int` or a whole-number literal
   are a load error: what the percentage in `100% - 20px` is of is not
   known there, and the 20 in `100% - 20` is no fraction (`100% - 20%`
@@ -2432,7 +2440,7 @@ is expected is a load error whose help suggests rounding it (`.round()`,
 - An ordering comparison takes two plain numbers, or two values of the
   same kind (`10px < 20px`, `1s < 500ms`), or a length, angle or
   percentage beside a plain number, which is read in the other side's
-  unit (`10px < 20`, `90deg > 45`, `40% < 50`; a `float` beside a
+  unit (`10px < 20`, `90deg > 45`, `40% < 50`; a fraction beside a
   percentage as above), or two lengths in
   different units (`px`, `ch`, a percentage), whose numbers are compared
   as written: a comparison resolves neither a `ch` against a font nor a

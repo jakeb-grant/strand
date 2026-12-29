@@ -34,6 +34,7 @@ pub mod files;
 mod lock;
 pub mod names;
 pub mod paths;
+mod percent;
 mod prepin;
 mod secrets;
 pub mod settings;
@@ -410,14 +411,16 @@ pub(crate) struct CompParam {
     pub name: String,
     pub ty: Ty,
     pub has_default: bool,
+    /// What its numbers are, when its type is not declared.
+    pub reads: percent::Reads,
     /// Written with neither a type nor a default (`Toast(n)`): its type
     /// is joined from the arguments at its call sites.
     pub infer: bool,
 }
 
-/// An argument passed to a parameter whose type is inferred: where, and
-/// its type.
-pub(crate) type PassedArg = (FileId, Span, Ty);
+/// An argument passed to a parameter whose type is inferred: where, its
+/// type, and what its numbers are.
+pub(crate) type PassedArg = (FileId, Span, Ty, percent::Reads);
 
 /// A component whose body waits for its call sites (it has a parameter
 /// to infer).
@@ -590,6 +593,16 @@ pub(crate) struct Checker<'a> {
     /// overload attempt: they belong to the declaration, not the attempt,
     /// so a failed attempt does not drop them.
     pub kept: Vec<Diagnostic>,
+    /// (final-review) What the numbers of each `state`, `let` and `fn`
+    /// result without a declared type are, and of each such name in a
+    /// handler, a `for`, a lambda or a component's parameters.
+    pub untyped_defs: HashMap<DefId, percent::Reads>,
+    pub untyped_locals: HashMap<LocalId, percent::Reads>,
+    /// Whole numbers written with a fractional part (`1.0`).
+    pub decimals: HashSet<(FileId, Span)>,
+    /// What the items of the list are whose method is being called, for its
+    /// lambda's parameters.
+    pub lambda_items: Option<percent::Reads>,
     pub kept_refs: Vec<Reference>,
     /// Raw colours in the `let` values being checked (see
     /// [`Checker::let_colour_lint`]).
@@ -691,6 +704,10 @@ impl<'a> Checker<'a> {
             speculating: 0,
             given: Vec::new(),
             kept: Vec::new(),
+            untyped_defs: HashMap::new(),
+            untyped_locals: HashMap::new(),
+            decimals: HashSet::new(),
+            lambda_items: None,
             kept_refs: Vec::new(),
             let_colours: Vec::new(),
             comp_screen: HashMap::new(),

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::names::{Global, Want};
+use super::percent::{Beside, fitted, hint};
 use super::{Binding, Checker, NODE_BOOLS};
 use crate::diagnostic::suggest;
 use crate::hir::{self, CallArg, Callee, DefId, DefKind, ExprKind, LocalKind, Target};
@@ -156,7 +157,10 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Dict(entries) => self.dict(entries, expected, span),
             ast::ExprKind::Paren(inner) => {
                 let mut h = self.unfitted(inner, expected);
-                h.span = span;
+                let within = std::mem::replace(&mut h.span, span);
+                if matches!(h.kind, ExprKind::Number { .. }) {
+                    self.decimal(&h, Some(within));
+                }
                 h
             }
             ast::ExprKind::Unary { op, expr } => self.unary(*op, expr, expected, span),
@@ -189,14 +193,18 @@ impl<'a> Checker<'a> {
             None if !n.fraction && expected.is_some_and(accepts_int) => Ty::INT,
             None => Ty::FLOAT,
         };
-        hir::Expr {
+        let h = hir::Expr {
             kind: ExprKind::Number {
                 value: n.value,
                 unit: n.unit,
             },
             ty,
             span,
+        };
+        if n.fraction && n.unit.is_none() && n.value.fract() == 0.0 {
+            self.decimal(&h, None);
         }
+        h
     }
 
     #[inline(never)]
@@ -236,7 +244,7 @@ impl<'a> Checker<'a> {
         // An empty `[]` branch gives no hint; it takes the other's type.
         let hint = expected
             .cloned()
-            .or_else(|| hint(&t.ty).filter(|_| !is_untyped_empty(&t)));
+            .or_else(|| hint(&t.ty, else_).filter(|_| !is_untyped_empty(&t)));
         let mut f = self.expr(else_, hint.as_ref());
         fill_empty_branch(&mut t, &f);
         fill_empty_branch(&mut f, &t);
@@ -419,30 +427,6 @@ impl<'a> Checker<'a> {
             }
         }
         "round it: `(…).round()`, `.floor()` or `.ceil()`".into()
-    }
-
-    /// (final-review) Warns of a percentage beside a plain number in a value
-    /// no place gives a type (`let w = on ? 100% : 300`, `[5%, 0.1]`): it
-    /// stays a percentage, as a width wants it, and where a `float` reads the
-    /// value later its `5%` is 5. `parts` are the types joined to `ty`.
-    fn mixed(&mut self, expected: Option<&Ty>, ty: &Ty, parts: &[(&Ty, Span)]) {
-        if expected.is_some_and(|t| !t.is_lenient()) || *ty.non_null() != Ty::FLOAT {
-            return;
-        }
-        let percent = |(t, _): &&(&Ty, Span)| *t.non_null() == Ty::PERCENT;
-        if let Some((_, span)) = parts.iter().find(percent) {
-            self.warning(
-                "check::percent_or_number",
-                "a percentage and a plain number in one value",
-                *span,
-                "stays a percentage",
-            )
-            .help = Some(
-                "say which is meant: declare the type (`let w: length = …` keeps the percentage, \
-                 `: float` makes `5%` 0.05), or give both a unit (`100%` and `300px`)"
-                    .into(),
-            );
-        }
     }
 
     fn join_branches(&mut self, a: &hir::Expr, b: &hir::Expr, what: &str) -> Ty {
@@ -2729,7 +2713,10 @@ impl<'a> Checker<'a> {
         };
         let label = path_text(recv_ast).map_or_else(|| n.to_string(), |p| format!("{p}.{n}"));
         if n == "reduce" {
-            return self.reduce_call(&t, args, &label, span);
+            let items = self.lambda_items.replace(self.reads(recv));
+            let reduced = self.reduce_call(&t, args, &label, span);
+            self.lambda_items = items;
+            return reduced;
         }
         if mutation
             && !self.action_check(&label, name.span)
@@ -2759,7 +2746,16 @@ impl<'a> Checker<'a> {
             }
             _ => None,
         };
+        let given = self.given.len();
+        if matches!(n, "push" | "insert")
+            && let Some(at) = sig.params.iter().position(|p| p.name == "item")
+        {
+            self.placed_item(recv, args, at);
+        }
+        let items = self.lambda_items.replace(self.reads(recv));
         let (out, ret) = self.call_args(&sig, args, &format!("`{label}`"), span);
+        self.lambda_items = items;
+        self.given.truncate(given);
         if let Some(item) = whole_item {
             let item_param = sig.params.iter().position(|p| p.name == "item");
             for a in out
@@ -3302,7 +3298,7 @@ impl<'a> Checker<'a> {
             Ty::Null => expected.cloned().unwrap_or(Ty::Error),
             t => t.clone(),
         };
-        let hint = hint(&inner).or_else(|| expected.cloned());
+        let hint = hint(&inner, rhs).or_else(|| expected.cloned());
         let r = self.expr(rhs, hint.as_ref());
         let ty = match self.types.join(&inner, &r.ty) {
             Some(t) => t,
@@ -3343,14 +3339,16 @@ impl<'a> Checker<'a> {
     ) -> (hir::Expr, hir::Expr, Ty) {
         let (l, r) = if self.is_unbound_name(lhs) && !self.is_unbound_name(rhs) {
             let r = self.unfitted(rhs, None);
-            let l = self.unfitted(lhs, Some(&r.ty.non_null().clone()));
+            let beside = self.beside(&r, lhs).map(|t| t.non_null().clone());
+            let l = self.unfitted(lhs, beside.as_ref());
             (l, r)
         } else {
             let l = self.unfitted(lhs, None);
-            let r = self.unfitted(rhs, Some(&l.ty.non_null().clone()));
+            let beside = self.beside(&l, rhs).map(|t| t.non_null().clone());
+            let r = self.unfitted(rhs, beside.as_ref());
             (l, r)
         };
-        let (l, r) = fractions((l, lhs), (r, rhs));
+        let (l, r, _) = self.fractions((l, lhs), (r, rhs), Beside::Compared);
         // Numbers with units are equal-comparable exactly when they are
         // ordering-comparable (spec.md 7.2): `90deg == 90px` and
         // `1s == 1000` are load errors, as `90deg < 10px` and `1s < 2` are.
@@ -3379,8 +3377,9 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> (hir::Expr, hir::Expr, Ty) {
         let l = self.unfitted(lhs, None);
-        let r = self.unfitted(rhs, Some(&l.ty.clone()));
-        let (l, r) = fractions((l, lhs), (r, rhs));
+        let beside = self.beside(&l, rhs);
+        let r = self.unfitted(rhs, beside.as_ref());
+        let (l, r, _) = self.fractions((l, lhs), (r, rhs), Beside::Compared);
         if self.operand_ok(&l, lhs) && self.operand_ok(&r, rhs) && !self.both_dates(&l, &r) {
             self.arith(op, &l, &r, span);
         }
@@ -3405,29 +3404,45 @@ impl<'a> Checker<'a> {
         expected: Option<&Ty>,
         span: Span,
     ) -> (hir::Expr, hir::Expr, Ty) {
+        let sum = matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Rem);
+        // So many times a percentage is one: only a sum needs both alike.
+        let beside = |c: &Self, h: &hir::Expr, e: &ast::Expr| {
+            if sum { c.beside(h, e) } else { hint(&h.ty, e) }
+        };
         // (flex, critic:int-literal-arith) A literal on the left that takes
         // its type from where it is (`2500 + n`, `[] + xs`) takes it from
         // the right operand, as the right one does from the left
         // (`n + 2500`): both are `int` for an `int` `n`.
         let (l, r) = if expected.is_none() && takes_type(lhs) && !takes_type(rhs) {
             let r = self.unfitted(rhs, None);
-            let l = self.unfitted(lhs, Some(&r.ty.clone()));
+            let beside = beside(self, &r, lhs);
+            let l = self.unfitted(lhs, beside.as_ref());
             (l, r)
         } else {
             let l = self.unfitted(lhs, expected);
-            let hint = expected.cloned().unwrap_or_else(|| l.ty.clone());
-            let r = self.unfitted(rhs, Some(&hint));
+            let beside = expected.cloned().or_else(|| beside(self, &l, rhs));
+            let r = self.unfitted(rhs, beside.as_ref());
             (l, r)
         };
-        let (l, r) = match op {
-            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Rem => fractions((l, lhs), (r, rhs)),
-            _ => (l, r),
-        };
-        let ty = if self.operand_ok(&l, lhs) && self.operand_ok(&r, rhs) {
-            self.arith(op, &l, &r, span)
+        let (l, r, in_percent) = if sum {
+            let how = match expected.map(Ty::non_null) {
+                Some(t) if *t == Ty::FLOAT => Beside::SumOfFloat,
+                _ => Beside::Sum,
+            };
+            self.fractions((l, lhs), (r, rhs), how)
         } else {
-            Ty::Error
+            (l, r, false)
         };
+        let ty = if !(self.operand_ok(&l, lhs) && self.operand_ok(&r, rhs)) {
+            Ty::Error
+        } else if in_percent {
+            Ty::PERCENT
+        } else {
+            self.arith(op, &l, &r, span)
+        };
+        if matches!(ty, Ty::List(..)) {
+            self.mixed(expected, &ty, &[(&l.ty, l.span), (&r.ty, r.span)]);
+        }
         (l, r, ty)
     }
 
@@ -3534,7 +3549,7 @@ impl<'a> Checker<'a> {
         for i in items {
             let h = match &want {
                 Some(w) => self.expect(i, w, "a list item"),
-                None => self.expr(i, ty.as_ref().and_then(hint).as_ref()),
+                None => self.expr(i, ty.as_ref().and_then(|t| hint(t, i)).as_ref()),
             };
             if want.is_none() {
                 ty = match ty.take() {
@@ -3652,7 +3667,8 @@ impl<'a> Checker<'a> {
                 None => {
                     let k_hint = super::whole_shape(k).or_else(|| key_ty.clone());
                     let hk = self.expr(k, k_hint.as_ref());
-                    let v_hint = super::whole_shape(v).or_else(|| value_ty.as_ref().and_then(hint));
+                    let v_hint = super::whole_shape(v)
+                        .or_else(|| value_ty.as_ref().and_then(|t| hint(t, v)));
                     let hv = self.expr(v, v_hint.as_ref());
                     key_ty = self.join_item(key_ty, &hk, "keys");
                     value_ty = self.join_item(value_ty, &hv, "values");
@@ -3744,6 +3760,7 @@ impl<'a> Checker<'a> {
             Some(Ty::Fn(s)) => Some(s.clone()),
             _ => None,
         };
+        let items = self.lambda_items.take();
         self.push_scope();
         let mut locals = Vec::new();
         let mut tys = Vec::new();
@@ -3781,7 +3798,11 @@ impl<'a> Checker<'a> {
                 }
             };
             tys.push(ty.clone());
-            locals.push(self.bind_local(&p.name.name, ty, p.name.span, LocalKind::LambdaParam));
+            let local = self.bind_local(&p.name.name, ty, p.name.span, LocalKind::LambdaParam);
+            if let Some(r) = items.filter(|_| p.ty.is_none()) {
+                self.untyped_local(local, r);
+            }
+            locals.push(local);
         }
         if let Some(s) = &sig
             && params.len() > s.params.len()
@@ -3867,7 +3888,9 @@ impl<'a> Checker<'a> {
         for arm in &m.arms {
             let p = self.pattern(&arm.pattern, &s.ty);
             patterns.push((p.clone(), arm.pattern.span));
-            let hint = expected.cloned().or_else(|| ty.as_ref().and_then(hint));
+            let hint = expected
+                .cloned()
+                .or_else(|| ty.as_ref().and_then(|t| hint(t, &arm.body)));
             let b = self.expr(&arm.body, hint.as_ref());
             if is_untyped_empty(&b) {
                 empty.push(arms.len());
@@ -4606,80 +4629,6 @@ fn join_labels(quoted: &[String]) -> String {
     }
 }
 
-/// (review) `h`, when it is a percentage, as the fraction it is where a
-/// `float` is wanted or beside one: `5%` is 0.05 (spec.md 7.2).
-fn fraction(h: hir::Expr) -> hir::Expr {
-    if *h.ty.non_null() != Ty::PERCENT {
-        return h;
-    }
-    // One that may be null stays so: null over anything is null.
-    let ty = if h.ty.is_optional() {
-        Ty::FLOAT.optional()
-    } else {
-        Ty::FLOAT
-    };
-    let span = h.span;
-    let number = |value, unit| ExprKind::Number { value, unit };
-    let kind = match h.kind {
-        ExprKind::Number {
-            value,
-            unit: Some(ast::Unit::Percent),
-        } => number(value / 100.0, None),
-        _ => ExprKind::Binary {
-            op: BinaryOp::Div,
-            lhs: Box::new(h),
-            rhs: Box::new(hir::Expr {
-                kind: number(100.0, Some(ast::Unit::Percent)),
-                ty: Ty::PERCENT,
-                span,
-            }),
-        },
-    };
-    hir::Expr { kind, ty, span }
-}
-
-/// What a value beside another (a branch, a list's item, a fallback) is
-/// expected to be by the other's type `ty`, where the place they go to says
-/// nothing. A `float` says nothing either: a bare number has that type in a
-/// width too (`on ? 300 : 100%`), and expecting one makes a percentage its
-/// [`fraction`].
-fn hint(ty: &Ty) -> Option<Ty> {
-    let says = !ty.is_lenient() && *ty.non_null() != Ty::FLOAT;
-    says.then(|| ty.clone())
-}
-
-/// `h` as a value of `ty`, which it fits: a percentage as its [`fraction`]
-/// where `ty` is a `float`.
-fn fitted(h: hir::Expr, ty: &Ty) -> hir::Expr {
-    match ty.non_null() {
-        Ty::Prim(Prim::Float) => fraction(h),
-        _ => h,
-    }
-}
-
-/// Two operands, each with what was written: a percentage beside a `float`
-/// as its [`fraction`]. A whole number beside one is an `int`, though its
-/// type is a `float` where nothing asks for an `int`: `p > 30` compares
-/// percentages, and `100% - 20` is a load error, not -19.
-fn fractions(
-    (mut l, lhs): (hir::Expr, &ast::Expr),
-    (mut r, rhs): (hir::Expr, &ast::Expr),
-) -> (hir::Expr, hir::Expr) {
-    let whole = |e: &ast::Expr| super::whole_shape(e) == Some(Ty::INT);
-    if *r.ty.non_null() == Ty::PERCENT && whole(lhs) {
-        l.ty = Ty::INT;
-    }
-    if *l.ty.non_null() == Ty::PERCENT && whole(rhs) {
-        r.ty = Ty::INT;
-    }
-    let float = |e: &hir::Expr| *e.ty.non_null() == Ty::FLOAT;
-    match (float(&l), float(&r)) {
-        (true, _) => (l, fraction(r)),
-        (_, true) => (fraction(l), r),
-        _ => (l, r),
-    }
-}
-
 /// The type of `a op b` on two numbers, or `None` when their units do not
 /// combine: `arith`'s table, which a compound assignment (`x op= e`, that
 /// is `x = x op e`) checks its result against too.
@@ -4714,7 +4663,7 @@ pub(super) fn percent_help(a: Prim, b: Prim) -> Option<String> {
             "write both as percentages (`100% - 20%`, `n * 1%`), or the whole number as a \
              `float` (`1.0 - p`)"
         }
-        // Only a compound assignment: elsewhere it is its fraction here.
+        // Only a compound assignment: an operator has made them alike.
         (Prim::Percent, Prim::Float) => {
             "this holds a percentage, so what is added is one too: `5%`, or `n * 1%`"
         }

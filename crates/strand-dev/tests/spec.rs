@@ -341,6 +341,216 @@ fn a_percentage_beside_a_number_stays_one_where_a_length_is_wanted() {
     }
 }
 
+/// spec.md 7.2 (final-review): a number that nothing says is a fraction makes
+/// none of the percentage beside it, or written to it. Taken for one by its
+/// type alone, `100% - (on ? 20% : 0)` was 1 pixel and `Card { w: 100% }`
+/// with a default of 300 was one too.
+#[test]
+fn a_number_that_may_be_no_fraction_keeps_the_percentage() {
+    let decls = "state on = true\nstate n = 3\nstate p = 30%\nstate q: percent? = 20%\n\
+                 let half: float = 0.5\nlet gap = 20.0\n\
+                 component Card(w = 300) { box { width: w } }\n\
+                 component Fade(w = 0) { box { width: w } }\n";
+    let widths = |src: &str| -> Vec<String> {
+        let shell = Shell::boot(&[("bar.strand", src)], Storage::none());
+        let scene = shell.scene.render();
+        drop(shell.rt);
+        let words = scene.split_whitespace();
+        words
+            .filter_map(|w| w.strip_prefix("width="))
+            .map(str::to_string)
+            .collect()
+    };
+    let warned = ["check::percent_or_number"].as_slice();
+    for (decl, body, is, codes_are) in [
+        // Beside a value that holds a percentage itself.
+        ("", "box { width: 100% - (on ? 20% : 0) }", "80%", &[][..]),
+        ("", "box { width: 80% - (on ? 0 : 20%) }", "80%", &[]),
+        ("", "box { width: 100% - (q ?? 0) }", "80%", &[]),
+        ("", "box { width: 50% + (on ? p : 0) }", "80%", &[]),
+        (
+            "",
+            "box { width: (100% - (n == 3 ? 20% : 10)) }",
+            "80%",
+            &[],
+        ),
+        (
+            "",
+            "box { width: 100% - match n { 3 => 20%, _ => 0 } }",
+            "80%",
+            &[],
+        ),
+        (
+            "let w = 100% - (on ? 20% : 0)",
+            "box { width: w }",
+            "80%",
+            &[],
+        ),
+        (
+            "let w = 160% * (on ? half : 1)",
+            "box { width: w }",
+            "80%",
+            &[],
+        ),
+        (
+            "let w = half * (on ? 160% : 50%)",
+            "box { width: w }",
+            "80%",
+            &[],
+        ),
+        // Beside a number that says nothing.
+        ("", "box { width: 100% - gap }", "80%", warned),
+        (
+            "component Less(g = 20) { box { width: 100% - g } }",
+            "Less {}",
+            "80%",
+            warned,
+        ),
+        // Given to one that has no declared type.
+        ("", "Card { w: 80% }", "80%", &[]),
+        ("", "Card { w: on ? 80% : 200 }", "80%", warned),
+        ("", "Fade { w: 80% }", "80%", warned),
+        (
+            "component Any(w) { box { width: w } }",
+            "Any { w: 80% }\n Any { w: on ? 80% : 8% }",
+            "80%",
+            &[],
+        ),
+        (
+            "",
+            "row { for w in [80%] key w { box { width: w } } }",
+            "80%",
+            &[],
+        ),
+        // In a list, a dictionary, or a list of lists.
+        (
+            "let ws = !on ? [300, 200] : [80%, 50%]",
+            "box { width: ws[0] ?? 5 }",
+            "80%",
+            warned,
+        ),
+        (
+            "let ws = match n { 4 => [300], _ => [80%] }",
+            "box { width: ws[0] ?? 5 }",
+            "80%",
+            warned,
+        ),
+        (
+            "let ws = [[300], [80%]]",
+            "box { width: (ws[1] ?? [])[0] ?? 5 }",
+            "80%",
+            warned,
+        ),
+        (
+            "let ws = [300.5] + [80%]",
+            "box { width: ws[1] ?? 5 }",
+            "80%",
+            warned,
+        ),
+        (
+            "let ws = !on ? [\"a\": 300.0] : [\"a\": 80%]",
+            "box { width: ws[\"a\"] ?? 5 }",
+            "80%",
+            warned,
+        ),
+    ] {
+        let src = format!("{decls}{decl}\nbar Top {{ {body} }}\n");
+        let widths = widths(&src);
+        assert!(!widths.is_empty(), "{decl}: {body}");
+        assert!(widths.iter().all(|w| w == is), "{decl}: {body}: {widths:?}");
+        assert_eq!(codes(&src), codes_are, "{decl}: {body}");
+    }
+    // Written to one in a handler.
+    for (state, write, is, codes_are) in [
+        ("state w = 300", "w = 80%", "80%", &[][..]),
+        ("state w = 300.0", "w = on ? 80% : 5", "80%", warned),
+        ("state w = 0", "w = 80%", "80%", warned),
+        ("state w = 0", "w += 80%", "80%", warned),
+        ("state w = 50.0", "w += 30%", "80%", &[]),
+        ("state ws = [300]", "ws = [80%]", "80%", &[]),
+        ("state ws = [300]", "ws[0] = 80%", "80%", &[]),
+        ("state ws = [300]", "ws = []; ws.push(80%)", "80%", &[]),
+        ("state ws = [300]", "ws.insert(0, 80%)", "80%", &[]),
+        ("state w: length = 300", "w = 80%", "80%", &[]),
+        ("state w: float = 300", "w = 80%", "0.8", &[]),
+    ] {
+        let read = if state.contains("ws") {
+            "ws[0] ?? 5"
+        } else {
+            "w"
+        };
+        let src = format!(
+            "state on = true\n{state}\nbar Top {{\n  box {{ width: {read} }}\n  \
+             text \"go\" {{ on click {{ {write} }} }}\n}}\n"
+        );
+        assert_eq!(codes(&src), codes_are, "{state}: {write}");
+        let mut shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        let go = shell.scene.find_text("go").unwrap();
+        shell.inst.event(go, "click", Vec::new());
+        shell.flush();
+        let scene = shell.scene.render();
+        drop(shell.rt);
+        let wide = format!("width={is}");
+        let found = scene.split_whitespace().any(|w| w == wide);
+        assert!(found, "{state}: {write}: {scene}");
+    }
+}
+
+/// spec.md 7.2 (final-review): a number that is a fraction is known for one
+/// through a name, a list, a component's parameter or a lambda's.
+#[test]
+fn a_fraction_is_one_through_names_lists_and_parameters() {
+    let decls = "state level = 0.6\nlet cores: [float] = [0.6, 0.7]\nlet same = level\n\
+                 component Mild(v = 0.6) { text v > 50% ? \"over\" : \"under\" }\n\
+                 fn of() { level * 1.0 }\ntype D { v: float }\nlet ds = [D(v: 0.6)]\n";
+    let over = |c: &str| format!("text {c} ? \"over\" : \"under\"");
+    for body in [
+        over("same > 50%"),
+        over("of() > 50%"),
+        over("level / 2 > 20%"),
+        over("1.0 - level < 50%"),
+        over("1 - level < 50%"),
+        over("(cores[0] ?? 0) > 50%"),
+        over("cores.sum() / 2 > 50%"),
+        over("60px / 100px > 50%"),
+        over("min(level, 1) > 50%"),
+        over("cores.map(c => c > 50%)[0] ?? false"),
+        over("cores.reduce(0, (n, c) => c > 50% ? n + 1 : n) == 2"),
+        over("(ds.first?.v ?? 0) > 50%"),
+        over("level > (level > 50% ? 50% : 70%)"),
+        "Meter { v: level }".to_string(),
+        "Mild {}".to_string(),
+        "Mild { v: 60% }".to_string(),
+        format!("for c in [0.6] key c {{ {} }}", over("c > 50%")),
+        format!("for d in ds key d.v {{ {} }}", over("d.v > 50%")),
+    ] {
+        let meter = "component Meter(v) { text v > 50% ? \"over\" : \"under\" }\n";
+        let meter = if body.starts_with("Meter") { meter } else { "" };
+        let src = format!("{decls}{meter}bar Top {{ {body} }}\n");
+        assert_eq!(codes(&src), Vec::<String>::new(), "{body}");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        assert_eq!(shell.scene.texts(), ["over"], "{body}");
+        drop(shell.rt);
+    }
+    // One of percent is compared in percent, as a literal is.
+    let decls = "state p = 60%\ncomponent Over(limit = 50) \
+                 { text p > limit ? \"over\" : \"under\" }\n";
+    for (body, codes_are) in [
+        ("Over {}".to_string(), &[][..]),
+        (over("p > (p > 10 ? 50% : 0)"), &[]),
+        (
+            over("p > (p > 10 ? 50 : 0.5)"),
+            &["check::percent_or_number"],
+        ),
+    ] {
+        let src = format!("{decls}bar Top {{ {body} }}\n");
+        assert_eq!(codes(&src), codes_are, "{body}");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        assert_eq!(shell.scene.texts(), ["over"], "{body}");
+        drop(shell.rt);
+    }
+}
+
 /// spec.md 7.2 (final-review): what a percentage in the wrong place is told
 /// is what puts it right: `1% - p`, as the first help had it, is no `1 - p`.
 #[test]

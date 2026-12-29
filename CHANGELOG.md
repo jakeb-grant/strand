@@ -43,7 +43,7 @@ A config that checked on 0.1.0 can now fail `strand check`:
 
 Numbers:
 
-- A percentage beside a `float` is its fraction: `audio.sink.volume +=
+- A percentage beside a fraction is one too: `audio.sink.volume +=
   5%` is a step of 0.05, and `audio.sink.volume > 50%` compares with 0.5.
   `5%` was read as 5 there, so the first set a volume of 50% to 5.5% and
   the second was never true. A `float` state with a percentage as its
@@ -52,8 +52,10 @@ Numbers:
 - A whole number is not added to a percentage: write `100% - 20%`, not
   `100% - 20`.
 - A value that is a percentage or a plain number, with no type of its own
-  (`let w = on ? 100% : 300`), gives a warning. It works as before;
-  `let w: length = …` says what it is.
+  (`let w = on ? 100% : 300`), gives a warning. So does a percentage
+  beside a number that may be a fraction or not (`state level = 0`, then
+  `level > 50%`). Both work as before; `let w: length = …` and
+  `state level: float = 0` say what is meant.
 
 Keys and focus:
 

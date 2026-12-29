@@ -111,6 +111,11 @@ impl<'a> Checker<'a> {
                 .map_or(Ty::Error, |p| p.ty.clone());
             self.shadows_builtin(&p.name, "parameter");
             let local = self.bind_local(&p.name.name, ty.clone(), p.name.span, LocalKind::Param);
+            if let Some(q) = sig.as_ref().and_then(|s| s.params.get(i))
+                && p.ty.is_none()
+            {
+                self.untyped_local(local, q.reads);
+            }
             self.add_ref(p.name.span, Target::Local(local));
             // No type, no default and nothing inferred from callers (none
             // call it): an error where it is read. Callers that disagree
@@ -1161,6 +1166,7 @@ impl<'a> Checker<'a> {
             f.binding.span,
             LocalKind::ForBinding,
         );
+        self.untyped_local(binding, self.reads(&iter));
         self.add_ref(f.binding.span, Target::Local(binding));
         let key = f.key.as_ref().map(|k| {
             let h = self.expr(k, None);
@@ -1979,15 +1985,21 @@ impl<'a> Checker<'a> {
         e: &'a ast::Expr,
         what: &str,
     ) -> hir::Expr {
+        let several = matches!(e.kind, ast::ExprKind::Commas(_) | ast::ExprKind::Spaced(_));
         if !p.infer {
-            return self.prop_value(e, &p.ty, what);
+            if several {
+                return self.prop_value(e, &p.ty, what);
+            }
+            let h = self.placed(e, &p.ty, p.reads);
+            self.require(&h, &p.ty, what);
+            return h;
         }
         let outer = self.infer_arg.take();
         self.infer_arg = Some(p.name.clone());
         let joined = self.inferred.contains(&comp);
         let h = match &e.kind {
-            ast::ExprKind::Commas(_) | ast::ExprKind::Spaced(_) => self.prop_value(e, &p.ty, what),
-            _ if joined => self.expr(e, Some(&p.ty)),
+            _ if several => self.prop_value(e, &p.ty, what),
+            _ if joined => self.placed(e, &p.ty, p.reads),
             _ => {
                 let hint = super::whole_shape(e);
                 self.expr(e, hint.as_ref())
@@ -2030,7 +2042,7 @@ impl<'a> Checker<'a> {
         let first = self
             .param_args
             .get(&(comp, i))
-            .and_then(|v| v.iter().find(|(_, _, t)| !t.is_error()).cloned());
+            .and_then(|v| v.iter().find(|(_, _, t, _)| !t.is_error()).cloned());
         let comp_name = self.defs[comp.0 as usize].name.clone();
         let name = p.name.clone();
         let file = self.file();
@@ -2040,7 +2052,7 @@ impl<'a> Checker<'a> {
             span,
             "its type comes from its callers, which disagree",
         );
-        if let Some((f, s, _)) = first {
+        if let Some((f, s, ..)) = first {
             d.add_secondary(f, s, format!("`{sa}` here"));
         }
         d.add_secondary(file, h.span, format!("`{sb}` here")).help = Some(format!(
@@ -2079,11 +2091,11 @@ impl<'a> Checker<'a> {
     /// Records an argument for a parameter whose type comes from its
     /// call sites.
     fn passed(&mut self, comp: DefId, i: usize, h: &hir::Expr) {
-        let file = self.file();
+        let (file, reads) = (self.file(), self.reads(h));
         self.param_args
             .entry((comp, i))
             .or_default()
-            .push((file, h.span, h.ty.clone()));
+            .push((file, h.span, h.ty.clone(), reads));
     }
 
     /// A prop in a component call: one of its parameters.
@@ -2728,6 +2740,7 @@ impl<'a> Checker<'a> {
                 });
                 if declared.is_none() {
                     self.inferable(&h.ty, &s.name, value.span, "state");
+                    self.untyped_def(id, &h);
                     self.record_value_sources(id, &h);
                 }
                 let untyped = declared.is_none();
@@ -3026,6 +3039,7 @@ impl<'a> Checker<'a> {
         };
         if declared.is_none() {
             self.inferable(&value.ty, &l.name, l.value.span, "let");
+            self.untyped_def(id, &value);
             self.record_value_sources(id, &value);
         }
         let ty = declared.unwrap_or_else(|| value.ty.clone());
@@ -3101,6 +3115,7 @@ impl<'a> Checker<'a> {
             if let Some((_, e)) = &value_ty {
                 // `a1 = f()` with `fn f() { a0 }` hands `a0` to `a1`.
                 self.record_value_sources(id, e);
+                self.untyped_def(id, e);
             }
             let r = value_ty.map_or(Ty::Error, |(t, _)| t);
             self.defs[id.0 as usize].ty = Ty::Fn(Arc::new(FnSig::new(params, r)));

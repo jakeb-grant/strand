@@ -112,6 +112,7 @@ impl<'a> Checker<'a> {
                 self.shadows_builtin(&l.name, "`let`");
                 let local = self.bind_local(&l.name.name, ty, l.name.span, LocalKind::Let);
                 if untyped {
+                    self.untyped_local(local, self.reads(&value));
                     // `let t = a; b = t` hands `a` to `b` (see `check`).
                     let found = self.whole_sources(&value);
                     if !found.is_empty() {
@@ -136,6 +137,7 @@ impl<'a> Checker<'a> {
                 self.push_scope();
                 let binding =
                     self.bind_local(&f.binding.name, elem, f.binding.span, LocalKind::ForBinding);
+                self.untyped_local(binding, self.reads(&iter));
                 if let Some(k) = &f.key {
                     self.expr(k, None);
                 }
@@ -234,7 +236,7 @@ impl<'a> Checker<'a> {
         let entry = self.dict_entry(&t, target);
         let v = match op {
             AssignOp::Set => {
-                let v = self.expr(value, Some(&t.ty));
+                let v = self.placed(value, &t.ty, self.reads(&t));
                 self.record_flow(&t, &v);
                 // `xs = [0.5]`: the items' own type, not the target's.
                 let written = self.written_ty(&v);
@@ -265,7 +267,7 @@ impl<'a> Checker<'a> {
                 v
             }
             _ => {
-                let v = self.expr(value, Some(&t.ty));
+                let v = self.placed(value, &t.ty, self.reads(&t));
                 self.record_flow(&t, &v);
                 // `i += 0.5`, `i *= 0.5`, `i /= 2` make a whole-number
                 // state fractional.
@@ -285,6 +287,9 @@ impl<'a> Checker<'a> {
                     _ if matches!((&t.ty, &v.ty), (Ty::List(..), Ty::List(..))) => {
                         op == AssignOp::Add && self.types.assignable(&v.ty, &t.ty)
                     }
+                    // Still a percentage, so the number is no fraction
+                    // ([`Checker::placed`]): a sum in percent.
+                    (Some(Prim::Float), Some(Prim::Percent)) => true,
                     (Some(a), Some(b)) if a.is_numeric() && b.is_numeric() => {
                         let bin = match op {
                             AssignOp::Mul => BinaryOp::Mul,

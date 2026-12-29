@@ -839,6 +839,10 @@ impl<'a> Checker<'a> {
                 }
                 e
             });
+            let reads = match (&declared, &default) {
+                (None, Some(d)) => self.reads(d).named(),
+                _ => super::percent::Reads::Fraction,
+            };
             let ty = match (declared, &default) {
                 (Some(t), _) => t,
                 (None, Some(d)) => d.ty.clone(),
@@ -851,6 +855,7 @@ impl<'a> Checker<'a> {
                 name: p.name.name.clone(),
                 ty,
                 has_default: p.default.is_some(),
+                reads,
                 infer: p.ty.is_none() && p.default.is_none(),
             });
         }
@@ -1128,12 +1133,17 @@ impl<'a> Checker<'a> {
             let args: Vec<super::PassedArg> = passed
                 .map(|v| {
                     v.iter()
-                        .filter(|(_, _, t)| !t.is_error())
+                        .filter(|(_, _, t, _)| !t.is_error())
                         .cloned()
                         .collect()
                 })
                 .unwrap_or_default();
-            let Some((_, _, first)) = args.first() else {
+            p.reads = args
+                .iter()
+                .map(|(.., r)| *r)
+                .reduce(super::percent::Reads::with)
+                .map_or(p.reads, super::percent::Reads::named);
+            let Some((_, _, first, _)) = args.first() else {
                 if let Some(t) = pinned {
                     p.ty = t;
                 } else if had_args {
@@ -1148,7 +1158,7 @@ impl<'a> Checker<'a> {
                 joined = self.types.join(&joined, t).unwrap_or(joined);
             }
             let mut clash = None;
-            for (k, (_, _, t)) in args.iter().enumerate().skip(1) {
+            for (k, (_, _, t, _)) in args.iter().enumerate().skip(1) {
                 match self.types.join(&joined, t) {
                     Some(j) => joined = j,
                     None => {
@@ -1161,8 +1171,8 @@ impl<'a> Checker<'a> {
                 None => p.ty = joined,
                 Some(k) => {
                     self.infer_failed.insert((def, i));
-                    let (af, aspan, aty) = args[0].clone();
-                    let (bf, bspan, bty) = args[k].clone();
+                    let (af, aspan, aty, _) = args[0].clone();
+                    let (bf, bspan, bty, _) = args[k].clone();
                     let (sa, sb) = (self.show(&aty), self.show(&bty));
                     let span = self.param_span(def, i).unwrap_or(decl.span);
                     let name = p.name.clone();
