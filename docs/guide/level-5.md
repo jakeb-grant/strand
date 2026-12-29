@@ -154,11 +154,11 @@ section 4 uses: `segmented { options: Look; value: <-> theme.look }`.
 and every switch of the look rewrites it. Section 2 explains `file`.
 
 **Trying a colour without saving it.** `strand set '$accent' '#ff5555'`
-sets a token for the running shell only, over whatever the theme says,
-and `strand clear '$accent'` takes it off. (Quote both: a shell reads
-`$accent` as a variable and `#` as a comment.) While it is set, it wins
-over your files, and when a save changes what it hides, the reload
-overlay says so and offers to clear it.
+sets a token over whatever the theme says and writes nothing to your
+config. It stays, restarts included, until `strand clear '$accent'`
+takes it off. (Quote both: a shell reads `$accent` as a variable and `#`
+as a comment.) While it is set, it wins over your files, and when a save
+changes what it hides, the reload overlay says so and offers to clear it.
 
 ## 2. Your colours for other programs
 

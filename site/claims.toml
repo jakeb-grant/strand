@@ -276,9 +276,9 @@ proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 
 
 [[claim]]
 page   = "site/start/install.md"
-text   = "`layerrule` lines for a hyprlang config, which Hyprland 0.57 and later do not read."
-source = ['crates/strand/src/rules.rs "The rules as the classic hyprlang `layerrule` lines"']
-proof  = "ran 2026-11-01 in strand-hyprland-nested:6ed1628e9b78 (hyprland 0.57.0-1): `Hyprland --verify-config` refuses a hyprlang file with `old.conf:1: syntax error near '-'`; v0.56.0's source has src/config/legacy and v0.57.0's does not"
+text   = "`layerrule` lines for the hyprlang config of Hyprland 0.53 to 0.56."
+source = ['crates/strand/src/rules.rs "The rules as the classic hyprlang `layerrule` lines"', 'crates/strand/src/rules.rs "fn rules_print_as_lua_and_as_classic_lines()"']
+proof  = "read, 2026-12-28, not run: CConfigManager::handleLayerrule at tag v0.53.0 takes comma-separated `name value` parts, `match:namespace` and the effects no_anim, blur, blur_popups and ignore_alpha among them, and answers `noanim` alone with `invalid field noanim: missing a value`; v0.56.0's LayerRuleEffectContainer.cpp has the same names; v0.52.0's LayerRule.cpp has noanim, blurpopups and ignorealpha. 0.57: ran 2026-11-01 in strand-hyprland-nested:6ed1628e9b78 (hyprland 0.57.0-1), `Hyprland --verify-config` refuses a hyprlang file with `old.conf:1: syntax error near '-'`"
 
 [[claim]]
 page   = "site/start/install.md"
@@ -608,7 +608,7 @@ proof  = "ran in the container (scripts/container/run.sh) on headless sway 1.9, 
 page   = "site/start/running.md"
 text   = "spawn-at-startup \"strand\" \"run\""
 source = ['crates/strand/src/entry.rs "[] => Ok(Action::Run(None)),"']
-proof  = "the page's whole kdl block passed `niri validate -c` (niri 26.04, archlinux:latest, 2026-11-01; a misspelt action in it exits 1); strand run takes no other argument"
+proof  = "with the page's bind in the one `binds` section niri's default config has, `niri validate -c` passes (niri 26.04, 2026-12-28); with a second `binds` section it exits 1; strand run takes no other argument"
 
 [[claim]]
 page   = "site/start/running.md"
@@ -2387,7 +2387,7 @@ proof  = "read: editor_command"
 [[claim]]
 page   = "site/concepts/live-reload.md"
 text   = "freezes only its own component, outlined in red"
-source = ['docs/spec.md "**Runtime faults** freeze only their own component, outlined in red, until a reload fixes it; the rest of the shell runs on."']
+source = ['docs/spec.md "until the value that failed can be computed again, or a reload fixes it; the rest of the shell runs on."']
 proof  = "crates/strand-compiler/tests/reload.rs::a_fault_outlines_its_component_until_the_fixing_reload"
 
 [[claim]]

@@ -371,7 +371,7 @@ are an error with a did-you-mean). Their arguments:
 
 ```
 service ppd from dbus system "net.hadess.PowerProfiles" { profile: text rw = ActiveProfile }
-service temp from poll ["sensors", "-j"] every 5s { cpu: float = package }
+service temp from poll ["sensors", "-j", "coretemp-*"] every 5s { cpu: float = temp1_input }
 permit exec "sensors"
 ```
 

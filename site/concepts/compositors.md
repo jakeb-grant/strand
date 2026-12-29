@@ -93,8 +93,8 @@ nothing. Keep the `.*`.
 With the rule, a surface with no `enter` or `exit` disappears at once
 when it closes. For a fade, give it `exit { opacity: 0 }`.
 
-`--classic` prints the same rules as `layerrule` lines for a hyprlang
-config, which Hyprland 0.57 and later do not read.
+`--classic` prints the same rules as `layerrule` lines for the hyprlang
+config of Hyprland 0.53 to 0.56. Hyprland 0.57 and later read only Lua.
 
 ### niri
 

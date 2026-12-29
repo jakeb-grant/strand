@@ -152,7 +152,7 @@ have there somewhere else first. [Running a shell](start/running.md) shows
 how to start it with your session and bind its keys.
 
 None of them needs another program, though Island uses two if you have
-them. The tables below list the fonts each shell uses. If one is missing the
+them. The tables above list the fonts each shell uses. If one is missing the
 shell still runs, with your system's default font in its place. Install
 Material Symbols Rounded before you try any of them: it draws the icons,
 and without it you see their names, such as `volume_up`, on top of the

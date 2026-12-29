@@ -278,7 +278,7 @@ Hyprland blurs layer surfaces through its own layer rules instead:
 `strand compositor-rules` prints the rules for your config, to paste
 into your Hyprland config. Strand never applies them itself. They are
 Lua (`hl.layer_rule`) by default. `--classic` prints `layerrule` lines
-for a hyprlang config, which Hyprland 0.57 and later do not read.
+for the hyprlang config of Hyprland 0.53 to 0.56.
 
 On Hyprland, paste them before anything else. Hyprland fades and slides
 layer surfaces as they appear and change, over the motion Strand draws,

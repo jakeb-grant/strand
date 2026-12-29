@@ -87,8 +87,8 @@ one. Clicking one opens the file at that line in your editor
 the 250 ms, such as one your editor formats, never opens it.
 
 A fault while the shell runs, such as a value that cannot be computed,
-freezes only its own component, outlined in red, until a save fixes
-it. The rest of the shell runs on.
+freezes only its own component, outlined in red, until the value can be
+computed again or a save fixes it. The rest of the shell runs on.
 
 ## Starting over
 

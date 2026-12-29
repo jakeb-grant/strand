@@ -10,10 +10,11 @@ a terminal, and Strand reads programs through pipes.
 
 ```strand file=feeds.strand
 // feeds.strand: commands made to print each line as it ends
-permit exec "pacman", "python3", "grep", "journalctl"
+permit exec "pkexec", "python3", "grep", "journalctl"
 
 // A C program: `stdbuf -oL -eL` makes it print each line as it ends.
-action upgrade() ["stdbuf", "-oL", "-eL", "pacman", "-Syu", "--noconfirm"]
+// pacman needs root, so `pkexec` asks for your password first.
+action upgrade() ["pkexec", "stdbuf", "-oL", "-eL", "pacman", "-Syu", "--noconfirm"]
 
 // Python: `-u`, or `PYTHONUNBUFFERED=1` through `env`.
 action convert(file: path) ["python3", "-u", "/home/me/bin/convert.py", file]

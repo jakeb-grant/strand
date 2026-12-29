@@ -46,7 +46,7 @@ component MediaPage {
       // the other players
       if media.players.len > 1 {
         col { width: 100%; gap: 2
-          for p in media.players key p.name {
+          for p in media.players key p.id {
             Item p.name { glyph: p.playing ? "graphic_eq" : "music_note"; on: p.active; sub: p.title ?? ""
               on click { p.select() } }
           }

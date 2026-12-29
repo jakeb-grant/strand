@@ -222,7 +222,11 @@ A runtime error, such as a value a binding cannot compute, freezes only the
 component it happened in, and outlines that component in red. An error
 outside any component freezes nothing. The rest of the shell keeps
 running. `strand watch` prints the error as a `fault:` line with where
-it happened. The next reload of a fixed config takes the outline away.
+it happened. The component runs on as soon as the value can be computed
+again, or at the next reload of a fixed config.
+
+The usual cause is a division by a total that is still 0. Give it a
+value for that case: `total > 0 ? used / total : 0`.
 
 A handler that fails, such as an `await` of an action that exits
 non-zero, freezes nothing. It stops at the error, which `strand watch`
@@ -301,6 +305,11 @@ one cannot be typed there. Pasting works, with Ctrl+V. Dead keys and Compose
 need no input method:
 [Keyboard shortcuts](../how-to/keys.md#dead-keys-compose-and-input-methods)
 says how they behave.
+
+## A touchscreen does nothing
+
+Strand reads no touch events. A tap works only where the compositor
+turns it into a mouse click, as sway does.
 
 ## The GPU is not used
 

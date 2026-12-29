@@ -149,8 +149,9 @@ They can still cause three things:
   the first lock or password field shown, Strand turns its own core dumps
   off, so a crash writes none of them to disk where the limit is honoured
   (a core file, systemd-coredump). A crash handler that ignores the limit
-  still receives the dump. Only the helper's copy and the services' own
-  copies are wiped.
+  still receives the dump. The helper's copy is wiped, and so are the
+  ones the login, admin password and Bluetooth services take. A Wi-Fi
+  password is not.
 - A PAM stack that succeeds without asking anything unlocks without a
   password. That is how fingerprint and security-key unlocking work,
   and it is also what an account with an empty password and `nullok`

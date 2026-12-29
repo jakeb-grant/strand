@@ -225,7 +225,7 @@ What the built-ins do not cover, a config declares in a line or two:
 
 ```strand fragment
 service ppd from dbus system "net.hadess.PowerProfiles" { profile: text rw = ActiveProfile }
-service temp from poll ["sensors", "-j"] every 5s { cpu: float = package }
+service temp from poll ["sensors", "-j", "coretemp-*"] every 5s { cpu: float = temp1_input }
 permit exec "sensors"
 ```
 

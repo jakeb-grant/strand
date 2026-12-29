@@ -270,9 +270,13 @@ niri, in `~/.config/niri/config.kdl`:
 
 ```kdl
 spawn-at-startup "strand" "run"
-binds {
-    Mod+D { spawn "strand" "toggle" "launcher.open"; }
-}
+```
+
+and in the `binds` section the file already has, since niri takes only
+one, in place of its own line for `Mod+D`:
+
+```kdl
+Mod+D { spawn "strand" "toggle" "launcher.open"; }
 ```
 
 On labwc, put `strand run &` in `~/.config/labwc/autostart`, and bind the
