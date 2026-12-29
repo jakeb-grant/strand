@@ -31,6 +31,7 @@ use pipewire::spa::support::system::IoFlags;
 use pipewire::types::ObjectType;
 use rustix::fs::inotify;
 
+use super::errors::Errors;
 use super::meter::{Meter, MeterEvent, MeterTarget, retry_delay};
 use super::model::{
     AudioChange, AudioDevice, AudioProfile, AudioState, AudioStream, Direction, LevelTarget,
@@ -514,6 +515,7 @@ struct Session {
     _registry_listener: pipewire::registry::Listener,
     registry: RegistryRc,
     _core_listener: pipewire::core::Listener,
+    _core_errors: Errors,
     core: CoreRc,
     defaults: Defaults,
     /// The defaults shown before (the last connection's, or this one's
@@ -1524,15 +1526,15 @@ impl Driver<'_> {
                     });
                 }
             })
-            .error(move |id, _seq, res, message| {
-                q2.borrow_mut().push_back(Work::CoreError {
-                    session: number,
-                    id,
-                    res,
-                    message: message.to_owned(),
-                });
-            })
             .register();
+        let core_errors = Errors::listen(&core, move |id, res, message| {
+            q2.borrow_mut().push_back(Work::CoreError {
+                session: number,
+                id,
+                res,
+                message,
+            });
+        });
         let registry = core
             .get_registry_rc()
             .map_err(|e| format!("no registry: {e}"))?;
@@ -1576,6 +1578,7 @@ impl Driver<'_> {
             _registry_listener: registry_listener,
             registry,
             _core_listener: core_listener,
+            _core_errors: core_errors,
             core,
             defaults: Defaults::default(),
             held: None,

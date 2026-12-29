@@ -87,6 +87,7 @@ use zbus::message::Type as MessageType;
 use zbus::zvariant::OwnedValue;
 
 use crate::dbus::{self, Props};
+use crate::lean::{Keys, Lean, One};
 use crate::{Call, Cx, Data, FromData, Msg, ServiceError, Store, art, service};
 
 /// The schema the `media` service serves.
@@ -392,6 +393,43 @@ impl Track {
         self == other
     }
 }
+
+/// (review) What is read of a player: any program may be one, and a
+/// property nobody reads, or bytes in its metadata, cost and hold nothing
+/// ([`Lean`]).
+struct PlayerKeys;
+
+impl Keys for PlayerKeys {
+    const KEYS: &'static [&'static str] = &[
+        "Identity",
+        "CanRaise",
+        "DesktopEntry",
+        "PlaybackStatus",
+        "Rate",
+        "Volume",
+        "Shuffle",
+        "LoopStatus",
+        "CanControl",
+        "CanGoNext",
+        "CanGoPrevious",
+        "CanSeek",
+        "Metadata",
+    ];
+    const DICTS: &'static [(&'static str, &'static [&'static str])] = &[(
+        "Metadata",
+        &[
+            "mpris:trackid",
+            "mpris:length",
+            "mpris:artUrl",
+            "xesam:url",
+            "xesam:title",
+            "xesam:artist",
+            "xesam:album",
+        ],
+    )];
+}
+
+type PlayerProps = Lean<PlayerKeys>;
 
 /// `xesam:artist`, a list (as MPRIS says) or one name, joined.
 fn artist(meta: &Props) -> Option<String> {
@@ -1039,28 +1077,32 @@ struct Ask {
     asked: u64,
 }
 
+/// Every property of `name`'s `iface` that is read here.
+async fn all(conn: &zbus::Connection, name: &str, iface: &str) -> zbus::Result<Props> {
+    dbus::timed(dbus::get_all_as::<PlayerProps>(conn, name, PATH, iface))
+        .await
+        .map(|p| p.values)
+}
+
 /// Ask `name` (owned by `owner`) what `ask` says, each call bounded by
 /// [`dbus::CALL_TIMEOUT`] and all at once.
 async fn read(conn: zbus::Connection, name: String, owner: String, ask: Ask) -> Read {
     let root = async {
         let asked = ask.root?;
-        Some((
-            asked,
-            dbus::timed(dbus::get_all(&conn, &name, PATH, ROOT_IFACE)).await,
-        ))
+        Some((asked, all(&conn, &name, ROOT_IFACE).await))
     };
     let props = async {
         if !ask.props {
             return None;
         }
-        Some(dbus::timed(dbus::get_all(&conn, &name, PATH, PLAYER)).await)
+        Some(all(&conn, &name, PLAYER).await)
     };
     let position = async {
         let asked = ask.position?;
-        let pos = dbus::timed(dbus::get(&conn, &name, PATH, PLAYER, "Position"))
+        let pos = dbus::timed(dbus::get_as::<One>(&conn, &name, PATH, PLAYER, "Position"))
             .await
             .ok()
-            .and_then(|v| micros(&v));
+            .and_then(|v| micros(&v.0?));
         Some((asked, pos, Instant::now()))
     };
     let (root, props, position) = tokio::join!(root, props, position);
@@ -1808,7 +1850,7 @@ fn signal(
         return true;
     }
     let owner = p.owner.clone();
-    let Some(c) = dbus::properties_changed(m) else {
+    let Some(c) = dbus::properties_changed_as::<PlayerProps>(m, |p| p.values) else {
         return false;
     };
     if c.iface == ROOT_IFACE {

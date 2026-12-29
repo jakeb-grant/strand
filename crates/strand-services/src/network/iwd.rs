@@ -395,6 +395,7 @@ impl Iwd {
                     .and_modify(|e| {
                         e.active |= ap.active;
                         e.known |= ap.known;
+                        e.secure |= ap.secure;
                         if ap.strength > e.strength {
                             e.strength = ap.strength;
                         }
@@ -477,24 +478,27 @@ impl Iwd {
     }
 
     /// The network named `ssid` to join (on the Wi-Fi device when it
-    /// lists one there), and the known network to forget first: iwd uses
+    /// lists one there; (review) of two with that name the known one, then
+    /// one with a password: anyone near can put up an open network of any
+    /// name, and iwd joins an open one without asking), and the known
+    /// network to forget first: iwd uses
     /// a passphrase it keeps without asking, so a password given for a
     /// network it knows replaces the kept one (review minor 6). Or why
     /// not.
     fn to_join(&self, ssid: &str, password: bool) -> Result<(String, Option<String>), String> {
         let device = self.device().map(|(p, _)| p.clone());
-        let mut named = self.objects.iter().filter_map(|(path, ifaces)| {
-            let n = ifaces.get(NETWORK)?;
-            (dbus::text(n, "Name").as_deref() == Some(ssid)).then_some((path, n))
-        });
-        let first = named.next();
-        let (path, n) = std::iter::once(first)
-            .flatten()
-            .chain(named)
-            .find(|(_, n)| object_path(n, "Device") == device)
-            .or(first)
+        let (path, _) = self
+            .objects
+            .iter()
+            .filter_map(|(path, ifaces)| Some((path, ifaces.get(NETWORK)?)))
+            .filter(|(_, n)| dbus::text(n, "Name").as_deref() == Some(ssid))
+            .min_by_key(|(path, n)| {
+                let here = object_path(n, "Device") == device;
+                let open = self.kind(path) == Some(Kind::Open);
+                (!here, self.known_network(path).is_none(), open)
+            })
             .ok_or_else(|| format!("`{ssid}` is not in range"))?;
-        let known = object_path(n, "KnownNetwork").filter(|k| k != "/");
+        let known = self.known_network(path);
         let kind = self.kind(path).unwrap_or(Kind::Personal("psk"));
         match refusal(ssid, kind, known.is_some(), password) {
             Some(why) => Err(why),
@@ -2023,6 +2027,38 @@ mod tests {
             ))
         );
         assert_eq!(iwd.to_join("Home", false), Ok((home.to_string(), None)));
+    }
+
+    /// (review) Anyone near can put up a network of a saved one's name with
+    /// no password, and iwd joins an open one without a word: the saved one
+    /// is the one joined, and with none saved, the one with a password.
+    #[test]
+    fn a_saved_network_is_joined_not_an_open_one_of_its_name() {
+        let mut iwd = wlan0();
+        let dev = "/net/connman/iwd/0/4";
+        let home = format!("{dev}/486f6d65_psk");
+        let open = format!("{dev}/486f6d65_open");
+        let mut twin = iwd.objects[&home].clone();
+        twin.get_mut(NETWORK).unwrap().insert(
+            "Type".into(),
+            OwnedValue::try_from(Value::from("open")).unwrap(),
+        );
+        iwd.objects.insert(open.clone(), twin);
+        assert_eq!(iwd.to_join("Home", true), Ok((home.clone(), None)));
+        assert!(iwd.to_join("Home", false).is_ok_and(|(p, _)| p == home));
+        let known = "/net/connman/iwd/486f6d65_psk";
+        let knows = OwnedValue::try_from(path(known)).unwrap();
+        iwd.objects
+            .get_mut(&home)
+            .unwrap()
+            .get_mut(NETWORK)
+            .unwrap()
+            .insert("KnownNetwork".into(), knows);
+        assert_eq!(iwd.to_join("Home", false), Ok((home.clone(), None)));
+        assert_eq!(
+            iwd.to_join("Home", true),
+            Ok((home, Some(known.to_string())))
+        );
     }
 
     /// (wifi-forget) A network iwd knows (its `KnownNetwork` names one) is

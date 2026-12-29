@@ -272,3 +272,87 @@ fn streams_are_listed_while_read_and_written() {
     s.shutdown();
     audio::configure(None);
 }
+
+/// (review) Any client the session lets manage others can send Strand's an
+/// error, its text whatever bytes it likes: the text is read as it is, and
+/// the devices are still followed after it.
+#[test]
+fn an_error_that_is_no_text_does_not_end_the_shell() {
+    let Some(pw) = PipeWire::start("an_error_that_is_no_text_does_not_end_the_shell") else {
+        return;
+    };
+    pw.wait_for_defaults();
+    audio::configure(Some(pw.config()));
+    let rt = Runtime::new();
+    let s = Services::new(&rt, Buses::none(), || {});
+    let b = Builtin::register(&s, &rt);
+    b.audio.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)), "the first read");
+    until(&rt, &s, "the devices", || state(&b, &rt).sinks.len() == 2);
+
+    let socket = pw.socket();
+    let sent = std::thread::spawn(move || send_errors(socket.to_str().unwrap(), c"\xff\xfe"))
+        .join()
+        .unwrap();
+    assert!(sent > 0, "no client to send to");
+    pw.create_sink("strand-sink-c");
+    until(&rt, &s, "a sink made after the error", || {
+        state(&b, &rt).sinks.len() == 3
+    });
+    s.shutdown();
+}
+
+/// Sends every client of this process an error on every node, as a
+/// session's manager may; how many clients.
+fn send_errors(remote: &str, text: &std::ffi::CStr) -> usize {
+    use ::pipewire::{client::Client, context::ContextRc, main_loop::MainLoopRc};
+    use ::pipewire::{core::PW_ID_CORE, properties::PropertiesBox, types::ObjectType};
+    use std::{cell::RefCell, rc::Rc};
+    let mainloop = MainLoopRc::new(None).unwrap();
+    let context = ContextRc::new(&mainloop, None).unwrap();
+    let mut props = PropertiesBox::new();
+    props.insert("remote.name", remote);
+    let core = context.connect_rc(Some(props)).unwrap();
+    let registry = core.get_registry_rc().unwrap();
+    let clients: Rc<RefCell<Vec<Client>>> = Rc::default();
+    let nodes: Rc<RefCell<Vec<u32>>> = Rc::default();
+    let pid = std::process::id().to_string();
+    let _globals = registry
+        .add_listener_local()
+        .global({
+            let (clients, nodes, registry) = (clients.clone(), nodes.clone(), registry.clone());
+            move |g| match g.type_ {
+                ObjectType::Node => nodes.borrow_mut().push(g.id),
+                ObjectType::Client
+                    if g.props.and_then(|p| p.get("pipewire.sec.pid")) == Some(&pid) =>
+                {
+                    clients.borrow_mut().push(registry.bind(g).unwrap());
+                }
+                _ => {}
+            }
+        })
+        .register();
+    let roundtrip = || {
+        let done = core.sync(0).unwrap();
+        let _listener = core
+            .add_listener_local()
+            .done({
+                let mainloop = mainloop.clone();
+                move |id, seq| {
+                    if id == PW_ID_CORE && seq == done {
+                        mainloop.quit();
+                    }
+                }
+            })
+            .register();
+        mainloop.run();
+    };
+    roundtrip();
+    for c in clients.borrow().iter() {
+        for n in nodes.borrow().iter() {
+            c.error_cstr(*n, -5, text);
+        }
+    }
+    roundtrip();
+    clients.borrow().len()
+}

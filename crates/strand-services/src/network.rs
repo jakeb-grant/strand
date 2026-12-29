@@ -2123,13 +2123,15 @@ fn wep_key_type(key: &str) -> u32 {
     }
 }
 
-/// How a settings section's `key-mgmt` ranks: WEP, then WPA and WPA2, then
-/// WPA3.
-fn strength_of(key_mgmt: Option<&OwnedValue>) -> u8 {
+/// How a settings section's `key-mgmt` ranks: none or WEP, then WPA and
+/// WPA2, then WPA3. `None` for one that takes no password (802.1X, Enhanced
+/// Open).
+fn strength_of(key_mgmt: Option<&OwnedValue>) -> Option<u8> {
     match key_mgmt.and_then(|v| <&str>::try_from(v).ok()) {
-        Some("sae") => 2,
-        Some("wpa-psk") => 1,
-        _ => 0,
+        Some("sae") => Some(2),
+        Some("wpa-psk") => Some(1),
+        Some("none") | None => Some(0),
+        Some(_) => None,
     }
 }
 
@@ -2138,7 +2140,8 @@ fn strength_of(key_mgmt: Option<&OwnedValue>) -> u8 {
 /// weaker security, and a password typed for it would be sent to them in a
 /// form they can work back from, and the saved network kept that way. The
 /// saved WPA3 is asked of an access point that offers it beside WPA2; one
-/// that does not is refused.
+/// that does not is refused. So is any password for a network saved with a
+/// login of its own (802.1X), which it would replace.
 fn no_weaker(
     name: &str,
     saved: &Settings,
@@ -2148,11 +2151,17 @@ fn no_weaker(
     let had = saved
         .get("802-11-wireless-security")
         .and_then(|s| s.get("key-mgmt"));
-    if strength_of(had) <= strength_of(secret.get("key-mgmt")) {
+    let Some(strength) = strength_of(had) else {
+        return Err(zbus::Error::Failure(format!(
+            "`{name}` is saved with a login of its own, not a password: join it with \
+             `connect()`, or forget it first if this is another network"
+        )));
+    };
+    if Some(strength) <= strength_of(secret.get("key-mgmt")) {
         return Ok(secret);
     }
     let mgmt = |k| dbus::number(ap, k).map_or(0, |n| n as u32);
-    if strength_of(had) == 2
+    if strength == 2
         && (mgmt("WpaFlags") | mgmt("RsnFlags")) & 0x400 != 0
         && let Some(had) = had
     {
@@ -2902,6 +2911,10 @@ mod tests {
             ("wpa-psk", &wep, None),
             ("none", &wep, Some("none")),
             ("none", &wpa2, Some("wpa-psk")),
+            ("wpa-eap", &wpa2, None),
+            ("wpa-eap", &wpa3, None),
+            ("wpa-eap", &wep, None),
+            ("wpa-eap-suite-b-192", &wpa3, None),
         ] {
             let secret = security(kind(at), "hunter22").unwrap().unwrap();
             let got = no_weaker("Home", &saved(had), secret, at).ok();

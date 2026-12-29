@@ -72,6 +72,7 @@
 //! resolves against the synced defaults; with no connection at all it
 //! waits [`GRACE`], then answers [`AudioError::NotConnected`].
 
+mod errors;
 mod meter;
 pub mod model;
 pub mod pod;

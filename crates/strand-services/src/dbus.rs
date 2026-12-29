@@ -143,12 +143,26 @@ pub async fn get(
     iface: &str,
     name: &str,
 ) -> zbus::Result<OwnedValue> {
+    get_as(conn, dest, path, iface, name).await
+}
+
+/// (review) [`get`], read as `T` ([`crate::lean::One`]: a single value).
+pub async fn get_as<T>(
+    conn: &Connection,
+    dest: &str,
+    path: &str,
+    iface: &str,
+    name: &str,
+) -> zbus::Result<T>
+where
+    T: serde::de::DeserializeOwned + zbus::zvariant::Type,
+{
     let reply = timed_for(
         READ_TIMEOUT,
         conn.call_method(Some(dest), path, Some(PROPERTIES), "Get", &(iface, name)),
     )
     .await?;
-    reply.body().deserialize::<OwnedValue>()
+    reply.body().deserialize::<T>()
 }
 
 /// Set one property (`Set`).
@@ -189,6 +203,16 @@ pub struct Changed {
 
 /// `msg` as a `PropertiesChanged` signal, if it is one.
 pub fn properties_changed(msg: &Message) -> Option<Changed> {
+    properties_changed_as::<Props>(msg, |p| p)
+}
+
+/// (review) [`properties_changed`], the new values read as `T`: a reader
+/// of programs anyone may run reads what it uses, and never an array as a
+/// `Value` an element ([`crate::lean::Lean`]).
+pub fn properties_changed_as<T>(msg: &Message, props: impl FnOnce(T) -> Props) -> Option<Changed>
+where
+    T: serde::de::DeserializeOwned + zbus::zvariant::Type,
+{
     let h = msg.header();
     if h.interface().map(|i| i.as_str()) != Some(PROPERTIES)
         || h.member().map(|m| m.as_str()) != Some("PropertiesChanged")
@@ -196,14 +220,12 @@ pub fn properties_changed(msg: &Message) -> Option<Changed> {
         return None;
     }
     let path = h.path()?.to_string();
-    let (iface, changed, invalidated) = msg
-        .body()
-        .deserialize::<(String, Props, Vec<String>)>()
-        .ok()?;
+    let (iface, changed, invalidated) =
+        msg.body().deserialize::<(String, T, Vec<String>)>().ok()?;
     Some(Changed {
         path,
         iface,
-        changed,
+        changed: props(changed),
         invalidated,
     })
 }

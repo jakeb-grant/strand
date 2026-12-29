@@ -5,15 +5,41 @@
 
 mod support;
 
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use strand_core::Runtime;
-use strand_services::{Store, media};
+use strand_services::{Cells, Store, media};
 use support::*;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{OwnedValue, SerializeValue, Value};
+
+/// Every allocation of this binary counted, so a test can bound what one
+/// call cost at its peak.
+struct Counting;
+
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        let now = LIVE.fetch_add(l.size(), Relaxed) + l.size();
+        PEAK.fetch_max(now, Relaxed);
+        unsafe { System.alloc(l) }
+    }
+
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        LIVE.fetch_sub(l.size(), Relaxed);
+        unsafe { System.dealloc(p, l) }
+    }
+}
+
+#[global_allocator]
+static ALLOC: Counting = Counting;
 
 #[derive(Debug)]
 struct Track {
@@ -1554,4 +1580,82 @@ fn players_raise_seek_by_an_offset_and_name_their_app() {
     s.shutdown();
     apps::set_config(None);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A track's `Metadata`: its title, and bytes under a name of its own.
+struct Meta<'a>(&'a str, &'a [u8]);
+
+impl zbus::zvariant::Type for Meta<'_> {
+    const SIGNATURE: &'static zbus::zvariant::Signature =
+        <HashMap<String, Value<'static>> as zbus::zvariant::Type>::SIGNATURE;
+}
+
+impl serde::Serialize for Meta<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = s.serialize_map(Some(2))?;
+        map.serialize_entry("xesam:title", &SerializeValue(&self.0))?;
+        map.serialize_entry("strand:cover", &SerializeValue(&self.1))?;
+        map.end()
+    }
+}
+
+/// (review) What a player sends is held to what `media` reads: bytes in
+/// its metadata cost no `Value` each (sixty times their size, on the
+/// thread every service shares), and a property nobody reads is not kept,
+/// however many are sent.
+#[test]
+fn a_player_cannot_fill_the_shells_memory() {
+    let Some(bus) = strand_services::testing::PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let (conn, _) = player(&tokio, &bus.address, "big", "Playing", "First", 0);
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    b.media.acquire(&rt);
+    let titled = |title: &str| {
+        until(&rt, &s, title, || {
+            let m = b.media.cells().snapshot(&rt);
+            m.is_ok_and(|m| m.title.as_deref() == Some(title))
+        });
+    };
+    titled("First");
+    let changed = |name: &str, meta: Meta<'_>| {
+        let body = (
+            format!("{}.Player", media::PREFIX.trim_end_matches('.')),
+            HashMap::from([(name, SerializeValue(&meta))]),
+            Vec::<&str>::new(),
+        );
+        tokio
+            .block_on(conn.emit_signal(
+                None::<&str>,
+                media::PATH,
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+                &body,
+            ))
+            .unwrap();
+    };
+    let bytes = vec![7u8; 8 << 20];
+    let base = LIVE.load(Relaxed);
+    PEAK.store(base, Relaxed);
+    changed("Metadata", Meta("Big", &bytes));
+    titled("Big");
+    let peak = PEAK.load(Relaxed).saturating_sub(base);
+    let text = "a".repeat(1 << 20);
+    let base = LIVE.load(Relaxed);
+    for i in 0..200 {
+        changed(&format!("Own{i}"), Meta(&text, &[]));
+    }
+    changed("Metadata", Meta("Last", &[]));
+    titled("Last");
+    let held = LIVE.load(Relaxed).saturating_sub(base);
+    assert!(
+        peak < 16 * bytes.len(),
+        "8 MiB peaked at {} MiB",
+        peak >> 20
+    );
+    assert!(held < 32 << 20, "200 properties hold {} MiB", held >> 20);
+    s.shutdown();
 }

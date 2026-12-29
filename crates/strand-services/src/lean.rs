@@ -15,6 +15,10 @@
 //! say); the array-carrying shapes the services read become a [`Typed`]
 //! in [`Lean::typed`]; any other shape, a mistyped `image-data` among
 //! them, is skipped without failing the whole message.
+//!
+//! (review) A key named with a dict of its own ([`Keys::DICTS`]: a media
+//! player's `Metadata`) becomes an `a{sv}` of the keys named for it, each
+//! a single value or a short list of strings.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -29,7 +33,12 @@ use crate::dbus::Props;
 /// The keys a [`Lean`] dict keeps.
 pub trait Keys {
     const KEYS: &'static [&'static str];
+    /// The kept keys whose value is an `a{sv}`, and the keys kept of it.
+    const DICTS: &'static [(&'static str, &'static [&'static str])] = &[];
 }
+
+/// The most strings kept of a list (a track's artists).
+const LIST: usize = 64;
 
 /// One `(width, height, ARGB32 bytes)` of an `a(iiay)` pixmap list.
 pub type Pixmap = (i32, i32, Vec<u8>);
@@ -102,8 +111,9 @@ impl<'de, K: Keys> Visitor<'de> for LeanVisitor<K> {
         let mut lean = Lean::default();
         while let Some(key) = map.next_key::<&'de str>()? {
             let keep = K::KEYS.contains(&key);
+            let dict = K::DICTS.iter().find(|(k, _)| *k == key).map(|(_, d)| *d);
             // A key sent twice: the last one counts, as in a map.
-            match map.next_value_seed(Entry { keep })? {
+            match map.next_value_seed(Entry { keep, dict })? {
                 Got::Value(v) => {
                     lean.typed.remove(key);
                     lean.values.insert(key.to_string(), v);
@@ -126,9 +136,92 @@ enum Got {
     Skipped,
 }
 
-/// One entry's variant; `keep: false` skips it unread.
+/// One entry's variant; `keep: false` skips it unread. `dict` the keys to
+/// keep of an `a{sv}`.
+#[derive(Clone, Copy)]
 struct Entry {
     keep: bool,
+    dict: Option<&'static [&'static str]>,
+}
+
+/// (review) A lone variant (`Properties.Get`), read as an entry kept is:
+/// its value when that is a single one.
+#[derive(Debug)]
+pub struct One(pub Option<OwnedValue>);
+
+impl Type for One {
+    const SIGNATURE: &'static Signature = &Signature::Variant;
+}
+
+impl<'de> Deserialize<'de> for One {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let entry = Entry {
+            keep: true,
+            dict: None,
+        };
+        Ok(match entry.deserialize(d)? {
+            Got::Value(v) => One(Some(v)),
+            _ => One(None),
+        })
+    }
+}
+
+/// An `a{sv}` in a variant: the keys `.0` names, as a dict again.
+struct Dict(&'static [&'static str]);
+
+impl<'de> DeserializeSeed<'de> for Dict {
+    type Value = Props;
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Props, D::Error> {
+        d.deserialize_map(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Dict {
+    type Value = Props;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("an a{sv} dict")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Props, A::Error> {
+        let mut kept = Props::new();
+        while let Some(key) = map.next_key::<&'de str>()? {
+            let entry = Entry {
+                keep: self.0.contains(&key),
+                dict: Some(&[]),
+            };
+            if let Got::Value(v) = map.next_value_seed(entry)? {
+                kept.insert(key.to_string(), v);
+            }
+        }
+        Ok(kept)
+    }
+}
+
+/// An `as`, its first [`LIST`] strings.
+struct List(Vec<String>);
+
+impl<'de> Deserialize<'de> for List {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = List;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("an as")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<List, A::Error> {
+                let mut list = Vec::new();
+                while let Some(s) = seq.next_element::<&str>()? {
+                    if list.len() < LIST {
+                        list.push(s.to_string());
+                    }
+                }
+                Ok(List(list))
+            }
+        }
+        d.deserialize_seq(V)
+    }
 }
 
 impl<'de> DeserializeSeed<'de> for Entry {
@@ -186,12 +279,21 @@ impl<'de> Visitor<'de> for Entry {
             Signature::ObjectPath => value(next::<A, ObjectPath<'_>>(&mut seq)?.into()),
             // A variant in the variant: kept when it holds a basic value.
             Signature::Variant => match seq
-                .next_element_seed(Entry { keep: true })?
+                .next_element_seed(self)?
                 .ok_or_else(|| de::Error::custom("a variant without its value"))?
             {
                 Got::Value(inner) => value(Value::Value(Box::new(Value::from(inner)))),
                 _ => Ok(Got::Skipped),
             },
+            s if *s == "a{sv}" && self.dict.is_some_and(|d| !d.is_empty()) => {
+                let kept = seq
+                    .next_element_seed(Dict(self.dict.unwrap_or_default()))?
+                    .ok_or_else(|| de::Error::custom("a variant without its value"))?;
+                value(Value::from(kept))
+            }
+            s if *s == "as" && self.dict.is_some() => {
+                value(Value::from(next::<A, List>(&mut seq)?.0))
+            }
             s if *s == "ay" => Ok(Got::Typed(Typed::Bytes(next::<A, Bytes>(&mut seq)?.0))),
             s if *s == "(iiibiiay)" => {
                 let (w, h, stride, alpha, bits, channels, Bytes(pixels)) = next(&mut seq)?;
