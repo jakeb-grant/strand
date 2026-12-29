@@ -1116,8 +1116,11 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
         std::thread::sleep(Duration::from_millis(5));
     }
     let joined = logic.join();
-    if compiler.join().is_err() {
-        log::error!("the compiler worker or the file watcher panicked");
+    let compiler = within(limit, || compiler.join());
+    match &compiler {
+        Some(Err(_)) => log::error!("the compiler worker or the file watcher panicked"),
+        None => log::error!("the compiler worker or the file watcher did not end"),
+        Some(Ok(())) => {}
     }
     let result = match (end, joined) {
         (_, Err(_)) => Err(DemoError::Logic("panicked".into())),
@@ -1130,7 +1133,23 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
     if gpu_left {
         exit_beside_thread(&result);
     }
+    if compiler.is_none() {
+        exit_beside_thread(&result);
+    }
     result
+}
+
+/// (review) What `f` gives, on a thread of its own, or `None` when it has not
+/// by `limit`: a config on a network folder that has gone holds whoever
+/// reads it, and a strand that waits for good is not started again.
+fn within<T: Send + 'static>(limit: Instant, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (done, told) = std::sync::mpsc::channel();
+    let thread = std::thread::Builder::new().name("strand-ending".into());
+    if let Err(e) = thread.spawn(move || done.send(f())) {
+        log::warn!("no thread to end the compiler on: {e}");
+    }
+    told.recv_timeout(limit.saturating_duration_since(Instant::now()))
+        .ok()
 }
 
 /// (gpu-first) Ends the process while the GPU thread is still running

@@ -887,6 +887,7 @@ pub(crate) async fn drive<S>(
                         looking = Some((apps_generation, ask, job));
                     }
                 }
+                forget_links(&mut linked, &state.windows);
                 state.link_apps(|app_id| linked.get(app_id).map(|(_, link)| link.clone()));
                 // The adapter came up after the protocols' state went out:
                 // equal ids may name different workspaces, so the lists
@@ -1072,9 +1073,34 @@ fn route(
     client.send(protocol::ProtoCmd::Window(m.key, op, req.reply));
 }
 
+/// (review) A program may give its window a new app id for ever: once there
+/// are many, the links of ids no window has any more go.
+fn forget_links<T>(linked: &mut std::collections::HashMap<String, T>, windows: &[Window]) {
+    if linked.len() > (2 * windows.len()).max(256) {
+        let ids: std::collections::HashSet<&str> =
+            windows.iter().map(|w| w.app_id.as_str()).collect();
+        linked.retain(|id, _| ids.contains(id.as_str()));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_no_window_has_any_more_go_once_there_are_many() {
+        let window = |id: &str| Window {
+            app_id: id.into(),
+            ..Default::default()
+        };
+        let windows = [window("foot"), window("7")];
+        let mut linked = std::collections::HashMap::from([("foot".to_string(), ())]);
+        for i in 0..256 {
+            linked.insert(i.to_string(), ());
+            forget_links(&mut linked, &windows);
+        }
+        assert_eq!(linked.len(), 2, "foot and 7");
+    }
 
     fn proto_ws(key: u64, name: &str, screen: &str, active: bool) -> ProtoWorkspace {
         ProtoWorkspace {

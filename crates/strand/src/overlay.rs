@@ -756,6 +756,12 @@ fn terminal() -> Option<Vec<String>> {
 
 /// Open the editor (detached; its exit is reaped on a thread of its own).
 pub fn open_editor(file: &Path, line: u32, col: u32) {
+    // (review) On the login screen nobody has logged in yet: a click may not
+    // give them a program that runs what they type.
+    if std::env::var_os("GREETD_SOCK").is_some() {
+        log::warn!("{}: not opened from the login screen", file.display());
+        return;
+    }
     let template = std::env::var("STRAND_EDITOR").ok();
     let editor = std::env::var("VISUAL")
         .ok()
@@ -1138,5 +1144,30 @@ mod tests {
         }
         let words: usize = rows.iter().map(|r| r.text.split_whitespace().count()).sum();
         assert_eq!(words, 80, "no word lost");
+    }
+
+    /// (review) Strand as the greeter: a click on a diagnostic starts no
+    /// editor, which would be a program at the login screen for whoever sits
+    /// there.
+    #[test]
+    fn the_login_screen_opens_no_editor() {
+        let at = std::env::temp_dir().join(format!("strand-editor-{}", std::process::id()));
+        // SAFETY: nextest runs each test in a process of its own, and no
+        // other test here reads these.
+        unsafe { std::env::set_var("STRAND_EDITOR", format!("touch {}", at.display())) };
+        let opened = |wait: u64| {
+            let _ = std::fs::remove_file(&at);
+            open_editor(Path::new("/x.strand"), 1, 1);
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(wait);
+            while !at.exists() && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            at.exists()
+        };
+        assert!(opened(10_000), "in a session");
+        // SAFETY: as above.
+        unsafe { std::env::set_var("GREETD_SOCK", "/run/greetd-test.sock") };
+        assert!(!opened(500));
+        let _ = std::fs::remove_file(&at);
     }
 }

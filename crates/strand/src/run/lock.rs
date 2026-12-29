@@ -1161,17 +1161,26 @@ fn marker_path() -> Option<PathBuf> {
     Some(dir.join(format!("strand-{name}.locked")))
 }
 
+/// What this strand's marker says: which process holds the lock.
+fn own_marker() -> String {
+    format!("locked {}\n", std::process::id())
+}
+
 /// (review) `marker` is of another strand on this display, which is running
 /// and holds the lock itself (site/start/running.md, two shells at once):
 /// this one neither takes that lock back nor removes what its restart
-/// needs.
+/// needs. One that has ended is no other, also before its parent has waited
+/// for it: its command line is empty then.
 fn anothers(marker: &Path) -> bool {
-    let name = |pid: u32| std::fs::read(format!("/proc/{pid}/comm")).ok();
+    let of = |pid: u32, what: &str| std::fs::read(format!("/proc/{pid}/{what}")).ok();
     let own = std::process::id();
     std::fs::read_to_string(marker)
         .ok()
         .and_then(|t| t.trim().strip_prefix("locked ")?.parse().ok())
-        .is_some_and(|pid: u32| pid != own && name(pid).is_some_and(|n| Some(n) == name(own)))
+        .is_some_and(|pid: u32| {
+            let runs = || of(pid, "cmdline").is_some_and(|c| !c.is_empty());
+            pid != own && of(pid, "comm").is_some_and(|n| Some(n) == of(own, "comm")) && runs()
+        })
 }
 
 impl Guard {
@@ -1476,19 +1485,33 @@ impl Guard {
         let Some(m) = &self.marker else {
             return;
         };
-        match marker_step(self.marked, state.lock_active()) {
-            Some(Marker::Write) if anothers(m) => self.marked = true,
-            Some(Marker::Remove) if anothers(m) => self.marked = false,
+        let active = state.lock_active();
+        if !active && !self.marked {
+            return;
+        }
+        let whose = if std::fs::read_to_string(m).is_ok_and(|t| t == own_marker()) {
+            Whose::Own
+        } else if anothers(m) {
+            Whose::Anothers
+        } else {
+            Whose::Nobodys
+        };
+        let first = active && !self.marked;
+        self.marked = active;
+        match marker_step(active, whose) {
             Some(Marker::Write) => {
-                if let Err(e) = std::fs::write(m, format!("locked {}\n", std::process::id())) {
+                // Tried again at the next turn, said once.
+                if let Err(e) = std::fs::write(m, own_marker())
+                    && first
+                {
                     log::warn!("lock: {}: {e}", m.display());
                 }
-                self.marked = true;
-                faults::marked(state.is_locked());
+                if first {
+                    faults::marked(state.is_locked());
+                }
             }
             Some(Marker::Remove) => {
                 let _ = std::fs::remove_file(m);
-                self.marked = false;
             }
             None => {}
         }
@@ -1566,6 +1589,16 @@ enum Marker {
     Remove,
 }
 
+/// Which strand the restart marker names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    Own,
+    /// One that is running ([`anothers`]).
+    Anothers,
+    /// There is none, or its writer is gone.
+    Nobodys,
+}
+
 /// The restart marker is written as soon as a lock is asked for, before
 /// the compositor says `locked` (m4-audit): a compositor may lock the
 /// session at the request and keep it locked when the client dies, and
@@ -1576,13 +1609,15 @@ enum Marker {
 /// `finished`), since a strand killed with no lock leaves nothing locked
 /// to come back to. A marker kept then would lock the session on every
 /// later start.
-fn marker_step(marked: bool, active: bool) -> Option<Marker> {
-    if active && !marked {
-        Some(Marker::Write)
-    } else if marked && !active {
-        Some(Marker::Remove)
-    } else {
-        None
+///
+/// (review) While locked it is looked at again each turn: one left by the
+/// strand before this one, or taken away by a second that asked for the
+/// lock at the same moment and was refused, is written anew.
+fn marker_step(active: bool, whose: Whose) -> Option<Marker> {
+    match (active, whose) {
+        (_, Whose::Anothers) | (true, Whose::Own) => None,
+        (true, Whose::Nobodys) => Some(Marker::Write),
+        (false, _) => Some(Marker::Remove),
     }
 }
 
@@ -2691,9 +2726,15 @@ mod tests {
             .spawn()
             .unwrap();
         let another = says(format!("locked {}\n", other.id()));
-        drop(other.stdin.take());
+        other.kill().unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while anothers(&at) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let waited_for = anothers(&at);
         other.wait().unwrap();
         assert!(another, "it runs");
+        assert!(!waited_for, "it has ended, and nobody has waited for it");
         assert!(!anothers(&at), "it has ended");
         let _ = std::fs::remove_file(at);
     }
@@ -2713,12 +2754,15 @@ mod tests {
     /// refused.
     #[test]
     fn the_restart_marker_goes_once_no_lock_is_asked_for_or_held() {
-        // (marked, active)
-        assert_eq!(marker_step(false, true), Some(Marker::Write), "asked for");
-        assert_eq!(marker_step(true, true), None, "pending or locked");
+        use Whose::{Anothers, Nobodys, Own};
+        assert_eq!(marker_step(true, Nobodys), Some(Marker::Write), "asked for");
+        assert_eq!(marker_step(true, Own), None, "pending or locked");
         // Unlocked, or that lock refused: gone.
-        assert_eq!(marker_step(true, false), Some(Marker::Remove));
-        assert_eq!(marker_step(false, false), None);
+        assert_eq!(marker_step(false, Own), Some(Marker::Remove));
+        assert_eq!(marker_step(false, Nobodys), Some(Marker::Remove));
+        // Never a running strand's.
+        assert_eq!(marker_step(true, Anothers), None);
+        assert_eq!(marker_step(false, Anothers), None);
     }
 
     #[test]

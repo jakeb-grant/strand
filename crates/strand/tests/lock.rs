@@ -2594,7 +2594,7 @@ fn a_connection_closed_on_a_hung_logic_brings_the_field_back() {
 
 /// (review) A second shell started on the display while the first holds the
 /// lock leaves the first one's marker, so the first, killed, still comes
-/// back to its lock.
+/// back to its lock, also when it had come back to it before.
 #[test]
 fn a_second_shell_leaves_the_first_ones_marker() {
     let test = "two_shells";
@@ -2607,6 +2607,14 @@ fn a_second_shell_leaves_the_first_ones_marker() {
     vm.content();
     vm.until("HEADLESS-1", "the restart marker written", |_| {
         marker.exists()
+    });
+    // It has come back to its lock once already: the marker names it anew.
+    let old = std::fs::read_to_string(&marker).unwrap();
+    let pid = vm.strand.pid().expect("strand under its supervisor");
+    // SAFETY: kill(2) on the supervisor's child.
+    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGKILL) }, 0);
+    vm.until("HEADLESS-1", "the new one's marker", |_| {
+        std::fs::read_to_string(&marker).is_ok_and(|now| now != old && now.ends_with('\n'))
     });
     let wrote = std::fs::read_to_string(&marker).unwrap();
     let mut second = std::process::Command::new(&vm.strand.bin)

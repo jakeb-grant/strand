@@ -5209,3 +5209,13 @@ fn open_service_diagnostics_reach_watchers_that_come_later() {
     assert_eq!(t.join().unwrap(), Ok(()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// (review) An end that does not come is not waited for.
+#[test]
+fn what_does_not_end_in_time_is_left() {
+    let soon = |ms| std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    assert_eq!(super::within(soon(10_000), || 7), Some(7));
+    let (hold, held) = std::sync::mpsc::channel::<()>();
+    assert_eq!(super::within(soon(50), move || held.recv().is_ok()), None);
+    drop(hold);
+}
