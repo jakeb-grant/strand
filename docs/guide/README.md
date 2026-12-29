@@ -14,13 +14,13 @@ The files you write use only what their own level and the levels before
 it teach. If you stop after any level, everything you have written still
 works.
 
-| Level | You learn | You build | Page |
-| --- | --- | --- | --- |
-| 1 | Surfaces, nodes, props, services as live values | The hello bar | [level-1.md](level-1.md) |
-| 2 | `$tokens`, `component`, `for`, `when`, `on click` | Workspace dots, tray | [level-2.md](level-2.md) |
-| 3 | `state`, `<->`, `if`, `popup`, `enter` | Clock with calendar, volume slider | [level-3.md](level-3.md) |
-| 4 | `on change … after`, `after … while`, `persist`, `export`, `list`, `Async` | OSD, notifications, launcher, lock screen, password dialog, settings window | [level-4.md](level-4.md) |
-| 5 | `tokens`, spring overrides `~`, `service from dbus`, `pages`, drag and drop, shaders, `file` | Control centre, dock, custom services | [level-5.md](level-5.md) |
+| Level | You learn | You build |
+| --- | --- | --- |
+| [Level&nbsp;1](level-1.md) | Surfaces, nodes, props, services as live values | The hello bar |
+| [Level&nbsp;2](level-2.md) | `$tokens`, `component`, `for`, `when`, `on click` | Workspace dots, tray |
+| [Level&nbsp;3](level-3.md) | `state`, `<->`, `if`, `popup`, `enter` | Clock with calendar, volume slider |
+| [Level&nbsp;4](level-4.md) | `on change … after`, `after … while`, `persist`, `export`, `list`, `Async` | OSD, notifications, launcher, lock screen, password dialog, settings window |
+| [Level&nbsp;5](level-5.md) | `tokens`, spring overrides `~`, `service from dbus`, `pages`, drag and drop, shaders, `file` | Control centre, dock, custom services |
 
 ## Every construct and its level
 

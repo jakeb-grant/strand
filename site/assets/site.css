@@ -913,8 +913,10 @@ pre {
   right: 6px;
 }
 
+/* A long line scrolls beside the button, not under it. */
 .code > .copy + pre {
-  padding-right: 84px;
+  margin-right: 76px;
+  padding-right: 8px;
 }
 
 .hl-keyword,
@@ -1570,6 +1572,51 @@ pre {
 
 .hello .example {
   margin: 0;
+}
+
+/* The launch film: a still until it is played. */
+.watch {
+  margin-top: 56px;
+}
+
+.film {
+  position: relative;
+}
+
+.film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  background: var(--raised-2);
+  box-shadow: 0 0 0 1px var(--line), 0 24px 60px -28px rgb(0 0 0 / 0.45);
+}
+
+.film-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px 14px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #14120e;
+  color: #f7f5ef;
+  font: 600 1rem/1.25 var(--font-text);
+  box-shadow: 0 0 0 1px rgb(247 245 239 / 0.22), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  cursor: pointer;
+}
+
+.film-play:hover {
+  background: #2a261f;
+}
+
+.film-play[hidden] {
+  display: none;
 }
 
 /* The hello bar's file first, and the bar it draws under it. */

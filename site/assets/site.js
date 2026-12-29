@@ -80,13 +80,47 @@
   });
   themeShown();
 
-  // ---- The sidebar on narrow screens.
+  // ---- The film: one button on the still; the player's own controls
+  // come with the first play.
+  document.querySelectorAll(".film").forEach(function (film) {
+    var video = film.querySelector("video");
+    var play = film.querySelector(".film-play");
+    var still = function (on) {
+      play.hidden = !on;
+      video.controls = !on;
+    };
+    still(true);
+    play.addEventListener("click", function () {
+      still(false);
+      video.focus();
+      video.play();
+    });
+    video.addEventListener("play", function () { still(false); });
+    video.addEventListener("ended", function () {
+      video.load(); // back to the still
+      still(true);
+    });
+  });
+
+  // ---- The sidebar: the page you are on in sight, and the menu on
+  // narrow screens.
   var menu = document.querySelector(".menu");
   var sidebar = document.getElementById("sidebar");
+  var here = sidebar && sidebar.querySelector('[aria-current="page"]');
+  var toHere = function () {
+    if (!here) return;
+    var item = here.getBoundingClientRect();
+    var list = sidebar.getBoundingClientRect();
+    if (item.top < list.top || item.bottom > list.bottom - 48) {
+      sidebar.scrollTop += item.top - list.top - list.height / 3;
+    }
+  };
+  toHere();
   if (menu && sidebar) {
     menu.addEventListener("click", function () {
       var open = sidebar.classList.toggle("open");
       menu.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) toHere();
     });
     var shut = function () {
       sidebar.classList.remove("open");

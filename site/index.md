@@ -15,6 +15,10 @@
 
 </section>
 
+<section class="watch">
+<div class="film"><video src="assets/film.mp4" poster="assets/film.jpg" width="1920" height="1080" controls playsinline preload="none" aria-label="Strand in 71 seconds, with music. A bar is typed as eight lines of code and appears when the file is saved. Four finished shells follow, then a colour changed in a file while its shell runs, a typing mistake that leaves the last good version running, and Strand on niri, labwc, sway and Hyprland."></video><button type="button" class="film-play" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>Watch, 1:11</button></div>
+</section>
+
 <section class="shells">
 
 ## Start from a finished shell
