@@ -966,11 +966,21 @@ fn an_asset_over_the_cap_is_listed_missing() {
     let Some(desk) = Desk::start("cap") else {
         return;
     };
-    std::thread::sleep(Duration::from_millis(500));
-    let ans = desk.report("assets");
-    let dir = PathBuf::from(ans["bundle"].as_str().unwrap());
-    let b = read_json(&dir.join("bundle.json"));
     let big = desk.data().join("big.png");
+    // A report lists a picture once it is decoded, which takes a slow
+    // machine a while.
+    let until = Instant::now() + Duration::from_secs(30);
+    let (dir, b) = loop {
+        let ans = desk.report("assets");
+        let dir = PathBuf::from(ans["bundle"].as_str().unwrap());
+        let b = read_json(&dir.join("bundle.json"));
+        let listed = |k: &str, n: &str| b[k].to_string().contains(n);
+        let big = listed("missing", "/big.png\"") || listed("files", "/big.png\"");
+        if big && listed("files", "/small.png\"") || Instant::now() > until {
+            break (dir, b);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    };
     let size = std::fs::metadata(&big).unwrap().len();
     assert!(size > 2 * 1024 * 1024);
     let missing = b["missing"].as_array().unwrap();
