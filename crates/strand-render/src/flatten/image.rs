@@ -37,11 +37,12 @@ impl Flattener<'_> {
             Some(PropValue::Keyword(k)) => crate::image::Fit::from_name(k).unwrap_or_default(),
             _ => crate::image::Fit::default(),
         };
+        let (w, h) = crate::image::decode_size(phys.w, phys.h, fit);
         let key_of = |source: String| crate::image::ImageKey {
             source,
             icon,
-            w: phys.w.min(4096),
-            h: phys.h.min(4096),
+            w,
+            h,
             fit,
             scale: self.scale.as_f32().ceil().clamp(1.0, 8.0) as u16,
             frame: 0,

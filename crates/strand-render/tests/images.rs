@@ -847,3 +847,75 @@ fn a_springing_cover_image_stands_in_with_a_decode_that_covers_it() {
     }
     assert!(stood_in > 3, "it sprang over {stood_in} frames");
 }
+
+/// A wallpaper on a 5K output: a `fit: cover` picture of the box's own
+/// shape fills it from edge to edge, also where the box is longer than
+/// the 4096 pixels a side is decoded at (a decode cut off there has no
+/// more columns, and the raster padded its last one over the rest).
+#[test]
+fn a_cover_image_fills_a_box_longer_than_its_decode() {
+    /// Stripes over the picture's width, each its own shade of red.
+    const STRIPES: u32 = 16;
+    let shade = |i: u32| (i * 15 + 10) as u8;
+    let mut wrong = Vec::new();
+    // Each box, and a picture of its shape.
+    for ((bw, bh), (w, h)) in [
+        ((3840, 2160), (160, 90)),
+        ((5120, 1440), (320, 90)),
+        ((5120, 2880), (160, 90)),
+    ] {
+        let path = theme_dir().join(format!("stripes-{bw}x{bh}.png"));
+        write_png(&path, w, h, |x, _| [shade(x * STRIPES / w), 0, 0, 255]);
+        let mut r = renderer_with_theme();
+        let mut b = Builder::default();
+        let root = b.node(
+            NodeKind::Panel,
+            None,
+            vec![
+                (Prop::Width, num(bw as f32)),
+                (Prop::Height, num(bh as f32)),
+            ],
+        );
+        b.node(
+            NodeKind::Image,
+            Some(root),
+            vec![
+                (Prop::Source, text(&path.to_string_lossy())),
+                (Prop::Fit, PropValue::Keyword("cover".into())),
+                (Prop::Width, num(bw as f32)),
+                (Prop::Height, num(bh as f32)),
+            ],
+        );
+        assert!(r.apply(b.diff).is_empty());
+        r.attach_surface(SurfaceId(1), root);
+        r.configure_surface(SurfaceId(1), Size::new(bw, bh), Scale::ONE);
+        let mut buf = Buffer::new(bw, bh, Scale::ONE);
+        buf.paint(&mut r, SurfaceId(1), 0);
+        // The stripe drawn at the middle of where each one goes.
+        let drawn: Vec<u32> = (0..STRIPES)
+            .map(|i| {
+                let red = buf.px((2 * i + 1) * bw / (2 * STRIPES), bh / 2)[2];
+                (0..STRIPES)
+                    .min_by_key(|s| shade(*s).abs_diff(red))
+                    .unwrap()
+            })
+            .collect();
+        // How far in from each side the row is its edge pixel's colour.
+        let row = |x: u32| buf.px(x, bh / 2)[2];
+        let same = |a: u8, b: u8| a.abs_diff(b) <= 2;
+        let left = (0..bw).take_while(|x| same(row(*x), row(0))).count();
+        let right = (0..bw)
+            .rev()
+            .take_while(|x| same(row(*x), row(bw - 1)))
+            .count();
+        eprintln!("{bw}x{bh}: stripes {drawn:?}, edge colours {left} and {right} px wide");
+        if drawn != (0..STRIPES).collect::<Vec<_>>() {
+            wrong.push(format!(
+                "{bw}x{bh}: the stripes drawn are {drawn:?}; one is {} px wide, and the edge \
+                 colours are {left} and {right} px",
+                bw / STRIPES
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

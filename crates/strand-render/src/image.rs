@@ -80,6 +80,22 @@ const MAX_STREAMED_PIXELS: usize = 1 << 30;
 /// Largest drawn size of one image, pixels per side.
 const MAX_SIDE: u32 = 4096;
 
+/// The size a source is decoded at to fill a box of `w` by `h` device
+/// pixels by `fit`: the box's, no side past [`MAX_SIDE`]. A `cover` keeps
+/// the box's shape, since its decode is cropped to that shape: with each
+/// side cut on its own, a 5120 by 1440 box took a crop for 4096 by 1440,
+/// and the raster drew the missing sides from the crop's edge pixels. The
+/// others hold all the source shows, so each side keeps what it can.
+pub(crate) fn decode_size(w: u32, h: u32, fit: Fit) -> (u32, u32) {
+    let longest = w.max(h);
+    if fit != Fit::Cover || longest <= MAX_SIDE {
+        return (w.min(MAX_SIDE), h.min(MAX_SIDE));
+    }
+    let k = f64::from(MAX_SIDE) / f64::from(longest);
+    let side = |v: u32| ((f64::from(v) * k).round() as u32).clamp(1, MAX_SIDE);
+    (side(w), side(h))
+}
+
 /// How an image fills its box (`fit: cover | contain | fill | none`).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Fit {
