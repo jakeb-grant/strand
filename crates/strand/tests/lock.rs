@@ -2554,6 +2554,85 @@ fn finished_after_locked_locks_again_with_the_fallback() {
     vm.fallback_passwords();
 }
 
+/// (review) The same with the logic thread hung: strand waited for it to
+/// end, for ever, and its supervisor for strand.
+#[test]
+fn a_connection_closed_on_a_hung_logic_brings_the_field_back() {
+    let test = "connection_cut_hung";
+    if !in_lock_vm(test) {
+        return;
+    }
+    let sway = Sway::start(test);
+    let proxy = proxy::Proxy::start(&sway.dir, "wayland-proxy", sway.socket());
+    let desktop = Desktop::start(&sway);
+    let keys = Keyboard::new(&sway);
+    let mut strand = Strand::prepare(&sway, &proxy.name(), "logic_hang", CONFIG);
+    strand.supervised = true;
+    strand.run();
+    let mut vm = Vm {
+        sway,
+        _desktop: desktop,
+        keys,
+        strand,
+    };
+    vm.until("HEADLESS-1", "the desktop", Shot::desktop);
+    vm.lock();
+    vm.until_log("STRAND_FAULT logic_hang");
+    let pid = vm.strand.pid().expect("strand under its supervisor");
+    proxy.cut();
+    let deadline = Instant::now() + WAIT;
+    while vm.strand.pid().is_none_or(|p| p == pid) {
+        assert!(
+            Instant::now() < deadline,
+            "never started again\n{}",
+            vm.strand.log_text()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    vm.fallback();
+}
+
+/// (review) A second shell started on the display while the first holds the
+/// lock leaves the first one's marker, so the first, killed, still comes
+/// back to its lock.
+#[test]
+fn a_second_shell_leaves_the_first_ones_marker() {
+    let test = "two_shells";
+    if !in_lock_vm(test) {
+        return;
+    }
+    let mut vm = Vm::supervised(test);
+    let marker = vm.strand.marker(&vm.sway.display.clone());
+    vm.lock();
+    vm.content();
+    vm.until("HEADLESS-1", "the restart marker written", |_| {
+        marker.exists()
+    });
+    let wrote = std::fs::read_to_string(&marker).unwrap();
+    let mut second = std::process::Command::new(&vm.strand.bin)
+        .arg("run")
+        .arg(&vm.strand.config)
+        .env_clear()
+        .envs(vm.strand.env.iter().map(|(k, v)| (k, v)))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < until {
+        let now = std::fs::read_to_string(&marker).unwrap_or_default();
+        assert_eq!(now, wrote, "the first one's marker");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = second.kill();
+    let _ = second.wait();
+    let pid = vm.strand.pid().expect("strand under its supervisor");
+    // SAFETY: kill(2) on the supervisor's child.
+    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGKILL) }, 0);
+    vm.fallback();
+    vm.fallback_passwords();
+}
+
 /// (review) The config folder is gone when strand is started again with the
 /// session locked: the built-in field comes up all the same, and unlocks.
 /// Strand ended at once instead, each time it was started.

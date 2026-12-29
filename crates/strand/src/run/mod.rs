@@ -117,6 +117,11 @@ use trim::{Trimmer, structural};
 #[cfg(feature = "gpu")]
 const GPU_SHUTDOWN: Duration = Duration::from_secs(3);
 
+/// (review) How long the logic thread may take to write what it keeps and
+/// end. One that hangs is left: a session still locked waits for the
+/// strand its supervisor starts next.
+const LOGIC_SHUTDOWN: Duration = Duration::from_secs(10);
+
 /// A monitor as the `screens` service shows it (plain data: it crosses
 /// threads).
 #[derive(Clone, Debug, PartialEq)]
@@ -1103,6 +1108,13 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
         std::mem::forget(mgr);
     }
     let _ = to_logic.send(ToLogic::Shutdown);
+    let limit = Instant::now() + LOGIC_SHUTDOWN;
+    while !logic.is_finished() {
+        if Instant::now() >= limit {
+            exit_beside_thread(&Err(DemoError::Logic("did not end".into())));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let joined = logic.join();
     if compiler.join().is_err() {
         log::error!("the compiler worker or the file watcher panicked");
@@ -1116,7 +1128,7 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
     };
     #[cfg(feature = "gpu")]
     if gpu_left {
-        exit_beside_gpu_thread(&result);
+        exit_beside_thread(&result);
     }
     result
 }
@@ -1124,12 +1136,12 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
 /// (gpu-first) Ends the process while the GPU thread is still running
 /// (a driver still compiling the warm device's pipelines at a SIGTERM
 /// soon after boot, or a hung one), once the logic thread has flushed
-/// and ended. A normal exit runs the C library's exit handlers and the
-/// driver's static destructors (lavapipe's LLVM) under that thread,
-/// which crashes the process; `_exit` skips them. `strand run` is the
-/// only caller, and the process ends right after it anyway.
-#[cfg(feature = "gpu")]
-fn exit_beside_gpu_thread(result: &Result<(), DemoError>) -> ! {
+/// and ended, or while a hung logic thread is. A normal exit runs the C
+/// library's exit handlers and the driver's static destructors
+/// (lavapipe's LLVM) under that thread, which crashes the process;
+/// `_exit` skips them. `strand run` is the only caller, and the process
+/// ends right after it anyway.
+fn exit_beside_thread(result: &Result<(), DemoError>) -> ! {
     use std::io::Write;
     if let Err(e) = result {
         crate::logging::to_stderr(&format!("strand run: {e}\n"));
@@ -1139,7 +1151,7 @@ fn exit_beside_gpu_thread(result: &Result<(), DemoError>) -> ! {
     let _ = std::io::stderr().flush();
     // SAFETY: `_exit` only ends the process; nothing after it runs, and
     // every thread whose work must reach the disk (logic, compiler) has
-    // been joined above.
+    // been joined above, or will not end.
     unsafe { libc::_exit(i32::from(result.is_err())) }
 }
 

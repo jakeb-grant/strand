@@ -51,7 +51,7 @@
 //!   lock goes nowhere (strand-surface drops it), `auth` is told no lock
 //!   is shown, and no fault, heartbeat or first-frame deadline counts.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -1141,7 +1141,7 @@ pub(super) fn has_lock(program: &strand_compiler::lower::Program) -> bool {
 /// the session locked and has none to come back to; `None` when the
 /// session was not left locked.
 pub(super) fn left_locked() -> Option<std::io::Result<PathBuf>> {
-    let marker = marker_path().filter(|m| m.exists())?;
+    let marker = marker_path().filter(|m| m.exists() && !anothers(m))?;
     let dir = marker.with_file_name("strand-no-config");
     Some(std::fs::create_dir_all(&dir).map(|()| dir))
 }
@@ -1159,6 +1159,19 @@ fn marker_path() -> Option<PathBuf> {
         .unwrap_or("wayland-0")
         .to_string();
     Some(dir.join(format!("strand-{name}.locked")))
+}
+
+/// (review) `marker` is of another strand on this display, which is running
+/// and holds the lock itself (site/start/running.md, two shells at once):
+/// this one neither takes that lock back nor removes what its restart
+/// needs.
+fn anothers(marker: &Path) -> bool {
+    let name = |pid: u32| std::fs::read(format!("/proc/{pid}/comm")).ok();
+    let own = std::process::id();
+    std::fs::read_to_string(marker)
+        .ok()
+        .and_then(|t| t.trim().strip_prefix("locked ")?.parse().ok())
+        .is_some_and(|pid: u32| pid != own && name(pid).is_some_and(|n| Some(n) == name(own)))
 }
 
 impl Guard {
@@ -1242,6 +1255,7 @@ impl Guard {
         state.enable_session_lock();
         if let Some(m) = &guard.marker
             && m.exists()
+            && !anothers(m)
         {
             log::warn!(
                 "lock: strand stopped while the session was locked ({}): locking again",
@@ -1463,8 +1477,10 @@ impl Guard {
             return;
         };
         match marker_step(self.marked, state.lock_active()) {
+            Some(Marker::Write) if anothers(m) => self.marked = true,
+            Some(Marker::Remove) if anothers(m) => self.marked = false,
             Some(Marker::Write) => {
-                if let Err(e) = std::fs::write(m, b"locked\n") {
+                if let Err(e) = std::fs::write(m, format!("locked {}\n", std::process::id())) {
                     log::warn!("lock: {}: {e}", m.display());
                 }
                 self.marked = true;
@@ -2648,6 +2664,45 @@ mod tests {
         assert_eq!(lock_color(&tree, ids[2]), blue, "a gradient's first stop");
         assert_eq!(lock_color(&tree, ids[3]), Color::BLACK, "no bg");
         assert_eq!(lock_color(&tree, NodeId::new(9, 0)), Color::BLACK);
+    }
+
+    /// (review) A second strand on the display leaves the marker of the one
+    /// that holds the lock.
+    #[test]
+    fn a_marker_is_anothers_while_the_strand_that_wrote_it_runs() {
+        let at = std::env::temp_dir().join(format!("strand-marker-{}", std::process::id()));
+        let says = |text: String| {
+            std::fs::write(&at, text).unwrap();
+            anothers(&at)
+        };
+        let own = std::process::id();
+        assert!(!says(format!("locked {own}\n")), "its own");
+        assert!(!says("locked\n".into()), "0.1.0's, with no pid");
+        assert!(!says("locked 1\n".into()), "a pid another program has now");
+        // The same program again, waiting on its input.
+        let mut other = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "run::lock::tests::waits_on_its_input",
+                "--ignored",
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let another = says(format!("locked {}\n", other.id()));
+        drop(other.stdin.take());
+        other.wait().unwrap();
+        assert!(another, "it runs");
+        assert!(!anothers(&at), "it has ended");
+        let _ = std::fs::remove_file(at);
+    }
+
+    /// The other strand of the test above.
+    #[test]
+    #[ignore = "run by a_marker_is_anothers_while_the_strand_that_wrote_it_runs"]
+    fn waits_on_its_input() {
+        let _ = std::io::stdin().read_line(&mut String::new());
     }
 
     /// The marker follows the lock: written once a lock is asked for

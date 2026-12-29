@@ -320,6 +320,7 @@ Restart=on-failure
 RestartSec=100ms
 RestartSteps=5
 RestartMaxDelaySec=2s
+TimeoutStopSec=10
 KillMode=process
 OOMPolicy=continue
 
@@ -332,7 +333,9 @@ naming your `strand` by its full path. The apps you open from the shell
 run inside the unit. `KillMode=process` leaves them running when Strand
 is stopped or restarted, where systemd would otherwise end them all,
 and `OOMPolicy=continue` keeps Strand up when one of them runs out of
-memory.
+memory. Strand does not stop while the session is locked, so
+`TimeoutStopSec=10` keeps a shutdown from the lock screen to ten
+seconds; systemd would wait 90.
 
 A unit does not see your compositor's environment, and without
 `WAYLAND_DISPLAY` Strand cannot start. Have the compositor run these
