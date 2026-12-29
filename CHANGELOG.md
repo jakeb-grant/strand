@@ -280,6 +280,16 @@ Tools:
   network folder that has gone.
 - A setting changed at the moment another program saves the same file no
   longer empties the file or drops the other program's change.
+- Hyprland and labwc: a menu, calendar or other popup opened by a click
+  closed again at once when its `open` was bound with `<->`, and a right
+  click on a launcher tile closed the launcher.
+- niri: typing and Escape reach a popup opened from a bar.
+- A popup of a panel drawn on the GPU opens on Hyprland, and closes with
+  Escape on sway.
+- A panel with `keyboard: on_demand` that closes when it loses the
+  keyboard stays open when you click in it, or in a menu of its own.
+- A click on an entry of the Desktop example's tray menu was sent to the
+  app twice.
 - On sway 1.9 and older, Escape or a click on a window closes a popup.
   Most stayed open, tray menus among them.
 - Editing an `enum` or a `type` while Strand runs no longer loses values

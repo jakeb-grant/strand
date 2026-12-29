@@ -2528,7 +2528,11 @@ Interface (main thread; `SurfaceManager<H>` owns the calloop
   press and within `GRAB_WINDOW` (500 ms), never under a non-grabbing
   parent popup, never for `trigger: hover` or a tooltip
   (`Stats::grabs`). One made again for a new size (`xdg_wm_base` below 3)
-  grabs again with the press it had, at any age. Only a grabbing popup dismisses other grabbing
+  grabs again with the press it had, at any age. Over a layer surface
+  that has not the keyboard, it is made once the keyboard is there, or
+  after 200 ms (`State::opening`). A `KeyboardLeave` of a layer surface or
+  its popups is held for 50 ms and dropped when the keyboard comes back
+  within the same tree (`State::held_leave`). Only a grabbing popup dismisses other grabbing
   chains, makes its layer surface `exclusive`
   (`State::holds_keyboard_for_popup`) and takes the keys (with
   `KeyboardEnter`/`KeyboardLeave` as focus moves). `popup_done` is sent

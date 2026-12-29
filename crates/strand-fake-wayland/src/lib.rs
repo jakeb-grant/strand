@@ -159,6 +159,10 @@ pub enum Cmd {
     /// surface that had it, then `wl_keyboard.modifiers` with the locked
     /// mask ([`Cmd::LockedModifiers`]), as the protocol requires.
     KeyboardEnter(&'static str),
+    /// The same for the topmost popup with a grab, as Hyprland and labwc
+    /// move the keyboard there from the surface below it (sway leaves it
+    /// on the layer surface).
+    KeyboardToPopup,
     /// (gap 31) The locked modifiers mask becomes this (`Lock` is 1 << 1
     /// for Caps Lock, `Mod2` 1 << 4 for Num Lock): `wl_keyboard.modifiers`
     /// on the keyboards of the client with keyboard focus only, as a
@@ -336,6 +340,18 @@ struct Server {
 
 impl Server {
     /// Sends a leave for the surface with keyboard focus, if any.
+    /// Keyboard focus moves to `to`: a leave for the surface that had
+    /// it, an enter and the modifiers.
+    fn keyboard_enter(&mut self, to: wl_surface::WlSurface) {
+        self.keyboard_leave();
+        self.serial += 1;
+        for k in &self.keyboards {
+            k.enter(self.serial, &to, Vec::new());
+            k.modifiers(self.serial, 0, 0, self.locked, 0);
+        }
+        self.keyboard_focus = Some(to);
+    }
+
     fn keyboard_leave(&mut self) {
         if let Some(from) = self.keyboard_focus.take()
             && from.is_alive()
@@ -546,13 +562,12 @@ impl Server {
             Cmd::TransformToplevel(ident, t) => self.capture_transform(ident, t),
             Cmd::KeyboardEnter(namespace) => {
                 if let Some(to) = self.surf.layer_surface(namespace) {
-                    self.keyboard_leave();
-                    self.serial += 1;
-                    for k in &self.keyboards {
-                        k.enter(self.serial, &to, Vec::new());
-                        k.modifiers(self.serial, 0, 0, self.locked, 0);
-                    }
-                    self.keyboard_focus = Some(to);
+                    self.keyboard_enter(to);
+                }
+            }
+            Cmd::KeyboardToPopup => {
+                if let Some(to) = self.surf.topmost_grab() {
+                    self.keyboard_enter(to);
                 }
             }
             Cmd::LockedModifiers(locked) => {

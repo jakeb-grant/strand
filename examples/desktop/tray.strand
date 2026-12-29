@@ -44,7 +44,6 @@ component TrayEntry(e: TrayMenuItem, menu: TrayMenu) {
     when hover || selected || sub { bg: $fg.alpha(0.07) }
     when !e.enabled { opacity: 0.45; bg: $fg.alpha(0); cursor: default }
     when e.kind == "separator" { min_height: 9; height: 9; opacity: 1; pad: 0, $space.2 }
-    on click { if e.children.len > 0 { sub = true } else if e.enabled { e.activate(); menu.close() } }
     on activate { if e.children.len > 0 { sub = true } else if e.enabled { e.activate(); menu.close() } }
     if e.kind == "separator" { box { grow: 1; height: 1; bg: $border } }
     else {

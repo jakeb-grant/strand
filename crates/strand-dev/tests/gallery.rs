@@ -75,6 +75,33 @@ fn every_shell_of_the_gallery_checks() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// A pointer click on a list's row runs its `on click` and its
+/// `on activate`: a row with the same body in both does it twice, as the
+/// desktop's tray menu did (an app's check mark went on and off again).
+#[test]
+fn no_row_does_the_same_on_click_and_on_activate() {
+    let mut twice = Vec::new();
+    let mut dirs = vec![examples()];
+    while let Some(dir) = dirs.pop() {
+        for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "strand") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let lines: Vec<&str> = text.lines().map(str::trim).collect();
+                for (i, pair) in lines.windows(2).enumerate() {
+                    let click = pair.iter().find_map(|l| l.strip_prefix("on click "));
+                    let activate = pair.iter().find_map(|l| l.strip_prefix("on activate "));
+                    if click.is_some() && click == activate {
+                        twice.push(format!("{}:{}", path.display(), i + 1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(twice.is_empty(), "{twice:?}");
+}
+
 #[test]
 fn a_shell_with_a_fault_is_told() {
     let dir = std::env::temp_dir().join(format!("strand-gallery-{}", std::process::id()));

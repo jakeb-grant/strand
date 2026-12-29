@@ -503,6 +503,16 @@ impl Surfaces {
         }
     }
 
+    /// The surface of the topmost popup with a grab.
+    pub(crate) fn topmost_grab(&self) -> Option<wl_surface::WlSurface> {
+        let (surface, _) = self
+            .grabs
+            .values()
+            .flat_map(|stack| stack.iter().rev())
+            .find(|(_, p)| p.is_alive())?;
+        self.live.get(surface).map(|l| l.wl.clone())
+    }
+
     /// Whether `surface` has an `xdg_popup` role.
     pub(crate) fn is_popup(&self, surface: &ObjectId) -> bool {
         self.live.get(surface).is_some_and(|l| l.popup.is_some())

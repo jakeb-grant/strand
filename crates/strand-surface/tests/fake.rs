@@ -1008,6 +1008,143 @@ fn a_grabbing_popup_loses_the_keyboard_after_an_earlier_release() {
     );
 }
 
+/// Hyprland and labwc give a bar's popup the keyboard itself: the bar,
+/// `exclusive` while the popup has its grab, gets it first, then a leave
+/// for the bar and an enter for the popup, and the same again from a popup
+/// to the one nested in it. None of them lost it: a leave closes an
+/// `open: <->` popup, so a calendar a click opened closed at once. A
+/// keyboard that really goes tells them all, the topmost first, and one
+/// that goes to another surface of the shell tells them before that one.
+#[test]
+fn a_keyboard_moving_onto_a_popup_leaves_nothing() {
+    use strand_scene::{InputEvent, LogicalRect, SurfaceSpec};
+    const BAR: NodeId = NodeId::new(1, 0);
+    const MENU: NodeId = NodeId::new(2, 0);
+    const SUB: NodeId = NodeId::new(3, 0);
+    const OTHER: NodeId = NodeId::new(4, 0);
+    let fake = Fake::builder()
+        .toplevel_list(false)
+        .surfaces(SurfaceGlobals::default())
+        .seats(1)
+        .start();
+    let mut mgr = manager(&fake);
+    for (node, name) in [(BAR, "Top"), (OTHER, "Other")] {
+        mgr.state_mut()
+            .apply_surface_change(node, SurfaceChange::Created(common::bar_spec(name, 36.0)));
+        let ok = mgr
+            .dispatch_until(WAIT, |s| {
+                s.surfaces_of(node)
+                    .first()
+                    .and_then(|id| s.surface(*id))
+                    .is_some_and(|i| i.stats.commits > 0)
+            })
+            .unwrap();
+        assert!(ok, "{name} maps");
+    }
+    let (bar, other) = (
+        mgr.state().surfaces_of(BAR)[0],
+        mgr.state().surfaces_of(OTHER)[0],
+    );
+    fake.cmd(Cmd::KeyboardEnter("strand-Top"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(bar))
+        .unwrap();
+    assert!(ok, "the bar has keyboard focus");
+
+    // Opened by a key press on what has the keys, so with a grab; then the
+    // compositor moves the keyboard onto it.
+    let open = |mgr: &mut SurfaceManager<TestHost>, node, parent| {
+        let n = mgr.state().host().input.len();
+        fake.cmd(Cmd::Key(1, true));
+        fake.cmd(Cmd::Key(1, false));
+        let ok = mgr
+            .dispatch_until(WAIT, |s| {
+                s.host().input[n..]
+                    .iter()
+                    .any(|e| matches!(e, InputEvent::Key { .. }))
+            })
+            .unwrap();
+        assert!(ok, "the press came");
+        let mut spec = SurfaceSpec::resolve(NodeKind::Popup, |_| None::<&strand_scene::PropValue>);
+        spec.name = Some("Menu".into());
+        spec.parent = Some(parent);
+        spec.anchor_rect = Some(LogicalRect::new(10.0, 8.0, 60.0, 20.0));
+        spec.width = Some(200.0);
+        spec.height = Some(120.0);
+        spec.open_two_way = true;
+        spec.open = true;
+        let serial = *mgr.state().host().press_serials.last().unwrap();
+        mgr.state_mut().set_popup_cause(node, Some(serial));
+        mgr.state_mut()
+            .apply_surface_change(node, SurfaceChange::Created(spec));
+        let grabs = mgr.state().stats().grabs;
+        let ok = mgr
+            .dispatch_until(WAIT, |s| {
+                s.surfaces_of(node)
+                    .first()
+                    .and_then(|id| s.surface(*id))
+                    .is_some_and(|i| i.stats.commits > 0)
+            })
+            .unwrap();
+        assert!(ok, "the popup maps");
+        assert!(grabs > 0, "with a grab");
+        let id = mgr.state().surfaces_of(node)[0];
+        fake.cmd(Cmd::KeyboardToPopup);
+        let ok = mgr
+            .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(id))
+            .unwrap();
+        assert!(ok, "the keyboard is on the popup");
+        common::pump(mgr, Duration::from_millis(120));
+        id
+    };
+    let left = |mgr: &SurfaceManager<TestHost>, n: usize| -> Vec<_> {
+        mgr.state().host().input[n..]
+            .iter()
+            .filter_map(|e| match e {
+                InputEvent::KeyboardLeave { surface } => Some(*surface),
+                _ => None,
+            })
+            .collect()
+    };
+    // At a click in an `on_demand` panel sway sends a leave and an enter
+    // for that same panel, with no popup open.
+    fake.cmd(Cmd::KeyboardEnter("strand-Top"));
+    common::pump(&mut mgr, Duration::from_millis(120));
+    assert_eq!(left(&mgr, 0), [], "{:?}", mgr.state().host().input);
+
+    let menu = open(&mut mgr, MENU, BAR);
+    assert_eq!(left(&mgr, 0), [], "{:?}", mgr.state().host().input);
+    let sub = open(&mut mgr, SUB, MENU);
+    assert_eq!(left(&mgr, 0), [], "{:?}", mgr.state().host().input);
+
+    // It goes for good: all three hear it.
+    let n = mgr.state().host().input.len();
+    fake.cmd(Cmd::KeyboardLeave);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus().is_none())
+        .unwrap();
+    assert!(ok, "no focus left");
+    assert_eq!(left(&mgr, n), [sub, menu, bar]);
+
+    // Back, then onto the other bar: they hear it before that one does.
+    fake.cmd(Cmd::KeyboardToPopup);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(sub))
+        .unwrap();
+    assert!(ok, "the popup has it again");
+    let n = mgr.state().host().input.len();
+    fake.cmd(Cmd::KeyboardEnter("strand-Other"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(other))
+        .unwrap();
+    assert!(ok, "the other bar has it");
+    assert_eq!(left(&mgr, n), [sub, menu, bar]);
+    assert_eq!(
+        mgr.state().host().input.last(),
+        Some(&InputEvent::KeyboardEnter { surface: other })
+    );
+}
+
 /// (gap 31) The lock keys reported on an enter are the compositor's
 /// state then, never what they were when Strand last had the keys
 /// (`wl_keyboard.modifiers` goes only to the focused client): Caps Lock
@@ -1651,6 +1788,109 @@ fn click_panel(fake: &Fake, mgr: &mut SurfaceManager<TestHost>) -> u32 {
         .press_serials
         .last()
         .expect("a press serial")
+}
+
+/// A menu a click opens on a surface without the keyboard is made once
+/// the keyboard is there: asked for in one go with the grab, niri leaves the
+/// keys with the window, and Hyprland ends the grab of a surface the GPU
+/// thread commits, whose request comes a frame late. It waits no longer
+/// than a moment for a keyboard that does not come, one closed meanwhile
+/// is never made and gives the keyboard back, and one opened where the
+/// keyboard is waits for nothing.
+#[test]
+fn a_menu_opens_once_the_keyboard_is_there() {
+    use strand_scene::{LogicalRect, SurfaceSpec};
+    const MENU: NodeId = NodeId::new(8, 0);
+    let (fake, mut mgr, panel) = seated(false, true);
+    // Without the keyboard, as a bar is.
+    let mut quiet = layer_spec(NodeKind::Panel, "Dash", "top_right", 400.0, 300.0);
+    quiet.keyboard = strand_scene::Keyboard::None;
+    mgr.state_mut().apply_surface_change(
+        PANEL,
+        SurfaceChange::Updated {
+            spec: quiet,
+            recreate: false,
+        },
+    );
+    let menu = |open: bool| {
+        let mut spec = SurfaceSpec::resolve(NodeKind::Popup, |_| None::<&strand_scene::PropValue>);
+        spec.name = Some("Menu".into());
+        spec.parent = Some(PANEL);
+        spec.anchor_rect = Some(LogicalRect::new(10.0, 8.0, 60.0, 20.0));
+        spec.width = Some(200.0);
+        spec.height = Some(120.0);
+        spec.open = open;
+        spec
+    };
+    let set = |mgr: &mut SurfaceManager<TestHost>, open: bool, first: bool| {
+        if open {
+            let serial = click_panel(&fake, mgr);
+            mgr.state_mut().set_popup_cause(MENU, Some(serial));
+        }
+        let change = if first {
+            SurfaceChange::Created(menu(open))
+        } else {
+            SurfaceChange::Updated {
+                spec: menu(open),
+                recreate: false,
+            }
+        };
+        mgr.state_mut().apply_surface_change(MENU, change);
+    };
+    let made = |mgr: &SurfaceManager<TestHost>| !mgr.state().surfaces_of(MENU).is_empty();
+    let grabs = || {
+        let log = fake.popup_log();
+        log.iter().filter(|l| l.starts_with("grab")).count()
+    };
+
+    // Closed before the keyboard came: never made.
+    set(&mut mgr, true, true);
+    assert!(!made(&mgr), "{:?}", mgr.state().surfaces());
+    assert!(mgr.state().holds_keyboard_for_popup(panel), "asked for");
+    set(&mut mgr, false, false);
+    assert!(!mgr.state().holds_keyboard_for_popup(panel));
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    common::pump(&mut mgr, Duration::from_millis(300));
+    assert!(!made(&mgr) && grabs() == 0, "{:?}", fake.popup_log());
+    fake.cmd(Cmd::KeyboardLeave);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus().is_none())
+        .unwrap();
+    assert!(ok, "the keyboard went");
+
+    // Made, with its grab, as the keyboard comes.
+    set(&mut mgr, true, false);
+    common::pump(&mut mgr, Duration::from_millis(30));
+    assert!(!made(&mgr) && grabs() == 0, "{:?}", fake.popup_log());
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel))
+        .unwrap();
+    assert!(ok && made(&mgr), "made with the keyboard");
+    set(&mut mgr, false, false);
+    assert!(!made(&mgr));
+    common::pump(&mut mgr, Duration::from_millis(50));
+    assert_eq!(grabs(), 1, "{:?}", fake.popup_log());
+
+    // The keyboard is there: made at once.
+    set(&mut mgr, true, false);
+    assert!(made(&mgr), "nothing to wait for");
+    set(&mut mgr, false, false);
+
+    // It never comes: made all the same.
+    fake.cmd(Cmd::KeyboardLeave);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus().is_none())
+        .unwrap();
+    assert!(ok, "the keyboard went");
+    set(&mut mgr, true, false);
+    assert!(!made(&mgr));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| !s.surfaces_of(MENU).is_empty())
+        .unwrap();
+    assert!(ok, "made without the keyboard");
+    common::pump(&mut mgr, Duration::from_millis(50));
+    assert_eq!(grabs(), 3, "{:?}", fake.popup_log());
 }
 
 /// (review) A mouse unplugged while it is over the panel leaves it: the

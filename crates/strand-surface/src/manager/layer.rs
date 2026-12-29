@@ -97,7 +97,7 @@ impl<H: SurfaceHost + 'static> State<H> {
                 let [t, r, b, l] = crate::placement::posed_margin(&config, s.pose.offset);
                 layer.set_margin(t, r, b, l);
             }
-            if self.grab_keyboard.contains(&id) {
+            if self.grab_keyboard.get(&id) == Some(&true) {
                 layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
             }
             s.config = config;
@@ -303,9 +303,14 @@ impl<H: SurfaceHost + 'static> State<H> {
             _ => None,
         });
         self.dirty.remove(&id);
-        self.releasing.remove(&id);
-        if self.held_leave == Some(id) {
-            self.held_leave = None;
+        // The keyboard was leaving it: whether it left the surface below
+        // too is still to come.
+        match (&mut self.held_leave, s.role.popup_parent()) {
+            (Some((left, _)), Some(parent)) if *left == id => *left = parent,
+            (Some((left, _)), None) if *left == id => {
+                self.drop_held_leave();
+            }
+            _ => {}
         }
         // A sequence under way ends with the surface it was typed on: the
         // compositor may send no leave, and the next key may be long off.

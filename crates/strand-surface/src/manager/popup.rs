@@ -51,9 +51,13 @@ impl<H: SurfaceHost + 'static> State<H> {
             for id in existing {
                 self.destroy_surface(id);
             }
+            if self.opening.remove(&node).is_some() {
+                self.sync_popup_keyboard();
+            }
             return;
         };
-        if existing.is_empty() {
+        // One still waiting for the keyboard is made when it comes.
+        if existing.is_empty() && !self.opening.contains_key(&node) {
             self.create_popup(node, spec, parent, config);
         }
     }
@@ -332,13 +336,25 @@ impl<H: SurfaceHost + 'static> State<H> {
             }
             _ => again.filter(|_| config.grab && parent_ok),
         };
-        if grab.is_some() {
+        if let Some(g) = &grab
+            && let Some(layer) = self.root_layer(parent)
+        {
+            // Counted from here, so the layer surface keeps the keyboard
+            // from a menu this one replaces.
+            self.opening.insert(node, layer);
             self.dismiss_other_grabs(parent);
-            // The layer surface takes the keyboard before the grab starts:
-            // once it has, the compositor moves keyboard focus no more.
-            if let Some(layer) = self.root_layer(parent) {
-                self.set_grab_keyboard(layer, true);
+            // The layer surface has the keyboard before the grab starts.
+            // Once a grab has started sway and niri move the keyboard no
+            // more (asked for together with it, niri left it with the
+            // window), and Hyprland ends a grab when its layer surface
+            // turns `exclusive` after it (one the GPU thread commits does,
+            // a frame later). So the popup is made when the keyboard is
+            // there, a round trip away.
+            if self.set_grab_keyboard(layer, true) && self.arm_opening() {
+                self.regrab.insert(node, g.clone());
+                return;
             }
+            self.opening.remove(&node);
         }
         let Some(shell) = self.xdg_shell.as_ref() else {
             return;
@@ -549,26 +565,86 @@ impl<H: SurfaceHost + 'static> State<H> {
         false
     }
 
-    /// Makes layer surface `id` `exclusive` for a popup grab (`on`), or
-    /// gives it back its own keyboard interactivity.
-    pub(super) fn set_grab_keyboard(&mut self, id: SurfaceId, on: bool) {
-        if on == self.grab_keyboard.contains(&id) {
+    /// Starts the wait of the popups in [`State::opening`] for the
+    /// keyboard: [`KEYBOARD_WAIT`] at most, as another surface may keep it.
+    /// False when there is no timer to end it.
+    fn arm_opening(&mut self) -> bool {
+        if self.opening_timer.is_some() {
+            return true;
+        }
+        let timer = self.handle.insert_source(
+            Timer::from_duration(KEYBOARD_WAIT),
+            |_, _, state: &mut State<H>| {
+                state.opening_timer = None;
+                log::debug!("popups open without the keyboard: {:?}", state.opening);
+                state.open_waiting(None);
+                TimeoutAction::Drop
+            },
+        );
+        match timer {
+            Ok(t) => self.opening_timer = Some(t),
+            Err(e) => log::warn!("cannot wait for the keyboard: {}", e.error),
+        }
+        self.opening_timer.is_some()
+    }
+
+    /// The keyboard reached layer surface `on` (`None`: it is waited for
+    /// no more): the popups that waited for it there are made.
+    pub(super) fn open_waiting(&mut self, on: Option<SurfaceId>) {
+        if self.opening.is_empty() {
             return;
         }
+        let nodes: Vec<NodeId> = self
+            .opening
+            .iter()
+            .filter(|(_, layer)| on.is_none_or(|id| id == **layer))
+            .map(|(node, _)| *node)
+            .collect();
+        for node in nodes {
+            self.opening.remove(&node);
+            self.reconcile(node);
+        }
+        if self.opening.is_empty()
+            && let Some(timer) = self.opening_timer.take()
+        {
+            self.handle.remove(timer);
+        }
+        self.sync_popup_keyboard();
+    }
+
+    /// Makes layer surface `id` `exclusive` for a popup grab (`on`), or
+    /// gives it back its own keyboard interactivity. True if the keyboard
+    /// is not there yet and is on its way.
+    pub(super) fn set_grab_keyboard(&mut self, id: SurfaceId, on: bool) -> bool {
+        if on == self.grab_keyboard.contains_key(&id) {
+            return false;
+        }
+        let focused = self.keyboard_focus.and_then(|f| self.root_layer(f)) == Some(id);
         let Some(s) = self.surfaces.get_mut(&id) else {
-            return;
+            return false;
         };
         let Role::Layer(layer) = &s.role else {
-            return;
+            return false;
         };
         log::trace!("{id:?}: grab keyboard {on}");
         let k = if on {
-            self.grab_keyboard.insert(id);
+            // Nothing to ask for where it is `exclusive` anyway, or
+            // `on_demand` with the keyboard: turned back from `exclusive`
+            // it would lose it to a window, which closes a panel by the
+            // choice made in its menu.
+            let ask = match s.config.keyboard {
+                Keyboard::Exclusive => false,
+                Keyboard::OnDemand => !focused,
+                Keyboard::None => true,
+            };
+            self.grab_keyboard.insert(id, ask);
+            if !ask {
+                return false;
+            }
             Keyboard::Exclusive
         } else {
-            self.grab_keyboard.remove(&id);
-            if s.config.keyboard == Keyboard::None && self.keyboard_focus == Some(id) {
-                self.releasing.insert(id);
+            if self.grab_keyboard.remove(&id) != Some(true) {
+                return false;
             }
             s.config.keyboard
         };
@@ -587,6 +663,9 @@ impl<H: SurfaceHost + 'static> State<H> {
             s.stats.bare_commits += 1;
             self.stats.bare_commits += 1;
         }
+        // The focus known of one that was just turned back may be old, and
+        // the GPU thread's commit is still to come.
+        on && (!focused || self.gpu.has(id)) && !self.keyboards.is_empty()
     }
 
     /// The topmost grabbing popup nested in layer surface `layer`.
@@ -623,11 +702,12 @@ impl<H: SurfaceHost + 'static> State<H> {
             .map(|s| s.id)
             .collect();
         for id in layers {
-            let want = self.topmost_grab(id).is_some();
+            let want =
+                self.topmost_grab(id).is_some() || self.opening.values().any(|layer| *layer == id);
             self.set_grab_keyboard(id, want);
         }
         self.grab_keyboard
-            .retain(|id| self.surfaces.contains_key(id));
+            .retain(|id, _| self.surfaces.contains_key(id));
         let want = self
             .keyboard_focus
             .and_then(|f| self.root_layer(f))

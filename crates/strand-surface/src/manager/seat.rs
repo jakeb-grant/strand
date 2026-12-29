@@ -183,7 +183,7 @@ impl<H: SurfaceHost + 'static> State<H> {
     /// True while layer surface `id` is `exclusive` because a grabbing
     /// popup of its is open (see `sync_popup_keyboard`).
     pub fn holds_keyboard_for_popup(&self, id: SurfaceId) -> bool {
-        self.grab_keyboard.contains(&id)
+        self.grab_keyboard.contains_key(&id)
     }
 
     /// Hands `event` to the host and the input channel, its position
@@ -654,24 +654,64 @@ impl<H: SurfaceHost + 'static> State<H> {
         }
     }
 
-    /// Ends a held leave ([`State::held_leave`]) once the dispatch that
-    /// brought it is over: no enter for its layer surface followed, so
-    /// the keyboard really left, and the grabbing popup loses it too.
-    pub(super) fn resolve_held_leave(&mut self) {
-        let Some(layer) = self.held_leave.take() else {
-            return;
-        };
-        if self.keyboard_focus == Some(layer) {
-            return;
+    /// Forgets a held leave ([`State::held_leave`]) and its timer.
+    pub(super) fn drop_held_leave(&mut self) -> Option<SurfaceId> {
+        let (left, timer) = self.held_leave.take()?;
+        self.handle.remove(timer);
+        Some(left)
+    }
+
+    /// Holds the leave of surface `id` ([`State::held_leave`]); until it
+    /// is settled the surface counts as focused.
+    fn hold_leave(&mut self, id: SurfaceId) {
+        self.drop_held_leave();
+        let timer = self.handle.insert_source(
+            Timer::from_duration(HELD_LEAVE),
+            |_, _, state: &mut State<H>| {
+                // The timer goes with this return: not removed twice.
+                if let Some((left, _)) = state.held_leave.take() {
+                    log::trace!("keyboard leave {left:?} held, not stale");
+                    state.keyboard_left(left);
+                }
+                TimeoutAction::Drop
+            },
+        );
+        match timer {
+            Ok(t) => self.held_leave = Some((id, t)),
+            Err(e) => {
+                log::warn!("cannot wait for the keyboard: {}", e.error);
+                self.keyboard_left(id);
+            }
         }
-        log::trace!("keyboard leave {layer:?} held, not stale");
-        if let Some(p) = self.grab_focus.take()
-            && self.surfaces.contains_key(&p)
-        {
-            self.send_input(InputEvent::KeyboardLeave { surface: p });
+    }
+
+    /// The keyboard left surface `left` for no surface of its tree: it is
+    /// told, and with it the popups with a grab above it and the surfaces
+    /// it is a popup of, the topmost first (focus loss closes a two-way
+    /// `open`, and each of them was left).
+    fn keyboard_left(&mut self, left: SurfaceId) {
+        if self.keyboard_focus == Some(left) {
+            self.keyboard_focus = None;
         }
-        // (gap 31) No Strand surface has the keys now: the leave's own
-        // report still counted the grabbing popup as focused.
+        let top = self
+            .grab_focus
+            .take()
+            .or_else(|| self.root_layer(left).and_then(|r| self.topmost_grab(r)));
+        let mut told = Vec::new();
+        let mut at = top;
+        while let Some(id) = at.filter(|id| !told.contains(id)) {
+            told.push(id);
+            at = self.surfaces.get(&id).and_then(|s| s.role.popup_parent());
+        }
+        if !told.contains(&left) {
+            told.push(left);
+        }
+        for id in told {
+            if self.surfaces.contains_key(&id) {
+                self.send_input(InputEvent::KeyboardLeave { surface: id });
+            }
+        }
+        // (gap 31) No Strand surface has the keys now.
         self.report_keyboard();
     }
 }
@@ -690,11 +730,12 @@ impl<H: SurfaceHost + 'static> KeyboardHandler for State<H> {
         if let Some(id) = self.keyboard_target(surface) {
             self.focus_keyboard = Some(keyboard.id());
             log::trace!("keyboard enter {id:?} (grab focus {:?})", self.grab_focus);
-            self.releasing.remove(&id);
-            if self.held_leave == Some(id) {
-                // The held leave was stale: the grabbing popup keeps
-                // the keys.
-                self.held_leave = None;
+            // The keyboard went to a surface of another tree: the one it
+            // left hears so first. Of the same tree, it never left.
+            if let Some(left) = self.drop_held_leave()
+                && self.root_layer(left) != self.root_layer(id)
+            {
+                self.keyboard_left(left);
             }
             // (gap 31) The lock keys this keyboard reported are from the
             // last time Strand had it (wl_keyboard.modifiers goes only to
@@ -714,8 +755,12 @@ impl<H: SurfaceHost + 'static> KeyboardHandler for State<H> {
                 k.reset();
             }
             self.keyboard_focus = Some(id);
-            self.send_input(InputEvent::KeyboardEnter { surface: id });
+            // A popup keys were already sent to was told as they began to.
+            if self.grab_focus != Some(id) {
+                self.send_input(InputEvent::KeyboardEnter { surface: id });
+            }
             self.sync_popup_keyboard();
+            self.open_waiting(Some(id));
         }
     }
 
@@ -747,34 +792,23 @@ impl<H: SurfaceHost + 'static> KeyboardHandler for State<H> {
             }
         };
         log::trace!("keyboard leave {id:?} (grab focus {:?})", self.grab_focus);
-        if self.keyboard_focus == id {
-            self.keyboard_focus = None;
+        let Some(id) = id else {
+            self.report_keyboard();
+            return;
+        };
+        // A lock's keys, and a window's with no menu open, go at once:
+        // nothing closes with them.
+        let hold = self.root_layer(id).is_some_and(|r| {
+            self.surfaces
+                .get(&r)
+                .is_some_and(|s| matches!(s.role, Role::Layer(_)))
+                || self.topmost_grab(r).is_some()
+        });
+        if hold {
+            self.hold_leave(id);
+        } else {
+            self.keyboard_left(id);
         }
-        // Maybe the leave for a grab given back, arriving after a new
-        // grab took the keyboard again (sway sends it with the new grab's
-        // enter, which gives the keys back): held until this dispatch
-        // ends, when an enter for the same surface has made it stale or
-        // its absence makes it a real focus loss. A compositor that kept
-        // focus through the release sends no such leave, and a real one
-        // later is told then all the same.
-        let suspect = id.filter(|id| self.releasing.remove(id) && self.grab_keyboard.contains(id));
-        if let Some(l) = suspect {
-            self.held_leave = Some(l);
-            self.handle
-                .insert_idle(|state: &mut State<H>| state.resolve_held_leave());
-        }
-        // The keyboard left the layer surface: its grabbing popup loses it
-        // too.
-        if suspect.is_none()
-            && let Some(p) = self.grab_focus.take()
-            && self.surfaces.contains_key(&p)
-        {
-            self.send_input(InputEvent::KeyboardLeave { surface: p });
-        }
-        if let Some(id) = id {
-            self.send_input(InputEvent::KeyboardLeave { surface: id });
-        }
-        self.report_keyboard();
     }
 
     fn press_key(

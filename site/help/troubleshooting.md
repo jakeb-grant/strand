@@ -306,6 +306,12 @@ need no input method:
 [Keyboard shortcuts](../how-to/keys.md#dead-keys-compose-and-input-methods)
 says how they behave.
 
+## On sway 1.12, a window stops taking keys after a click in a menu
+
+sway 1.12 moves the keyboard to the empty workspace when you click inside
+a popup of a bar or panel, whichever program drew it. Click the window, or
+focus it with a sway key binding, to type in it again.
+
 ## A touchscreen does nothing
 
 Strand reads no touch events. A tap works only where the compositor

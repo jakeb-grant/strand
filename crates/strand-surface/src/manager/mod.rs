@@ -128,6 +128,18 @@ const UNMAPPED_RETRY: Duration = Duration::from_millis(16);
 /// DPMS off) paints new content at most this often.
 const THROTTLE_GIVE_UP: Duration = Duration::from_secs(1);
 
+/// How long a keyboard leave is held (`State::held_leave`): the enter that
+/// says the keyboard only moved, to a popup or back to the same panel,
+/// comes with it from every compositor seen, but a busy connection can
+/// part the two.
+const HELD_LEAVE: Duration = Duration::from_millis(50);
+
+/// How long a popup a press opened waits for the keyboard to reach the
+/// layer surface under it before it is made (`State::opening`). It takes a
+/// round trip, and a frame more where the GPU thread commits; it never comes
+/// while another surface keeps the keyboard, a lock or a launcher.
+const KEYBOARD_WAIT: Duration = Duration::from_millis(200);
+
 /// What the surface manager calls on the main thread: the [`Painter`]
 /// (render) plus surface lifecycle notifications, which the binary forwards
 /// to `Renderer::attach_surface`, `configure_surface` and `detach_surface`.
@@ -983,18 +995,24 @@ pub struct State<H: SurfaceHost + 'static> {
     /// Layer surfaces whose keyboard interactivity is `exclusive` for now
     /// because a grabbing popup of theirs is open (see
     /// [`State::sync_popup_keyboard`]).
-    grab_keyboard: BTreeSet<SurfaceId>,
-    /// Layer surfaces that gave a grab's `exclusive` back for `none`
-    /// while they had keyboard focus: the compositor's leave for that may
-    /// come only with its next keyboard change (sway sends it with the
-    /// enter of the next grab), and must not close a popup that grabbed
-    /// since.
-    releasing: BTreeSet<SurfaceId>,
-    /// A leave that came for a `releasing` layer surface while a new
-    /// grab of its held the keyboard: stale if an enter for it follows in
-    /// the same dispatch (sway), else a real focus loss, told to the
-    /// grabbing popup once the dispatch ends ([`State::resolve_held_leave`]).
-    held_leave: Option<SurfaceId>,
+    /// False: it was not asked to be, having the keyboard without it
+    /// ([`State::set_grab_keyboard`]).
+    grab_keyboard: BTreeMap<SurfaceId, bool>,
+    /// Popups to be made with a grab once the keyboard is on the layer
+    /// surface under them, by node, with that layer surface, and what
+    /// ends the wait ([`State::open_waiting`]).
+    opening: BTreeMap<NodeId, SurfaceId>,
+    opening_timer: Option<RegistrationToken>,
+    /// The bar, panel or popup a leave came for, and what ends the wait.
+    /// The keyboard may only be moving between them: Hyprland and labwc
+    /// give it to a bar first and then to its popup (a leave for the bar,
+    /// an enter for the popup), sway sends the leave it owes for one grab
+    /// with the enter of the next, and at a click in an `on_demand` panel
+    /// a leave and an enter for that panel. An enter for a surface of
+    /// the same tree makes the leave nothing; any other, or none within
+    /// [`HELD_LEAVE`], makes it a real focus loss, told then
+    /// ([`State::keyboard_left`]).
+    held_leave: Option<(SurfaceId, RegistrationToken)>,
     /// The grabbing popup keys go to while its layer surface has keyboard
     /// focus (told a `KeyboardEnter` of its own).
     grab_focus: Option<SurfaceId>,
@@ -1272,8 +1290,9 @@ impl<H: SurfaceHost + 'static> SurfaceManager<H> {
             last_pressed: None,
             last_action: None,
             window_asks: BTreeMap::new(),
-            grab_keyboard: BTreeSet::new(),
-            releasing: BTreeSet::new(),
+            grab_keyboard: BTreeMap::new(),
+            opening: BTreeMap::new(),
+            opening_timer: None,
             held_leave: None,
             grab_focus: None,
             dismissed: BTreeSet::new(),
@@ -1601,6 +1620,9 @@ impl<H: SurfaceHost + 'static> State<H> {
                 self.specs.remove(&node);
                 self.dismissed.remove(&node);
                 self.regrab.remove(&node);
+                if self.opening.remove(&node).is_some() {
+                    self.sync_popup_keyboard();
+                }
                 self.window_asks.remove(&node);
                 self.ids.retain(|(n, _), _| *n != node);
             }

@@ -298,18 +298,17 @@ fn a_copy_asked_for_without_end_does_not_end_the_shell() {
     let files = || std::fs::read_dir("/proc/self/fd").unwrap().count();
     let before = files();
     let asked = other.hoard(text, 400);
-    let mut held = None;
-    let ok = mgr.dispatch_until(WAIT, |_| {
-        held = held.take().or_else(|| asked.try_recv().ok());
-        held.is_some()
-    });
-    assert!(ok.unwrap(), "all were asked");
-    pump(&mut mgr, Duration::from_millis(500));
+    let mut most = 0;
+    // Those it holds are given up after their time limit.
+    let end = std::time::Instant::now() + Duration::from_secs(8);
+    while std::time::Instant::now() < end {
+        pump(&mut mgr, Duration::from_millis(20));
+        most = most.max(files());
+    }
+    let _unread = asked.try_recv().expect("all were asked");
     // (Tests beside this one open and close a few.)
-    let after = files();
-    assert!(after < before + 150, "{before} files, then {after}");
-    // Those it holds are given up after their time limit, and it answers.
-    pump(&mut mgr, Duration::from_secs(6));
+    assert!(most < before + 150, "{before} files, then {most}");
+    // And it answers.
     assert_eq!(
         read_back(&mut mgr, &other, text).as_deref(),
         Some(&b"strand"[..])
