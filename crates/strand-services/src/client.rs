@@ -183,12 +183,15 @@ pub const BLOCKING_KEEP_ALIVE: Duration = Duration::from_millis(500);
 /// The services' thread ended by a panic of its own.
 static LOST: AtomicBool = AtomicBool::new(false);
 
+/// The services' thread could not be started, at the last try.
+static UNSTARTED: AtomicBool = AtomicBool::new(false);
+
 /// (final-review) Whether the thread the services share is gone though the
-/// shell did not end it. A service's own panic ends that service alone; with
+/// shell did not end it, or never started. A service's own panic ends that service alone; with
 /// the thread, nothing answers any more, the password check included (the
 /// lock's guard asks, and shows its fallback).
 pub fn services_lost() -> bool {
-    LOST.load(Ordering::Acquire)
+    LOST.load(Ordering::Acquire) || UNSTARTED.load(Ordering::Acquire)
 }
 
 /// The shared tokio current-thread runtime and its thread.
@@ -215,6 +218,13 @@ impl Shared {
                     }
                 }
                 let lost = Lost;
+                // Inside the runtime to the end, and declared before the
+                // set: the services' futures and the connections they
+                // shared spawn their cleanup as they are dropped, also
+                // when a panic drops them. Outside, that is a second
+                // panic, which ends the shell.
+                let handle = rt.handle().clone();
+                let _inside = handle.enter();
                 let local = tokio::task::LocalSet::new();
                 local.block_on(&rt, async move {
                     while let Some(job) = rx.recv().await {
@@ -222,17 +232,12 @@ impl Shared {
                     }
                 });
                 // The services' futures go with the set, then the
-                // connections they shared (inside the runtime: dropping a
-                // connection spawns its cleanup).
-                let enter = rt.enter();
+                // connections they shared.
                 drop(local);
-                drop(enter);
                 // What the dropped bodies left to say (a notification
                 // server's closing signals) goes out first, bounded.
                 run_finalizers(&rt);
-                let enter = rt.enter();
                 crate::bus::forget();
-                drop(enter);
                 // Blocking work still running (an art fetch, a `statvfs`
                 // on a hung disk) is waited for, bounded, then left: a
                 // plain drop would wait for it however long it takes.
@@ -453,7 +458,9 @@ impl Registry {
     fn shared_spawn(&self, job: Job) -> bool {
         let mut shared = self.shared.borrow_mut();
         if shared.is_none() {
-            match Shared::start() {
+            let started = Shared::start();
+            UNSTARTED.store(started.is_err(), Ordering::Release);
+            match started {
                 Ok(s) => *shared = Some(s),
                 Err(e) => {
                     log::error!("no services runtime: {e}");
@@ -2843,6 +2850,33 @@ mod tests {
         };
         assert!(!end(None));
         assert!(end(Some(Box::new(|| panic!("a job's own")))));
+    }
+
+    /// (final-review) What the services held is dropped inside the runtime
+    /// when a panic ends their thread: a D-Bus connection spawns its cleanup
+    /// there, and outside it a second panic ended the whole process.
+    #[test]
+    fn a_shared_thread_that_panics_ends_alone() {
+        struct Connection(std::sync::mpsc::Sender<()>);
+        impl Drop for Connection {
+            fn drop(&mut self) {
+                tokio::spawn(async {});
+                let _ = self.0.send(());
+            }
+        }
+        let mut shared = Shared::start().unwrap();
+        let (dropped_tx, dropped) = std::sync::mpsc::channel();
+        assert!(shared.spawn(Box::new(move || {
+            let held = Connection(dropped_tx);
+            Box::pin(async move {
+                let _held = held;
+                std::future::pending::<()>().await
+            })
+        })));
+        assert!(shared.spawn(Box::new(|| panic!("a job's own"))));
+        let _ = shared.thread.take().unwrap().join();
+        assert!(dropped.try_recv().is_ok());
+        assert!(services_lost());
     }
 
     /// (audit-runtime-bound) Blocking work still running on the shared

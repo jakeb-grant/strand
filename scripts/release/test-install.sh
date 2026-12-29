@@ -151,7 +151,10 @@ full)
   check "uninstall" run --uninstall
   check "  keeps the schemas of a strand built with services" test -f "$DATA/schemas/mine.json"
   check "  and nothing else" test "$(ls -A "$DATA")" = schemas
-  rm -rf "$DATA"
+  rm -rf "$DATA/schemas"
+  check "installs again" run --version 0.1.0
+  check "uninstall without schemas" run --uninstall
+  check "  removes the whole folder" test ! -e "$DATA"
   check "uninstall again: nothing to remove" run --uninstall
   check "  removes the data and the links" bash -c '[ ! -e "$0" ] && [ ! -e "$1/strand" ] && [ ! -e "$1/strand-dev" ]' "$DATA" "$BIN"
   check "  keeps the config" test -f "$HOME/cfg/lock.strand"

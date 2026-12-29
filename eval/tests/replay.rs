@@ -2746,6 +2746,30 @@ fn a_recorded_failure_is_replayed_with_its_end() {
     );
 }
 
+/// (final-review) An action's and an output's name from a stranger's
+/// report start no step of their own.
+#[test]
+fn a_recorded_action_or_output_starts_no_step() {
+    let mut f = Fx::session();
+    f.output(1, "DP 2\nclick 9,9", 1280, 720, 120, 900 * MS);
+    f.change(
+        10 * S,
+        kind::EVENT,
+        "action a \"x\"\nclick 7,7\nlog z",
+        &[],
+        r#"{"line":{"n":1,"text":"one","stderr":false,"open":false}}"#,
+    );
+    let (_, _, text) = plan_of(&f.write("action-names"), &defaults());
+    let st = steps(&text);
+    assert!(!st.iter().any(|s| s.starts_with("click")), "{st:?}");
+    let lines: Vec<&&str> = st.iter().filter(|s| s.starts_with("line ")).collect();
+    assert_eq!(
+        lines,
+        [&"line action \"a \\\"x\\\"\\nclick 7,7\\nlog z\" \"one\""],
+        "{st:?}"
+    );
+}
+
 /// (proc-run) A job's recorded lines replay as `line action` steps at
 /// their time (stderr, open, a held-back text as `x`s), a flood's skipped
 /// lines are said, and its end carries its code.

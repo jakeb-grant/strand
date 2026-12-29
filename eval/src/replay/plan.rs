@@ -2042,7 +2042,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                     // back-dated step would come before input already
                     // taken on another output).
                     let on = match slots.output_of(b, e.rec.slot) {
-                        Some(o) if outputs.len() > 1 => format!(" output={o}"),
+                        Some(o) if outputs.len() > 1 && word(&o) == o => format!(" output={o}"),
                         _ => String::new(),
                     };
                     push_on(
@@ -2570,7 +2570,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                     Json::String(s) => s.clone(),
                     other => stand_in(other, 1),
                 };
-                let mut step = format!("line action {action}");
+                let mut step = format!("line action {}", word(action));
                 if line["stderr"].as_bool() == Some(true) {
                     step.push_str(" stderr");
                 }
@@ -2947,6 +2947,13 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
     // boots): a step marked with another is taken after a `screen` step,
     // here, in the order the steps run.
     let mut focus_now = outputs.first().map(|o| o.name.clone());
+    // (final-review) A step holds recorded names, a stranger's in their
+    // report: one that does not read back as one step is left out, so a
+    // name can start no step of its own.
+    let one = |step: &str| {
+        step.lines().count() == 1 && crate::steps::parse(step, 1).is_ok_and(|s| s.len() == 1)
+    };
+    let mut unread = 0u32;
     let kept = kept_points(b, start);
     let next_t: Vec<Option<u64>> = (0..timed.len())
         .map(|i| timed.get(i + 1).map(|n| n.t))
@@ -2962,10 +2969,12 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
             && focus_now.as_ref() != Some(o)
             && outputs.iter().any(|x| x.name == *o)
         {
-            steps.push(format!("screen {o}"));
+            steps.push(format!("screen {}", word(o)));
             focus_now = Some(o.clone());
         }
-        if !s.text.is_empty() {
+        if !s.text.is_empty() && !one(&s.text) {
+            unread += 1;
+        } else if !s.text.is_empty() {
             if s.ticks == 0
                 && !s.text.starts_with("mark ")
                 && let Some(at) = kept_at(&kept, s.t, next_t, want * period, period)
@@ -2979,6 +2988,11 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
     let end_tick = (len + period / 2) / period;
     if end_tick > tick {
         steps.push(format!("frames {}", end_tick - tick));
+    }
+    if unread > 0 {
+        limits.push(format!(
+            "{unread} recorded steps are not replayed: a name in them is none a shell has"
+        ));
     }
     steps.push("mark report".into());
     steps.push("shot report".into());
@@ -3243,6 +3257,23 @@ mod tests {
             assert_eq!(path, name);
             assert_eq!(value, "{\"w\": 5, \"of\": \"a b\"}");
         }
+    }
+
+    /// (final-review) A quoted `\` at a name's end ends nothing but itself: a
+    /// ` # ` in the value after it is no comment.
+    #[test]
+    fn a_name_that_ends_in_a_backslash_leaves_the_value_alone() {
+        use crate::steps::{StepKind, parse};
+        let line = format!("set {} {}", word("a b\\"), quoted("y # z"));
+        let steps = parse(&line, 1).unwrap();
+        let StepKind::Set { path, value } = &steps[0].kind else {
+            panic!("{:?}", steps[0]);
+        };
+        assert_eq!((path.as_str(), value.as_str()), ("a b\\", "y # z"));
+        assert_eq!(
+            parse("log \"a\\\" # b\" # c", 1).unwrap()[0].text,
+            "log \"a\\\" # b\""
+        );
     }
 
     #[test]

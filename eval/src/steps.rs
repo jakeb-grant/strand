@@ -437,9 +437,16 @@ pub(crate) struct Word {
 fn uncommented(line: &str) -> &str {
     let b = line.as_bytes();
     let mut quoted = false;
+    // Whether the character before this one, in quotes, was a `\` that
+    // takes this one with it (a `\\` is over at its second).
+    let mut escaped = false;
     for (i, c) in b.iter().enumerate() {
+        if std::mem::take(&mut escaped) {
+            continue;
+        }
         match c {
-            b'"' if i == 0 || b[i - 1] != b'\\' => quoted = !quoted,
+            b'\\' if quoted => escaped = true,
+            b'"' if quoted || i == 0 || b[i - 1] != b'\\' => quoted = !quoted,
             b'#' if !quoted
                 && (i == 0 || b[i - 1].is_ascii_whitespace())
                 && b.get(i + 1).is_none_or(|n| n.is_ascii_whitespace()) =>

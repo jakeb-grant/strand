@@ -106,6 +106,34 @@ fn a_4k_webp_peaks_within_its_bound() {
     assert!(kept < MB, "{kept} bytes stay allocated");
 }
 
+/// (final-review) A lossy frame larger than its file's canvas is refused
+/// from its headers: decoded, this one would take 4 MB and more.
+#[test]
+fn a_webp_frame_larger_than_its_canvas_is_refused_undecoded() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let chunk = |kind: &[u8; 4], body: &[u8]| {
+        let mut out = kind.to_vec();
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend_from_slice(body);
+        out.resize(out.len() + body.len() % 2, 0);
+        out
+    };
+    let side = 2048u16.to_le_bytes();
+    let head = [&[0x10, 2, 0, 0x9d, 1, 0x2a][..], &side, &side].concat();
+    let mut picture = head;
+    picture.resize(64 * 1024, 0);
+    let canvas = chunk(b"VP8X", &[0, 0, 0, 0, 15, 0, 0, 15, 0, 0]);
+    let body = [canvas, chunk(b"VP8 ", &picture)].concat();
+    let mut file = b"RIFF".to_vec();
+    file.extend_from_slice(&(body.len() as u32 + 4).to_le_bytes());
+    file.extend_from_slice(b"WEBP");
+    file.extend_from_slice(&body);
+    let (seed, peak) = peak_of(|| seed_from_bytes(&file));
+    let e = seed.unwrap_err().to_string();
+    assert!(e.contains("another size"), "{e}");
+    assert!(peak < MB, "peak {peak} bytes");
+}
+
 /// A PNG written by hand with Adam7 interlacing: decoded pass by pass
 /// into the same downscale as the plain file, so the same seed.
 #[test]
