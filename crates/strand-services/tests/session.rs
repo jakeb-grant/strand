@@ -240,11 +240,12 @@ fn a_logind_that_is_slow_at_first_still_locks() {
     s.shutdown();
 }
 
-/// A logind whose first `CanSuspend` and second `GetSession` take longer than
-/// a call is waited for.
+/// A logind whose first `CanSuspend`, second `CanReboot` and second
+/// `GetSession` take longer than a call is waited for.
 #[derive(Default)]
 struct Slow {
     suspend: AtomicU32,
+    reboot: AtomicU32,
     session: Arc<AtomicU32>,
     locked: Arc<Mutex<Vec<String>>>,
 }
@@ -262,7 +263,10 @@ impl Slow {
     fn can_hibernate(&self) -> &str {
         "yes"
     }
-    fn can_reboot(&self) -> &str {
+    async fn can_reboot(&self) -> &str {
+        if self.reboot.fetch_add(1, Ordering::SeqCst) == 1 {
+            tokio::time::sleep(SLOW).await;
+        }
         "yes"
     }
     fn can_power_off(&self) -> &str {
@@ -294,7 +298,8 @@ impl SlowSession {
 /// (final-review) logind asked again that does not answer in time says
 /// nothing about the session it named before: its `Lock` is still heard,
 /// `session.lock()` still locks it, and what it allowed still is. Each was
-/// gone until the next answer, 5 seconds or more later.
+/// gone until the next answer, 5 seconds or more later. A `Lock` that comes
+/// while it is asked is heard too, once it has been.
 #[test]
 fn a_logind_slow_to_answer_again_forgets_nothing() {
     let Some(bus) = PrivateBus::start() else {
@@ -315,7 +320,17 @@ fn a_logind_slow_to_answer_again_forgets_nothing() {
     let cells = b.session.cells();
     let seen = record(&b);
     b.session.acquire(&rt);
+    let iface = "org.freedesktop.login1.Session";
+    let lock = || {
+        let sent = conn.emit_signal(None::<&str>, SESSION, iface, "Lock", &());
+        tokio.block_on(sent).unwrap();
+    };
+    let heard = || {
+        let seen = seen.lock().unwrap();
+        seen.iter().filter(|(n, _)| n == "lock_requested").count()
+    };
     until(&rt, &s, "asked again", || asked.load(Ordering::SeqCst) == 2);
+    lock();
     // `CanSuspend` answered this time: the second answer is in, without the
     // session.
     until(&rt, &s, "the second answer", || {
@@ -323,13 +338,9 @@ fn a_logind_slow_to_answer_again_forgets_nothing() {
     });
     assert_eq!(asked.load(Ordering::SeqCst), 2);
     assert_eq!(cells.can_reboot.get_untracked(&rt), Ok(true));
-    let iface = "org.freedesktop.login1.Session";
-    tokio
-        .block_on(conn.emit_signal(None::<&str>, SESSION, iface, "Lock", &()))
-        .unwrap();
-    until(&rt, &s, "the `Lock` signal", || {
-        (seen.lock().unwrap().iter()).any(|(n, _)| n == "lock_requested")
-    });
+    until(&rt, &s, "the `Lock` while it was asked", || heard() == 1);
+    lock();
+    until(&rt, &s, "the `Lock` after", || heard() == 2);
     b.session
         .dynamic()
         .action(&rt, "lock", None, &[], Default::default())

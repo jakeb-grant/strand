@@ -108,8 +108,8 @@ impl<'a> Checker<'a> {
     }
 
     /// [`Checker::expr`], a percentage still one: an operand's, whose other
-    /// side says how it is read ([`fractions`]).
-    fn unfitted(&mut self, e: &'a ast::Expr, expected: Option<&Ty>) -> hir::Expr {
+    /// side says how it is read ([`fractions`]), and a place `<->` binds.
+    pub(super) fn unfitted(&mut self, e: &'a ast::Expr, expected: Option<&Ty>) -> hir::Expr {
         // A thin dispatcher: deep expressions recurse through here, so each
         // case lives in its own function and this frame stays small.
         let span = e.span;
@@ -236,12 +236,12 @@ impl<'a> Checker<'a> {
         // An empty `[]` branch gives no hint; it takes the other's type.
         let hint = expected
             .cloned()
-            .or_else(|| (!is_untyped_empty(&t)).then(|| t.ty.clone()));
+            .or_else(|| hint(&t.ty).filter(|_| !is_untyped_empty(&t)));
         let mut f = self.expr(else_, hint.as_ref());
         fill_empty_branch(&mut t, &f);
         fill_empty_branch(&mut f, &t);
         let ty = self.join_branches(&t, &f, "`?:`");
-        let (t, f) = (fitted(t, &ty), fitted(f, &ty));
+        self.mixed(expected, &ty, &[(&t.ty, t.span), (&f.ty, f.span)]);
         hir::Expr {
             kind: ExprKind::Ternary {
                 cond: Box::new(c),
@@ -419,6 +419,30 @@ impl<'a> Checker<'a> {
             }
         }
         "round it: `(…).round()`, `.floor()` or `.ceil()`".into()
+    }
+
+    /// (final-review) Warns of a percentage beside a plain number in a value
+    /// no place gives a type (`let w = on ? 100% : 300`, `[5%, 0.1]`): it
+    /// stays a percentage, as a width wants it, and where a `float` reads the
+    /// value later its `5%` is 5. `parts` are the types joined to `ty`.
+    fn mixed(&mut self, expected: Option<&Ty>, ty: &Ty, parts: &[(&Ty, Span)]) {
+        if expected.is_some_and(|t| !t.is_lenient()) || *ty.non_null() != Ty::FLOAT {
+            return;
+        }
+        let percent = |(t, _): &&(&Ty, Span)| *t.non_null() == Ty::PERCENT;
+        if let Some((_, span)) = parts.iter().find(percent) {
+            self.warning(
+                "check::percent_or_number",
+                "a percentage and a plain number in one value",
+                *span,
+                "stays a percentage",
+            )
+            .help = Some(
+                "say which is meant: declare the type (`let w: length = …` keeps the percentage, \
+                 `: float` makes `5%` 0.05), or give both a unit (`100%` and `300px`)"
+                    .into(),
+            );
+        }
     }
 
     fn join_branches(&mut self, a: &hir::Expr, b: &hir::Expr, what: &str) -> Ty {
@@ -3278,11 +3302,7 @@ impl<'a> Checker<'a> {
             Ty::Null => expected.cloned().unwrap_or(Ty::Error),
             t => t.clone(),
         };
-        let hint = if inner.is_lenient() {
-            expected.cloned()
-        } else {
-            Some(inner.clone())
-        };
+        let hint = hint(&inner).or_else(|| expected.cloned());
         let r = self.expr(rhs, hint.as_ref());
         let ty = match self.types.join(&inner, &r.ty) {
             Some(t) => t,
@@ -3297,7 +3317,7 @@ impl<'a> Checker<'a> {
                 Ty::Error
             }
         };
-        let (l, r) = (fitted(l, &ty), fitted(r, &ty));
+        self.mixed(expected, &ty, &[(&inner, l.span), (&r.ty, r.span)]);
         (l, r, ty)
     }
 
@@ -3514,7 +3534,7 @@ impl<'a> Checker<'a> {
         for i in items {
             let h = match &want {
                 Some(w) => self.expect(i, w, "a list item"),
-                None => self.expr(i, ty.as_ref()),
+                None => self.expr(i, ty.as_ref().and_then(hint).as_ref()),
             };
             if want.is_none() {
                 ty = match ty.take() {
@@ -3537,7 +3557,10 @@ impl<'a> Checker<'a> {
             parts.push(h);
         }
         let elem = ty.unwrap_or(Ty::Error);
-        let parts = parts.into_iter().map(|h| fitted(h, &elem)).collect();
+        if want.is_none() {
+            let items: Vec<_> = parts.iter().map(|h| (&h.ty, h.span)).collect();
+            self.mixed(expected, &elem, &items);
+        }
         hir::Expr {
             kind: ExprKind::List(parts),
             ty: Ty::list(elem),
@@ -3629,7 +3652,7 @@ impl<'a> Checker<'a> {
                 None => {
                     let k_hint = super::whole_shape(k).or_else(|| key_ty.clone());
                     let hk = self.expr(k, k_hint.as_ref());
-                    let v_hint = super::whole_shape(v).or_else(|| value_ty.clone());
+                    let v_hint = super::whole_shape(v).or_else(|| value_ty.as_ref().and_then(hint));
                     let hv = self.expr(v, v_hint.as_ref());
                     key_ty = self.join_item(key_ty, &hk, "keys");
                     value_ty = self.join_item(value_ty, &hv, "values");
@@ -3666,9 +3689,8 @@ impl<'a> Checker<'a> {
                 let (key, value) = (key_ty.unwrap_or(Ty::Error), value_ty.unwrap_or(Ty::Error));
                 let key_span = entries.first().map_or(span, |(k, _)| k.span);
                 let value_span = entries.first().map_or(span, |(_, v)| v.span);
-                parts = (parts.into_iter())
-                    .map(|(k, v)| (k, fitted(v, &value)))
-                    .collect();
+                let values: Vec<_> = parts.iter().map(|(_, v)| (&v.ty, v.span)).collect();
+                self.mixed(expected, &value, &values);
                 let value = match value {
                     Ty::Optional(inner) => {
                         self.literal_null_value(entries, &parts);
@@ -3845,7 +3867,7 @@ impl<'a> Checker<'a> {
         for arm in &m.arms {
             let p = self.pattern(&arm.pattern, &s.ty);
             patterns.push((p.clone(), arm.pattern.span));
-            let hint = expected.cloned().or_else(|| ty.clone());
+            let hint = expected.cloned().or_else(|| ty.as_ref().and_then(hint));
             let b = self.expr(&arm.body, hint.as_ref());
             if is_untyped_empty(&b) {
                 empty.push(arms.len());
@@ -3864,9 +3886,8 @@ impl<'a> Checker<'a> {
         }
         self.exhaustive(&s.ty, &patterns, m.arms_span);
         let ty = ty.unwrap_or(Ty::Error);
-        let arms = (arms.into_iter())
-            .map(|(p, b)| (p, fitted(b, &ty)))
-            .collect();
+        let bodies: Vec<_> = arms.iter().map(|(_, b)| (&b.ty, b.span)).collect();
+        self.mixed(expected, &ty, &bodies);
         hir::Expr {
             kind: ExprKind::Match {
                 scrutinee: Box::new(s),
@@ -4617,9 +4638,19 @@ fn fraction(h: hir::Expr) -> hir::Expr {
     hir::Expr { kind, ty, span }
 }
 
+/// What a value beside another (a branch, a list's item, a fallback) is
+/// expected to be by the other's type `ty`, where the place they go to says
+/// nothing. A `float` says nothing either: a bare number has that type in a
+/// width too (`on ? 300 : 100%`), and expecting one makes a percentage its
+/// [`fraction`].
+fn hint(ty: &Ty) -> Option<Ty> {
+    let says = !ty.is_lenient() && *ty.non_null() != Ty::FLOAT;
+    says.then(|| ty.clone())
+}
+
 /// `h` as a value of `ty`, which it fits: a percentage as its [`fraction`]
 /// where `ty` is a `float`.
-pub(super) fn fitted(h: hir::Expr, ty: &Ty) -> hir::Expr {
+fn fitted(h: hir::Expr, ty: &Ty) -> hir::Expr {
     match ty.non_null() {
         Ty::Prim(Prim::Float) => fraction(h),
         _ => h,
@@ -4680,7 +4711,12 @@ pub(super) fn arith_prim(op: BinaryOp, a: Prim, b: Prim) -> Option<Prim> {
 pub(super) fn percent_help(a: Prim, b: Prim) -> Option<String> {
     let help = match (a, b) {
         (Prim::Int, Prim::Percent) | (Prim::Percent, Prim::Int) => {
-            "make the whole number a percentage too: `20%`, or `n * 1%`"
+            "write both as percentages (`100% - 20%`, `n * 1%`), or the whole number as a \
+             `float` (`1.0 - p`)"
+        }
+        // Only a compound assignment: elsewhere it is its fraction here.
+        (Prim::Percent, Prim::Float) => {
+            "this holds a percentage, so what is added is one too: `5%`, or `n * 1%`"
         }
         (Prim::Length, Prim::Percent) | (Prim::Percent, Prim::Length) => {
             "what the percentage is of is not known here: to fill what is left, use `grow: 1`, \

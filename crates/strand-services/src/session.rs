@@ -272,14 +272,20 @@ impl Session {
         let mut acting: JoinSet<Option<(String, String)>> = JoinSet::new();
         let (mut was, mut known) = (Session::default(), None);
         loop {
+            let heard = known.clone();
             let (state, own, answered) = if daemon.owner().is_some() {
                 read(&conn, &was, known).await
             } else {
                 (Session::default(), None, true)
             };
             let again = tokio::time::Instant::now() + AGAIN;
-            // Its `Lock` signal (sent to the session's locker).
-            match own.as_ref().map(|o| dbus::path_rule(&o.path)) {
+            // Its `Lock` signal (sent to the session's locker). The same
+            // session's stays as it is: one that came while logind was
+            // asked waits in it, and would go with it.
+            let path = |o: &Option<Own>| o.as_ref().map(|o| o.path.clone());
+            let same = path(&own) == path(&heard) && daemon.subscribed("session");
+            match path(&own).map(|p| dbus::path_rule(&p)) {
+                Some(Ok(_)) if same => {}
                 Some(Ok(rule)) => {
                     if let Err(e) = daemon.subscribe("session", rule).await {
                         log::debug!("session: no Lock signals: {e}");

@@ -82,6 +82,11 @@ impl Shell {
 
 /// The diagnostics' codes for one file, checked as `strand check` does.
 fn codes(text: &str) -> Vec<String> {
+    told(text).into_iter().map(|(code, _)| code).collect()
+}
+
+/// The diagnostics' codes, and what they say with their help.
+fn told(text: &str) -> Vec<(String, String)> {
     let dir = std::env::temp_dir().join(format!("strand-spec-{}", std::process::id()));
     let uri = format!("file://{}/bar.strand", dir.display());
     let an = Analysis::offline(
@@ -92,7 +97,10 @@ fn codes(text: &str) -> Vec<String> {
     an.compiled
         .diagnostics
         .iter()
-        .map(|d| d.code.to_string())
+        .map(|d| {
+            let help = d.help.as_deref().unwrap_or_default();
+            (d.code.to_string(), format!("{} | {help}", d.message))
+        })
         .collect()
 }
 
@@ -189,7 +197,7 @@ fn a_percentage_beside_a_float_is_its_fraction() {
 
 /// spec.md 7.2 (final-review): so it is wherever a value goes on its way to a
 /// `float`: a declared `let`, an argument, a default, a result, a field, a
-/// list's item, and a branch whose other one is a `float`.
+/// list's item, and each branch of a `?:`, `??` or `match` that goes there.
 #[test]
 fn a_percentage_is_its_fraction_wherever_a_float_takes_it() {
     let v = "0.050";
@@ -201,8 +209,11 @@ fn a_percentage_is_its_fraction_wherever_a_float_takes_it() {
         ("fn f() -> float { let p = 5%; p }", "f()"),
         ("type D { n: float }\nlet d = D(n: 5%)", "d.n"),
         ("let xs: [float] = [5%]", "xs[0] ?? 9"),
-        ("state on = true\nlet xs = [half, 5%]", "xs[1] ?? 9"),
-        ("let d = [\"a\": 5%, \"b\": half]", "d[\"a\"] ?? 9"),
+        ("let xs: [float] = [half, 5%]", "xs[1] ?? 9"),
+        (
+            "let d: [text: float] = [\"a\": 5%, \"b\": half]",
+            "d[\"a\"] ?? 9",
+        ),
         ("state on = true", "on ? 5% : half"),
         ("state on = false", "on ? half : 5%"),
         ("state on = true", "match on { true => 5%, false => half }"),
@@ -236,6 +247,119 @@ fn a_percentage_is_its_fraction_wherever_a_float_takes_it() {
     );
     assert_eq!(shell.scene.texts(), [v, "0.500"]);
     drop(shell.rt);
+}
+
+/// spec.md 7.2 (final-review): the place a value goes to says what its
+/// percentage is, not the branch or item beside it: `width: on ? 100% : 300`
+/// is the whole width, and was 1 pixel.
+#[test]
+fn a_percentage_beside_a_number_stays_one_where_a_length_is_wanted() {
+    let decls = "state on = true\nstate n = 3\nstate f = 300.0\nstate q: percent? = 100%\n\
+                 state saved: float? = null\ntype D { w: length }\n\
+                 fn typed() -> length { on ? 100% : 300 }\n\
+                 fn takes(w: length) -> length { w }\n";
+    let width = |decl: &str, value: &str| {
+        let src = format!("{decls}{decl}\nbar Top {{ box {{ id: it; width: {value} }} }}\n");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        let scene = shell.scene.render();
+        drop(shell.rt);
+        let mut words = scene.split_whitespace();
+        words.find(|w| w.starts_with("width=")).unwrap().to_string()
+    };
+    let whole = width("", "100%");
+    assert_ne!(whole, width("", "100"));
+    for (decl, value) in [
+        ("", "on ? 100% : 300"),
+        ("", "on ? 100% : 0"),
+        ("", "!on ? 300 : 100%"),
+        ("", "on ? 100% : f"),
+        ("", "on ? (n == 3 ? 100% : 200) : 300"),
+        ("", "!on ? 300 : (n == 3 ? 100% : 200)"),
+        ("", "match n { 3 => 100%, _ => 0 }"),
+        ("", "match n { 4 => 0, _ => 100% }"),
+        ("", "q ?? 300"),
+        ("", "saved ?? 100%"),
+        ("let w: length = on ? 100% : 300", "w"),
+        ("state w: length = 5\nlet v = w", "on ? 100% : v"),
+        ("let d = D(w: on ? 100% : 300)", "d.w"),
+        ("let ws: [length] = [300, 100%]", "ws[1] ?? 5"),
+        ("", "typed()"),
+        ("", "takes(on ? 100% : 300)"),
+    ] {
+        assert_eq!(width(decl, value), whole, "{decl}: {value}");
+        let file = format!("{decls}{decl}\nbar Top {{ box {{ width: {value} }} }}\n");
+        assert_eq!(codes(&file), Vec::<String>::new(), "{decl}: {value}");
+    }
+    let drawn = |body: &str, value: &str| {
+        let body = body.replace("@", value);
+        let src = format!("{decls}bar Top {{ box {{ {body} }} }}\n");
+        assert_eq!(codes(&src), Vec::<String>::new(), "{body}");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        let scene = shell.scene.render();
+        drop(shell.rt);
+        scene
+    };
+    for body in [
+        "radius: @",
+        "x: @",
+        "height: @",
+        "max_width: @",
+        "width: @ ~ 200ms",
+        "width: 5; when on { width: @ }",
+        "x: 0; enter { x: @ }",
+        "row { gap: 3; box { width: @ } }",
+    ] {
+        let whole = drawn(body, "50%");
+        assert!(whole.contains("50%"), "{body}: {whole}");
+        for value in [
+            "on ? 50% : 12",
+            "!on ? 12 : 50%",
+            "match n { 3 => 50%, _ => f }",
+        ] {
+            assert_eq!(drawn(body, value), whole, "{body}: {value}");
+        }
+    }
+    // Where nothing says, it stays a percentage, and the check says so.
+    for (decl, value) in [
+        ("let w = on ? 100% : 300", "w"),
+        ("let w = !on ? 300 : 100%", "w"),
+        ("let w = match n { 3 => 100%, _ => 300 }", "w"),
+        ("let w = q ?? 300", "w"),
+        ("let w = saved ?? 100%", "w"),
+        ("let ws = [100%, 300]", "ws[0] ?? 5"),
+        ("let ws = [300, 100%]", "ws[1] ?? 5"),
+        ("let ws = [\"a\": 300.0, \"b\": 100%]", "ws[\"b\"] ?? 5"),
+        ("fn w() { on ? 100% : 300 }", "w()"),
+    ] {
+        assert_eq!(width(decl, value), whole, "{decl}: {value}");
+        let file = format!("{decls}{decl}\nbar Top {{ box {{ width: {value} }} }}\n");
+        assert_eq!(
+            codes(&file),
+            ["check::percent_or_number"],
+            "{decl}: {value}"
+        );
+    }
+}
+
+/// spec.md 7.2 (final-review): what a percentage in the wrong place is told
+/// is what puts it right: `1% - p`, as the first help had it, is no `1 - p`.
+#[test]
+fn a_misplaced_percentage_is_told_what_to_write() {
+    for (body, says) in [
+        (
+            "slider { value: <-> v }",
+            "reads and writes `float`, but this is `percent`",
+        ),
+        ("box { on click { v += 5 } }", "this holds a percentage"),
+        ("box { opacity: 1 - v }", "`1.0 - p`"),
+        ("box { width: 100% - 20 }", "`100% - 20%`"),
+    ] {
+        let file = format!("state v = 50%\nbar Top {{ {body} }}\n");
+        let told = told(&file);
+        assert_eq!(told.len(), 1, "{body}: {told:?}");
+        assert_eq!(told[0].0, "check::type_mismatch", "{body}");
+        assert!(told[0].1.contains(says), "{body}: {told:?}");
+    }
 }
 
 /// spec.md 7.2 (final-review): a whole number beside a percentage is no

@@ -2323,7 +2323,7 @@ impl<'a> Checker<'a> {
                         .into(),
                 );
             }
-            let h = self.expr(p.value, Some(&ps.ty));
+            let h = self.unfitted(p.value, Some(&ps.ty));
             if rejected {
                 // The `<->` is the mistake; its target is not checked
                 // against a binding that cannot exist.

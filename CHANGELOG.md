@@ -51,6 +51,9 @@ Numbers:
   saved keeps its old number until it is set again.
 - A whole number is not added to a percentage: write `100% - 20%`, not
   `100% - 20`.
+- A value that is a percentage or a plain number, with no type of its own
+  (`let w = on ? 100% : 300`), gives a warning. It works as before;
+  `let w: length = …` says what it is.
 
 Keys and focus:
 

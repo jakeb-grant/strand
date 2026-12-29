@@ -2418,8 +2418,12 @@ is expected is a load error whose help suggests rounding it (`.round()`,
   fraction: `5%` is 0.05, so `audio.sink.volume += 5%` is a step of 0.05
   and `audio.sink.volume > 50%` compares with 0.5. So it is wherever a
   `float` takes it: a declared `let`, a parameter and its default, a
-  function's result, a field, a list's item, and in `?:`, `??` and
-  `match` beside a branch that is a `float`. `+`, `-` and `%`
+  function's result, a field, a list's item, and each branch of a `?:`,
+  `??` or `match` that goes there. The place decides, not the branch
+  beside it: `width: on ? 100% : 300` is the whole width or 300 pixels.
+  Where nothing says (`let w = on ? 100% : 300`), it stays a percentage,
+  and `strand check` warns (`check::percent_or_number`): declare the type,
+  `let w: length`. `+`, `-` and `%`
   between a percentage and a length, an `int` or a whole-number literal
   are a load error: what the percentage in `100% - 20px` is of is not
   known there, and the 20 in `100% - 20` is no fraction (`100% - 20%`
