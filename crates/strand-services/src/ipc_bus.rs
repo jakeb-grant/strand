@@ -30,6 +30,8 @@
 //! and `export` stay the socket's: their clients (`strand-dev inspect`,
 //! `strand report`, `strand export`) are the CLI's.
 
+use std::time::Duration;
+
 use strand_core::ipc::{self, Answer, DBUS_NAME, EventSink, IpcRequests, Request};
 use tokio::sync::{mpsc, oneshot};
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
@@ -136,7 +138,14 @@ pub enum Ended {
     Taken,
     /// Serving failed.
     Failed(zbus::Error),
+    /// The bus went away while it served ([`serve`] starts again).
+    Lost,
 }
+
+/// How long [`serve`] waits to ask for the bus again once it went away;
+/// doubled each time, up to [`RETRY_MAX`].
+const RETRY: Duration = Duration::from_secs(1);
+const RETRY_MAX: Duration = Duration::from_secs(60);
 
 /// The events [`spawn`]'s sink hands on, for [`serve`].
 pub type Events = mpsc::UnboundedReceiver<Answer>;
@@ -156,9 +165,37 @@ pub fn events() -> (EventSink, Events) {
 
 /// Serve the front end on a session-bus connection of its own on
 /// `buses` until the event sink is dropped (`Ended::Done`), or say why
-/// it does not. Runs on a tokio runtime (the services thread's).
+/// it does not. A bus that goes away while it serves (`dbus-broker`
+/// restarted) is asked for again until it is back. Runs on a tokio
+/// runtime (the services thread's).
 pub async fn serve(buses: Buses, requests: IpcRequests, mut events: Events) -> Ended {
-    let conn = match crate::bus::own_session(&buses).await {
+    let mut wait: Option<Duration> = None;
+    loop {
+        let ended = serve_once(&buses, requests.clone(), &mut events).await;
+        let next = match (&ended, wait) {
+            (Ended::Lost, _) => RETRY,
+            (Ended::NoBus(_) | Ended::Failed(_), Some(w)) => (w * 2).min(RETRY_MAX),
+            _ => return ended,
+        };
+        log::debug!("D-Bus IPC ({DBUS_NAME}): {ended:?}; again in {next:?}");
+        wait = Some(next);
+        let again = tokio::time::sleep(next);
+        tokio::pin!(again);
+        loop {
+            tokio::select! {
+                () = &mut again => break,
+                // An event meanwhile has nobody to hear it.
+                ev = events.recv() => if ev.is_none() {
+                    return Ended::Done;
+                }
+            }
+        }
+    }
+}
+
+/// [`serve`] on one connection, until that ends (`Ended::Lost`).
+async fn serve_once(buses: &Buses, requests: IpcRequests, events: &mut Events) -> Ended {
+    let conn = match crate::bus::own_session(buses).await {
         Ok(c) => c,
         Err(e) => return Ended::NoBus(e),
     };
@@ -182,19 +219,25 @@ pub async fn serve(buses: Buses, requests: IpcRequests, mut events: Events) -> E
         Ok(e) => e,
         Err(e) => return Ended::Failed(e),
     };
-    while let Some(ev) = events.recv().await {
+    loop {
+        let ev = tokio::select! {
+            () = conn.closed() => return Ended::Lost,
+            ev = events.recv() => ev,
+        };
+        let Some(ev) = ev else {
+            return Ended::Done;
+        };
         let kind = ev.get("event").and_then(Answer::as_str).unwrap_or_default();
         if let Err(e) = Front::changed(&emitter, kind, &ev.to_string()).await {
             log::debug!("D-Bus `Changed` not sent: {e}");
         }
     }
-    Ended::Done
 }
 
 /// Says why the front end ended, once.
 fn said(ended: Ended) {
     match ended {
-        Ended::Done => {}
+        Ended::Done | Ended::Lost => {}
         Ended::NoBus(e) => log::info!("no D-Bus IPC ({DBUS_NAME}): no session bus: {e}"),
         Ended::Taken => log::warn!(
             "no D-Bus IPC: another instance owns {DBUS_NAME} on the session bus; \
@@ -307,6 +350,25 @@ mod tests {
             }
             other => panic!("not refused: {other:?}"),
         }
+    }
+
+    /// The session bus restarts at the same address under a running
+    /// shell: the front end owns its name on the new one.
+    #[test]
+    fn the_front_end_is_served_again_after_the_bus_restarts() {
+        let Some(mut bus) = PrivateBus::start() else {
+            return;
+        };
+        let rt = strand_core::Runtime::new();
+        let services = Services::new(&rt, bus.buses(), || {});
+        let (tx, _rx) = channel(|| {});
+        let (_front, _sink) = spawn(&services, tx);
+        assert!(bus.wait_for_name(DBUS_NAME, Duration::from_secs(10)));
+        assert!(bus.restart());
+        assert!(
+            bus.wait_for_name(DBUS_NAME, Duration::from_secs(20)),
+            "{DBUS_NAME} has no owner 20 s after the bus came back"
+        );
     }
 
     /// Every method becomes its request and answers with the logic

@@ -202,3 +202,94 @@ async fn transformed_frames_come_upright() {
     }
     service.abort();
 }
+
+/// A window resizes while its thumbnail is on: the thumbnail shows it at
+/// its new size, and goes on following it. Twice, once with a frame in
+/// flight and once with none, each new size a new colour. `waits` says
+/// when a frame is in flight, by the fake's log.
+async fn follows_resizes(fake: Fake, ident: &'static str, waits: impl Fn(&Fake) -> bool) {
+    fake.cmd(Cmd::AddToplevel(ident, "a window", "foot"));
+    let (sink, mut c) = Collector::new();
+    let (_req_tx, req_rx) = unbounded_channel();
+    let config = WmConfig {
+        backend: None,
+        wayland: Some(WaylandTarget::Socket(fake.socket.clone())),
+        ..Default::default()
+    };
+    let service = tokio::spawn(wm::run(config, sink, req_rx));
+    c.until("the window", |m| m.windows.len() == 1).await;
+    let (tx, rx) = mpsc::channel();
+    let _tap = capture_window(ident, (0, 0), move |f| {
+        if let Some(f) = f {
+            let _ = tx.send(f.clone());
+        }
+    });
+    let first = next(&rx, "the first frame");
+    assert_eq!((first.width, first.height), CAPTURE_SIZE);
+    // The last frame within 5 s that is `size` in `colour`, else what the
+    // thumbnail is left showing.
+    let shows = |size: (u32, u32), colour: [u8; 4], showing: &mut CaptureFrame| {
+        strand_test_support::wait::within(Duration::from_secs(5), Duration::from_millis(10), || {
+            if let Some(f) = rx.try_iter().last() {
+                *showing = f;
+            }
+            (showing.width, showing.height) == size && rgba(showing) == colour
+        })
+    };
+    let mut showing = first;
+
+    // With a frame in flight: the window has been still.
+    wait("a frame in flight", || waits(&fake));
+    fake.cmd(Cmd::ResizeToplevel(ident, 128, 32));
+    fake.cmd(Cmd::Paint(ident, [0, 0, 255, 255]));
+    assert!(
+        shows((128, 32), [0, 0, 255, 255], &mut showing),
+        "resized to 128 x 32 with a frame in flight, the thumbnail still shows {} x {} in {:?}: {:?}",
+        showing.width,
+        showing.height,
+        rgba(&showing),
+        log(&fake)
+    );
+    // With none: right after a frame, before the next is asked for.
+    fake.cmd(Cmd::Paint(ident, [0, 255, 0, 255]));
+    assert!(shows((128, 32), [0, 255, 0, 255], &mut showing));
+    fake.cmd(Cmd::ResizeToplevel(ident, 32, 80));
+    fake.cmd(Cmd::Paint(ident, [255, 0, 0, 255]));
+    assert!(
+        shows((32, 80), [255, 0, 0, 255], &mut showing),
+        "resized to 32 x 80 between frames, the thumbnail still shows {} x {} in {:?}: {:?}",
+        showing.width,
+        showing.height,
+        rgba(&showing),
+        log(&fake)
+    );
+    service.abort();
+}
+
+/// Hyprland's and niri's order: the frame in flight fails, then the new
+/// constraints come.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_thumbnail_follows_a_resize_that_fails_its_frame_first() {
+    let fake = Fake::builder().capture(true).start();
+    // The fake does not log a frame that waits here: long past the next
+    // one's time (`MAX_FPS`) after the first came, one does.
+    let first = std::cell::OnceCell::new();
+    follows_resizes(fake, "cap-fail-first", move |_| {
+        first.get_or_init(Instant::now).elapsed() > Duration::from_millis(500)
+    })
+    .await;
+}
+
+/// wlroots 0.20's order (sway 1.12, labwc 0.20): the new constraints and
+/// their `done` come before the frame in flight fails for them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_thumbnail_follows_a_resize_whose_constraints_come_first() {
+    let fake = Fake::builder()
+        .capture(true)
+        .capture_constraints_first(true)
+        .start();
+    follows_resizes(fake, "cap-done-first", |fake| {
+        count(fake, "waiting cap-done-first") > 0
+    })
+    .await;
+}

@@ -67,6 +67,9 @@ struct Session {
     damaged: bool,
     /// A frame captured before a change: ready at the next one.
     waiting: Option<(ExtImageCopyCaptureFrameV1, wl_buffer::WlBuffer)>,
+    /// With `constraints_first`: the toplevel resized, and its new
+    /// constraints wait for a frame to draw it for.
+    stale: bool,
 }
 
 /// The capture state.
@@ -76,6 +79,8 @@ pub(crate) struct Capture {
     sizes: HashMap<String, (u32, u32)>,
     colours: HashMap<String, [u8; 4]>,
     transforms: HashMap<String, u32>,
+    /// [`crate::FakeBuilder::capture_constraints_first`].
+    pub(crate) constraints_first: bool,
     pub(crate) log: Arc<Mutex<Vec<String>>>,
 }
 
@@ -105,6 +110,24 @@ impl Capture {
             session.buffer_size(w, h);
         }
         session.done();
+    }
+
+    /// `ident` is drawn for a frame: the constraints of a resize since
+    /// the last one go out first (the size first, as wlroots sends them).
+    fn send_stale(&mut self, ident: &str) {
+        let stale: Vec<_> = self
+            .sessions
+            .iter_mut()
+            .filter(|s| s.ident == ident && s.stale)
+            .map(|s| {
+                s.stale = false;
+                s.session.clone()
+            })
+            .collect();
+        for session in stale {
+            self.send_constraints(&session, ident, false);
+            self.note(format!("constraints {ident}"));
+        }
     }
 }
 
@@ -136,6 +159,27 @@ impl Server {
     /// `ident` resized: new constraints, and the frame in flight fails.
     pub(crate) fn capture_resize(&mut self, ident: &str, w: u32, h: u32) {
         self.capture.sizes.insert(ident.to_string(), (w, h));
+        if self.capture.constraints_first {
+            let mut waiting = Vec::new();
+            for s in self
+                .capture
+                .sessions
+                .iter_mut()
+                .filter(|s| s.ident == ident)
+            {
+                s.damaged = true;
+                s.stale = true;
+                waiting.extend(s.waiting.take());
+            }
+            if !waiting.is_empty() {
+                self.capture.send_stale(ident);
+            }
+            for (f, _) in waiting {
+                f.failed(FailureReason::BufferConstraints);
+                self.capture.note(format!("failed {ident}"));
+            }
+            return;
+        }
         for s in &mut self.capture.sessions {
             if s.ident == ident {
                 if let Some((f, _)) = s.waiting.take() {
@@ -383,6 +427,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for Server {
                 session,
                 damaged: true,
                 waiting: None,
+                stale: false,
             });
         }
     }
@@ -456,6 +501,7 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for Server {
                 if !capturable(state, &ident) {
                     frame.failed(FailureReason::Stopped);
                 } else if damaged {
+                    state.capture.send_stale(&ident);
                     let shm = std::mem::take(&mut state.shm_buffers);
                     state.capture_fill(&shm, &ident, frame, &buffer);
                     state.shm_buffers = shm;
@@ -466,6 +512,9 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for Server {
                     .find(|s| s.ident == ident && s.waiting.is_none())
                 {
                     s.waiting = Some((frame.clone(), buffer));
+                    if state.capture.constraints_first {
+                        state.capture.note(format!("waiting {ident}"));
+                    }
                 }
             }
             _ => {}

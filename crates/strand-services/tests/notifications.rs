@@ -56,6 +56,23 @@ fn notify(
     hints: HashMap<&str, Value<'_>>,
     timeout: i32,
 ) -> u32 {
+    notify_as(
+        tokio, conn, "Mail", replaces, summary, actions, hints, timeout,
+    )
+}
+
+/// [`notify`] from the app `app`.
+#[allow(clippy::too_many_arguments)]
+fn notify_as(
+    tokio: &tokio::runtime::Runtime,
+    conn: &zbus::Connection,
+    app: &str,
+    replaces: u32,
+    summary: &str,
+    actions: &[&str],
+    hints: HashMap<&str, Value<'_>>,
+    timeout: i32,
+) -> u32 {
     call(
         tokio,
         conn,
@@ -64,7 +81,7 @@ fn notify(
         NAME,
         "Notify",
         &(
-            "Mail",
+            app,
             replaces,
             "mail-unread",
             summary,
@@ -1797,5 +1814,150 @@ fn clear_closes_every_notification_in_one_change() {
     }
     s.pump(&rt);
     assert_eq!(*changes.lock().unwrap(), 1, "one change of `all`");
+    s.shutdown();
+}
+
+/// The popups' summaries once `last` is among them.
+fn summaries_with(
+    b: &strand_services::Builtin,
+    s: &strand_services::Services,
+    rt: &Runtime,
+    last: &str,
+) -> Vec<String> {
+    until(rt, s, last, || {
+        popups(b, rt).iter().any(|n| n.summary == last)
+    });
+    popups(b, rt).into_iter().map(|n| n.summary).collect()
+}
+
+/// A volume script's `notify-send -h string:<hint>:volume`, once a key
+/// press: each takes the place of the app's last one with that tag, as in
+/// mako and dunst. Another app's, another tag's and an untagged one are
+/// left alone. Every call is a process, so a connection, of its own.
+fn a_tag_replaces(hint: &str) {
+    let _serial = serial();
+    history_in(None);
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let rt = Runtime::new();
+    let (s, b, _) = serve(&rt, &bus);
+    let send = |app: &str, tag: Option<&str>, summary: &str| {
+        let conn = connect(&tokio, &bus.address);
+        let hints = tag.map(|t| (hint, Value::from(t.to_string())));
+        notify_as(
+            &tokio,
+            &conn,
+            app,
+            0,
+            summary,
+            &[],
+            hints.into_iter().collect(),
+            -1,
+        )
+    };
+    send("other", Some("volume"), "Another app");
+    send("osd", Some("brightness"), "Another tag");
+    send("osd", None, "No tag");
+    send("osd", Some("volume"), "Volume 10%");
+    let mut left = summaries_with(&b, &s, &rt, "Volume 10%");
+    assert_eq!(left, ["Another app", "Another tag", "No tag", "Volume 10%"]);
+    let id = send("osd", Some("volume"), "Volume 20%");
+    left = summaries_with(&b, &s, &rt, "Volume 20%");
+    assert_eq!(
+        left,
+        ["Another app", "Another tag", "No tag", "Volume 20%"],
+        "{hint}"
+    );
+    let shown = popups(&b, &rt).pop().unwrap();
+    assert_eq!(shown.id, i64::from(id), "the id its sender was given");
+}
+
+#[test]
+fn a_canonical_synchronous_tag_replaces_the_apps_last_popup() {
+    a_tag_replaces("x-canonical-private-synchronous");
+}
+
+#[test]
+fn a_dunst_stack_tag_replaces_the_apps_last_popup() {
+    a_tag_replaces("x-dunst-stack-tag");
+}
+
+/// A script's `notify-send -r 9999`, three times, an id the server never
+/// gave: the notification has that id (the spec: "If replaces_id is not
+/// 0, the returned value is the same value as replaces_id"), so each
+/// takes the last one's place.
+#[test]
+fn an_id_never_given_is_kept_so_the_next_replaces_it() {
+    three_with_one_id(|_| 9999);
+}
+
+/// The same with the id the first call was given (`notify-send -p`, then
+/// `-r`).
+#[test]
+fn an_id_the_server_gave_replaces_from_other_processes() {
+    three_with_one_id(|first| first.unwrap_or(0));
+}
+
+/// Three notifications, each from a process of its own, replacing the id
+/// `replaces` makes of the first one's (`None` for the first): one popup,
+/// the last.
+fn three_with_one_id(replaces: impl Fn(Option<u32>) -> u32) {
+    let _serial = serial();
+    history_in(None);
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let rt = Runtime::new();
+    let (s, b, _) = serve(&rt, &bus);
+    let mut ids = Vec::new();
+    for summary in ["One", "Two", "Three"] {
+        let conn = connect(&tokio, &bus.address);
+        let r = replaces(ids.first().copied());
+        ids.push(notify(&tokio, &conn, r, summary, &[], HashMap::new(), -1));
+    }
+    let left = summaries_with(&b, &s, &rt, "Three");
+    assert_eq!(left, ["Three"], "the ids given: {ids:?}");
+    assert_eq!(ids, [ids[0]; 3]);
+}
+
+/// The session bus restarts under the server (`dbus-broker` crashed;
+/// systemd's socket starts it again at the same address): the run fails,
+/// and the next owns the name on the new bus and shows what is sent.
+#[test]
+fn notifications_are_served_again_after_the_bus_restarts() {
+    let _serial = serial();
+    history_in(None);
+    let Some(mut bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let rt = Runtime::new();
+    let (s, b, _) = serve(&rt, &bus);
+    let conn = connect(&tokio, &bus.address);
+    notify(&tokio, &conn, 0, "Before", &[], HashMap::new(), -1);
+    summaries_with(&b, &s, &rt, "Before");
+    assert!(bus.restart());
+    // The new bus takes connections.
+    let conn = connect(&tokio, &bus.address);
+    // The retry's backoff (1 s) is on the logic clock.
+    let mut now = Duration::ZERO;
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while !bus.wait_for_name(NAME, Duration::from_millis(50)) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{NAME} has no owner 20 s after the bus came back (running {}, starts {}, said {:?})",
+            b.notifications.running(),
+            b.notifications.starts(),
+            s.take_diagnostics()
+        );
+        now += Duration::from_millis(250);
+        rt.tick(now);
+        s.pump(&rt);
+    }
+    notify(&tokio, &conn, 0, "After", &[], HashMap::new(), -1);
+    summaries_with(&b, &s, &rt, "After");
     s.shutdown();
 }

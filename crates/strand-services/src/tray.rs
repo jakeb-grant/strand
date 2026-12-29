@@ -496,7 +496,9 @@ fn pixmap_icon(props: &ItemProps, key: &str) -> Option<Pinned> {
 }
 
 /// The icon to show for an item's properties (and the file it wrote, if
-/// any). Blocking: file lookups and PNG encoding.
+/// any). A name no theme here has gives way to the pixmap the item sends
+/// beside it, as an app in a sandbox does whose icons the host never sees;
+/// with no pixmap the name stays. Blocking: file lookups and PNG encoding.
 fn icon(props: &ItemProps) -> (String, Option<Pinned>) {
     let theme = dbus::text(&props.values, "IconThemePath").filter(|t| !t.is_empty());
     let named = |key: &str| {
@@ -508,18 +510,22 @@ fn icon(props: &ItemProps) -> (String, Option<Pinned>) {
         }
         Some(name)
     };
-    let pixmap = |key: &str| pixmap_icon(props, key).map(|p| (p.text(), Some(p)));
+    let shown = |name: &str, pixmap: &str| {
+        let named = named(name);
+        let draws = |n: &String| n.contains('/') || strand_icons::exists(n);
+        if named.as_ref().is_some_and(draws) {
+            return named.map(|n| (n, None));
+        }
+        pixmap_icon(props, pixmap)
+            .map(|p| (p.text(), Some(p)))
+            .or_else(|| named.map(|n| (n, None)))
+    };
     let attention = dbus::text(&props.values, "Status").as_deref() == Some("NeedsAttention");
     let attention_icon = attention
-        .then(|| {
-            named("AttentionIconName")
-                .map(|n| (n, None))
-                .or_else(|| pixmap("AttentionIconPixmap"))
-        })
+        .then(|| shown("AttentionIconName", "AttentionIconPixmap"))
         .flatten();
     attention_icon
-        .or_else(|| named("IconName").map(|n| (n, None)))
-        .or_else(|| pixmap("IconPixmap"))
+        .or_else(|| shown("IconName", "IconPixmap"))
         .unwrap_or_default()
 }
 

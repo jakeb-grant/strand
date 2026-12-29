@@ -1075,7 +1075,10 @@ pub struct Fake {
     clients: Arc<AtomicUsize>,
     surfaces: Arc<Mutex<Vec<SurfaceRecord>>>,
     /// What the capture side did (`capture.rs`): `session <ident>`,
-    /// `frame <ident>`, `failed <ident>`, `stopped <ident>`, `end <ident>`.
+    /// `frame <ident>`, `failed <ident>`, `stopped <ident>`, `end <ident>`,
+    /// and with [`FakeBuilder::capture_constraints_first`] also
+    /// `waiting <ident>` (a frame waits for a change) and
+    /// `constraints <ident>` (a resize's were sent).
     pub captures: Arc<Mutex<Vec<String>>>,
     /// (M5) Every xdg-activation token asked for, in order.
     activation_log: Arc<Mutex<Vec<ActivationRequest>>>,
@@ -1109,6 +1112,7 @@ pub struct FakeBuilder {
     surfaces: Option<SurfaceGlobals>,
     toplevel_list: bool,
     capture: bool,
+    capture_constraints_first: bool,
     data_control: DataControl,
     output_management: OutputManagement,
     mirrors: &'static [&'static str],
@@ -1156,6 +1160,16 @@ impl FakeBuilder {
     /// The image capture source and copy capture managers (and `wl_shm`).
     pub fn capture(mut self, on: bool) -> Self {
         self.capture = on;
+        self
+    }
+
+    /// Captures a resized toplevel as wlroots 0.20 does (sway 1.12,
+    /// labwc 0.20; its `ext_image_capture_source_v1/scene.c`): it is
+    /// drawn only for a frame, so its new constraints and their `done`
+    /// come when a frame asks for it, and then that frame fails. Off by
+    /// default: the frame in flight fails first, then the constraints.
+    pub fn capture_constraints_first(mut self, on: bool) -> Self {
+        self.capture_constraints_first = on;
         self
     }
 
@@ -1216,6 +1230,7 @@ impl Fake {
             surfaces: None,
             toplevel_list: true,
             capture: false,
+            capture_constraints_first: false,
             data_control: DataControl::None,
             output_management: OutputManagement::None,
             mirrors: &[],
@@ -1298,6 +1313,7 @@ impl Fake {
             surfaces: surface_globals,
             toplevel_list,
             capture,
+            capture_constraints_first,
             data_control,
             output_management,
             mirrors,
@@ -1358,6 +1374,7 @@ impl Fake {
             state.surf.log = thread_commits;
             state.surf.popup_log = thread_popup_log;
             state.capture.log = thread_captures;
+            state.capture.constraints_first = capture_constraints_first;
             state.dc.log = thread_selection;
             while !thread_stop.load(Ordering::SeqCst) {
                 {

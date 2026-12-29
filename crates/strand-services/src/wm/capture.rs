@@ -351,6 +351,9 @@ struct Session {
     transform: wl_output::Transform,
     /// When the next frame may be asked for (`None`: wait for `done`).
     next_at: Option<Instant>,
+    /// New constraints replaced `shm` while the frame in flight still
+    /// draws into the buffer before it.
+    outgrown: bool,
     /// The session stopped and ended: when a new one may replace it.
     stopped: Option<Instant>,
 }
@@ -485,6 +488,7 @@ impl Client {
                     frame: None,
                     transform: wl_output::Transform::Normal,
                     next_at: None,
+                    outgrown: false,
                     stopped: None,
                 });
             }
@@ -504,6 +508,7 @@ impl Client {
             s.frame = Some(frame);
             s.transform = wl_output::Transform::Normal;
             s.next_at = None;
+            s.outgrown = false;
         }
     }
 
@@ -535,6 +540,7 @@ impl Client {
             .as_ref()
             .is_some_and(|b| (b.width, b.height, b.format) == (w, h, format));
         if !current {
+            s.outgrown = s.frame.is_some();
             s.shm = None;
             match make_shm(&shm_global, w, h, format, qh) {
                 Ok(shm) => s.shm = Some(shm),
@@ -557,6 +563,11 @@ impl Client {
         };
         if let Some(f) = s.frame.take() {
             f.destroy();
+        }
+        if std::mem::take(&mut s.outgrown) {
+            // Its pixels went into the buffer replaced meanwhile.
+            s.next_at = Some(Instant::now());
+            return;
         }
         s.next_at = Some(Instant::now() + Duration::from_secs(1) / MAX_FPS);
         let Some(shm) = &s.shm else {
@@ -771,8 +782,13 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, u64> for Client {
                     f.destroy();
                 }
                 match reason {
-                    // New constraints follow, then `done`.
-                    WEnum::Value(FailureReason::BufferConstraints) => s.next_at = None,
+                    // The new constraints and their `done` came while the
+                    // frame was in flight (wlroots 0.20): the buffer fits
+                    // them already. Else they follow (Hyprland), and their
+                    // `done` asks for the next frame.
+                    WEnum::Value(FailureReason::BufferConstraints) => {
+                        s.next_at = std::mem::take(&mut s.outgrown).then(Instant::now);
+                    }
                     WEnum::Value(FailureReason::Stopped) => s.stop(),
                     _ => s.next_at = Some(Instant::now() + RETRY),
                 }

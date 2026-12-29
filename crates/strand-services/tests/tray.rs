@@ -26,6 +26,10 @@ type Layout = (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>));
 struct State {
     icon_name: String,
     pixmap: Vec<(i32, i32, Vec<u8>)>,
+    attention_name: String,
+    attention_pixmap: Vec<(i32, i32, Vec<u8>)>,
+    /// `Status` is `NeedsAttention`, not `Active`.
+    attention: bool,
     calls: Vec<String>,
     open_label: String,
     extra: bool,
@@ -83,7 +87,13 @@ impl Item {
     }
     #[zbus(property)]
     fn status(&self) -> String {
-        "Active".into()
+        let attention = self.0.lock().unwrap().attention;
+        if attention {
+            "NeedsAttention"
+        } else {
+            "Active"
+        }
+        .into()
     }
     #[zbus(property)]
     fn icon_name(&self) -> String {
@@ -92,6 +102,14 @@ impl Item {
     #[zbus(property)]
     fn icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
         self.0.lock().unwrap().pixmap.clone()
+    }
+    #[zbus(property)]
+    fn attention_icon_name(&self) -> String {
+        self.0.lock().unwrap().attention_name.clone()
+    }
+    #[zbus(property)]
+    fn attention_icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
+        self.0.lock().unwrap().attention_pixmap.clone()
     }
     #[zbus(property)]
     fn tool_tip(&self) -> Tip {
@@ -910,4 +928,139 @@ fn a_menu_only_item_opens_its_menu_on_activate() {
     );
     drop(conn);
     s.shutdown();
+}
+
+/// An icon theme with one icon, `strand-host-has`, for as long as it
+/// lives: the lookup the renderer draws an icon name with.
+struct HostIcons(#[allow(dead_code)] tempfile::TempDir);
+
+impl HostIcons {
+    fn new() -> HostIcons {
+        let dir = tempfile::tempdir().unwrap();
+        let apps = dir.path().join("hicolor/48x48/apps");
+        std::fs::create_dir_all(&apps).unwrap();
+        std::fs::write(
+            dir.path().join("hicolor/index.theme"),
+            "[Icon Theme]\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nType=Fixed\n",
+        )
+        .unwrap();
+        std::fs::write(apps.join("strand-host-has.png"), "png").unwrap();
+        strand_icons::set_base_dirs(Some(vec![dir.path().to_path_buf()]));
+        HostIcons(dir)
+    }
+}
+
+impl Drop for HostIcons {
+    fn drop(&mut self) {
+        strand_icons::set_base_dirs(None);
+    }
+}
+
+/// What the tray shows for an item that is `set` so: a picture `n` px
+/// wide (`"pixels n"`), or the icon's name. `None`: no bus to run on.
+fn icon_shown(set: impl FnOnce(&mut State)) -> Option<String> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let _icons = HostIcons::new();
+    assert!(strand_icons::exists("strand-host-has"));
+    assert!(!strand_icons::exists(HOST_LACKS));
+    let bus = strand_services::testing::PrivateBus::start()?;
+    let tokio = tokio();
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    b.tray.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+    assert!(bus.wait_for_name(WATCHER, Duration::from_secs(5)));
+    let name = "org.kde.StatusNotifierItem-4242-9";
+    let (conn, state) = item(&tokio, &bus.address, name);
+    set(&mut state.lock().unwrap());
+    call(
+        &tokio,
+        &conn,
+        WATCHER,
+        WATCHER_PATH,
+        WATCHER,
+        "RegisterStatusNotifierItem",
+        &(name,),
+    );
+    until(&rt, &s, "the item", || items(&b, &rt).len() == 1);
+    let icon = items(&b, &rt).remove(0).icon;
+    // A PNG's width: the first number of its header.
+    let shown = match std::fs::read(&icon) {
+        Ok(png) if png.starts_with(b"\x89PNG") => {
+            format!(
+                "pixels {}",
+                u32::from_be_bytes(png[16..20].try_into().unwrap())
+            )
+        }
+        _ => icon,
+    };
+    s.shutdown();
+    Some(shown)
+}
+
+/// The name KeePassXC's AppImage gives its tray icon: it comes from the
+/// app's own resources, so a host without the app installed has no such
+/// icon, nor any the name falls back to.
+const HOST_LACKS: &str = "keepassxc-monochrome-light-locked";
+
+fn pixels(w: i32) -> Vec<(i32, i32, Vec<u8>)> {
+    vec![(w, 1, [255, 10, 20, 30].repeat(w as usize))]
+}
+
+/// Qt apps send an icon's name and its pixels both: a name the host has
+/// no icon for draws nothing, so the pixels are shown.
+#[test]
+fn an_icon_name_the_host_lacks_gives_way_to_the_pixels() {
+    let Some(shown) = icon_shown(|s| {
+        s.icon_name = HOST_LACKS.into();
+        s.pixmap = pixels(3);
+    }) else {
+        return;
+    };
+    assert_eq!(shown, "pixels 3");
+}
+
+/// The same for the icon of an item that needs attention: its own
+/// pixels, before the item's usual icon.
+#[test]
+fn an_attention_icon_name_the_host_lacks_gives_way_to_its_pixels() {
+    let Some(shown) = icon_shown(|s| {
+        s.attention = true;
+        s.attention_name = HOST_LACKS.into();
+        s.attention_pixmap = pixels(5);
+        s.icon_name = "strand-host-has".into();
+        s.pixmap = pixels(3);
+    }) else {
+        return;
+    };
+    assert_eq!(shown, "pixels 5");
+}
+
+/// A name the host has an icon for is kept over the pixels, so the icon
+/// follows the host's theme; with no name there are only the pixels.
+#[test]
+fn an_icon_name_the_host_has_is_kept_over_the_pixels() {
+    let unnamed = icon_shown(|s| {
+        s.icon_name.clear();
+        s.pixmap = pixels(3);
+    });
+    if unnamed.is_none() {
+        return;
+    }
+    assert_eq!(unnamed.as_deref(), Some("pixels 3"));
+    let Some(shown) = icon_shown(|s| {
+        s.icon_name = "strand-host-has".into();
+        s.pixmap = pixels(3);
+    }) else {
+        return;
+    };
+    assert_eq!(shown, "strand-host-has");
+    let attention = icon_shown(|s| {
+        s.attention = true;
+        s.attention_name = "strand-host-has".into();
+        s.attention_pixmap = pixels(5);
+        s.pixmap = pixels(3);
+    });
+    assert_eq!(attention.as_deref(), Some("strand-host-has"));
 }

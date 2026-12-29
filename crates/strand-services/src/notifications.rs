@@ -435,6 +435,8 @@ impl crate::lean::Keys for HintKeys {
         "transient",
         "value",
         "category",
+        STACK_TAGS[0],
+        STACK_TAGS[1],
     ];
 }
 
@@ -468,6 +470,44 @@ enum FromBus {
     Close(u32),
 }
 
+/// The hints a sender names a popup of its own to replace by, without
+/// keeping its id: a volume script run once a key press. Ubuntu's, which
+/// mako, dunst and others took up, then dunst's.
+const STACK_TAGS: [&str; 2] = ["x-canonical-private-synchronous", "x-dunst-stack-tag"];
+
+impl Ids {
+    /// The id for a notification of `app`'s asking to replace `asked` (0:
+    /// none), and whether that one is open. Its own id is kept though it
+    /// is not open (the spec: "If replaces_id is not 0, the returned value
+    /// is the same value as replaces_id"), so a script's `notify-send -r
+    /// 9999` replaces its last one. With none asked for, `tag` is that of
+    /// the app's last open one with the same tag.
+    fn give(&mut self, app: &str, asked: u32, tag: Option<String>) -> (u32, bool) {
+        let tag = tag.map(|t| (app.to_string(), t));
+        let tagged = || self.tags.get(tag.as_ref()?).copied();
+        let id = match asked {
+            0 => tagged().filter(|id| self.live.contains(id)),
+            asked => Some(asked),
+        };
+        let id = id.unwrap_or_else(|| {
+            // Past the ids senders chose.
+            loop {
+                self.next = self.next.checked_add(1).unwrap_or(1);
+                if !self.live.contains(&self.next) {
+                    break self.next;
+                }
+            }
+        });
+        let replaces = !self.live.insert(id);
+        let live = &self.live;
+        self.tags.retain(|_, of| *of != id && live.contains(of));
+        if let Some(tag) = tag {
+            self.tags.insert(tag, id);
+        }
+        (id, replaces)
+    }
+}
+
 /// The ids alive, shared by the interface (which answers `Notify` with
 /// an id at once) and the body.
 #[derive(Debug, Default)]
@@ -483,6 +523,9 @@ struct Ids {
     /// yet (id, sender): told of the id's closing too if the run ends
     /// with them still queued, since `Notify` gave them the id.
     queued: Vec<(u32, String)>,
+    /// The live one an app sent last under each stack tag (its name, the
+    /// tag; [`STACK_TAGS`]).
+    tags: HashMap<(String, String), u32>,
     /// The run ended: `Notify` and `CloseNotification` are refused (the
     /// name may still be ours while the closing signals go out).
     closed: bool,
@@ -557,14 +600,8 @@ impl Server {
             if ids.closed {
                 return None;
             }
-            if replaces_id != 0 && ids.live.contains(&replaces_id) {
-                (replaces_id, true)
-            } else {
-                ids.next = ids.next.checked_add(1).unwrap_or(1).max(1);
-                let id = ids.next;
-                ids.live.insert(id);
-                (id, false)
-            }
+            let tag = hint_text(&hints.values, &STACK_TAGS);
+            ids.give(clipped(&app_name, MAX_TEXT), replaces_id, tag)
         };
         let image = image(&mut hints);
         let hints = hints.values;
@@ -1000,6 +1037,11 @@ impl Notifications {
                 () = &mut history.due, if history.armed => {
                     history.armed = false;
                     history.flush();
+                }
+                // Nothing else says so: the bus is only listened to here.
+                // The next run owns the name on the bus that comes back.
+                () = conn.closed() => {
+                    return Err(ServiceError("the session bus went away".into()));
                 }
                 m = rx.recv() => {
                     touched = true;
