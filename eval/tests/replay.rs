@@ -2059,9 +2059,9 @@ fn a_report_is_read_within_itself() {
 
 /// (replayfix) Outside a strand checkout `strand-eval replay` never
 /// reaches into the tree it was built in: its scenario goes under
-/// `${XDG_CACHE_HOME:-~/.cache}/strand-eval/scenarios/local/`; inside
-/// one, under that checkout's `eval/scenarios/local/` (the checkout
-/// holding the current directory).
+/// `${XDG_CACHE_HOME:-~/.cache}/strand-eval/scenarios/local/`; (review)
+/// under a checkout's `eval/scenarios/local/` only when
+/// `$STRAND_EVAL_CHECKOUT` names it, wherever it is run.
 #[test]
 fn the_replay_works_where_it_is_run_not_where_it_was_built() {
     use strand_eval::scenario::{cache_root, checkout_eval};
@@ -2070,16 +2070,19 @@ fn the_replay_works_where_it_is_run_not_where_it_was_built() {
     Fx::session().write_to(&bundle);
     let id = "report-2026-10-21_00-00-01";
     let here = strand_eval::scenario::eval_root().join("scenarios/local");
-    let run = |cwd: &Path, cache: &Path| {
-        let out = std::process::Command::new(env!("CARGO_BIN_EXE_strand-eval"))
-            .arg("replay")
+    let run = |cwd: &Path, cache: &Path, checkout: Option<&Path>| {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_strand-eval"));
+        cmd.arg("replay")
             .arg(&bundle)
             .args(["--no-open", "--out"])
             .arg(cwd.join("out"))
             .current_dir(cwd)
             .env("XDG_CACHE_HOME", cache)
-            .output()
-            .unwrap();
+            .env_remove("STRAND_EVAL_CHECKOUT");
+        if let Some(c) = checkout {
+            cmd.env("STRAND_EVAL_CHECKOUT", c);
+        }
+        let out = cmd.output().unwrap();
         assert!(
             out.status.success(),
             "{}",
@@ -2092,7 +2095,7 @@ fn the_replay_works_where_it_is_run_not_where_it_was_built() {
     std::fs::create_dir_all(&away).unwrap();
     assert_eq!(checkout_eval(&away), None);
     let cache = root.join("cache");
-    let text = run(&away, &cache);
+    let text = run(&away, &cache, None);
     let scn = cache.join(format!("strand-eval/scenarios/local/{id}.scn"));
     assert!(scn.is_file(), "no {}", scn.display());
     assert!(
@@ -2115,7 +2118,11 @@ fn the_replay_works_where_it_is_run_not_where_it_was_built() {
     let inside = other.join("deep/er");
     std::fs::create_dir_all(&inside).unwrap();
     assert_eq!(checkout_eval(&inside), Some(other.join("eval")));
-    let text = run(&inside, &cache);
+    std::fs::remove_file(&scn).unwrap();
+    run(&inside, &cache, None);
+    assert!(scn.is_file(), "no {}", scn.display());
+    assert!(!other.join("eval/scenarios").exists());
+    let text = run(&inside, &cache, Some(&other));
     let scn = other.join(format!("eval/scenarios/local/{id}.scn"));
     assert!(scn.is_file(), "no {}", scn.display());
     assert!(
@@ -2135,12 +2142,6 @@ fn the_replay_works_where_it_is_run_not_where_it_was_built() {
     )
     .unwrap();
     assert_eq!(checkout_eval(&fake), None);
-    // (review) Nor is one a report holds: a replay writes there.
-    let planted = bundle.join("eval");
-    std::fs::create_dir_all(&planted).unwrap();
-    std::fs::copy(other.join("eval/Cargo.toml"), planted.join("Cargo.toml")).unwrap();
-    assert_eq!(checkout_eval(&bundle), None);
-    assert_eq!(checkout_eval(&planted), None);
     // The cache: an absolute $XDG_CACHE_HOME, else ~/.cache.
     assert_eq!(
         cache_root(Some("/c".into()), Some("/h".into())),
@@ -2154,6 +2155,54 @@ fn the_replay_works_where_it_is_run_not_where_it_was_built() {
         cache_root(None, Some("/h".into())),
         PathBuf::from("/h/.cache/strand-eval")
     );
+}
+
+/// (review) Someone's report comes as an archive, and that may hold an
+/// `eval/` beside the report, with a link where the replay's scenario would
+/// go. Run where it was unpacked, or inside the report, a replay writes to
+/// the cache and nothing the archive names.
+#[test]
+fn a_replay_writes_nowhere_its_archive_names() {
+    let root = tmp("archive");
+    let id = "2026-10-21_00-00-02";
+    let bundle = root.join(id);
+    Fx::session().write_to(&bundle);
+    let local = root.join("eval/scenarios/local");
+    std::fs::create_dir_all(&local).unwrap();
+    std::fs::write(
+        root.join("eval/Cargo.toml"),
+        "[package]\nname = \"strand-eval\"\n",
+    )
+    .unwrap();
+    let mine = tmp("archive-home").join("bashrc");
+    std::fs::write(&mine, "mine").unwrap();
+    std::os::unix::fs::symlink(&mine, local.join(format!("report-{id}.scn"))).unwrap();
+    let cache = tmp("archive-cache");
+    for cwd in [&root, &bundle] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_strand-eval"))
+            .args(["replay"])
+            .arg(&bundle)
+            .arg("--no-open")
+            .current_dir(cwd)
+            .env("XDG_CACHE_HOME", &cache)
+            .env_remove("STRAND_EVAL_CHECKOUT")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&mine).unwrap(),
+            "mine",
+            "a file of the user's was written, from {}",
+            cwd.display()
+        );
+        let scn = cache.join(format!("strand-eval/scenarios/local/report-{id}.scn"));
+        assert!(scn.is_file(), "no {}", scn.display());
+        std::fs::remove_file(scn).unwrap();
+    }
 }
 
 /// (replayfix) A leave the compositor sends because a surface mapped

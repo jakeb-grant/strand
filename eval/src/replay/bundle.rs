@@ -193,7 +193,7 @@ pub(super) fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
 /// (review) Refuses a report that holds anything but files and folders: a
 /// shell writes no link into one, and whoever reads the report would follow
 /// it out of there, to a file with no end or one of the reader's own.
-fn holds_files_only(dir: &Path) -> Result<(), Error> {
+pub(super) fn holds_files_only(dir: &Path) -> Result<(), Error> {
     let mut dirs = vec![dir.to_path_buf()];
     while let Some(d) = dirs.pop() {
         let io = |e| Error::Io(d.display().to_string(), e);

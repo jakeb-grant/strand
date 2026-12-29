@@ -181,6 +181,8 @@ if [ "$1" = eval ] && [ "${2:-}" = replay ]; then
   done
   [ "$uid" = 1000 ] || mounts+=(-v "$names/passwd:/etc/passwd:ro" -v "$names/group:/etc/group:ro")
   run_as=(/usr/bin/bash)
+  # Where the scenario goes: strand-eval looks for no checkout itself.
+  envs+=(-e STRAND_EVAL_CHECKOUT="$ROOT")
 fi
 
 # `eval local`: the configs the gitignored local scenarios name and the

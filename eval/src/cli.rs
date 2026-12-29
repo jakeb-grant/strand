@@ -70,15 +70,12 @@ pub fn build_info() -> BuildInfo {
     build_of(rev, dirty)
 }
 
-/// [`build_info`] for a replay, without running git. The checkout is found
-/// from the current directory, and a report may hold one of its own: `git
-/// status` in it would run what its `.git/config` names (`core.fsmonitor`,
-/// a `clean` filter). So the revision is read from the files, and whether
-/// there are changes is not said.
+/// [`build_info`] for a replay, without running git: the revision is read
+/// from the files of the [`crate::replay::checkout`], and whether there are
+/// changes is not said.
 fn build_info_unrun() -> BuildInfo {
-    let rev = crate::scenario::eval_root()
-        .parent()
-        .and_then(read_rev)
+    let rev = crate::replay::checkout()
+        .and_then(|c| read_rev(&c))
         .unwrap_or_else(|| "unknown".into());
     build_of(rev, false)
 }
@@ -359,6 +356,8 @@ pub fn replay_clip(args: &[String]) -> Result<(), Error> {
         nodes: a.values("--node").into_iter().map(str::to_string).collect(),
         note: a.value(&["--note"]).unwrap_or("").to_string(),
     };
+    // (review) The report, and a replay in it, may be a stranger's.
+    hold_to_memory();
     let r = clip::Replay::find(Path::new(dir))?;
     let save = a.value(&["--save"]).map(PathBuf::from);
     let made = clip::make(&r, &spec, save.is_some())?;

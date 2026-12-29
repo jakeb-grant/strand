@@ -130,14 +130,32 @@ pub fn readable(text: &str, path: &Path) -> Result<(), Error> {
     }
 }
 
-/// (replay-owner) Where a replay's scenario goes: `scenarios/local/`
-/// under [`crate::scenario::eval_root`], (replayfix) the `eval/` of the
-/// strand checkout holding the current directory, else
-/// `${XDG_CACHE_HOME:-~/.cache}/strand-eval/` (a `strand-eval`
-/// installed beside `strand`, run anywhere), never the tree it was built
-/// in. Both are local places: a scenario there may name the bundle.
+/// (replay-owner) Where a replay's scenario goes: `eval/scenarios/local/`
+/// of the [`checkout`] named, else (replayfix)
+/// `${XDG_CACHE_HOME:-~/.cache}/strand-eval/scenarios/local/`. Both are
+/// local places: a scenario there may name the bundle.
 pub fn local_dir() -> PathBuf {
-    crate::scenario::eval_root().join("scenarios").join("local")
+    checkout()
+        .map(|c| c.join("eval"))
+        .unwrap_or_else(|| {
+            crate::scenario::cache_root(
+                std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
+                std::env::var_os("HOME").map(PathBuf::from),
+            )
+        })
+        .join("scenarios")
+        .join("local")
+}
+
+/// (review) The strand checkout a replay works in, as
+/// `$STRAND_EVAL_CHECKOUT` names it (scripts/container/run.sh does). It is
+/// never looked for from the current directory: that may be where somebody's
+/// report was unpacked, and what lies beside the report came with it (an
+/// `eval/` with a link where the scenario would go).
+pub fn checkout() -> Option<PathBuf> {
+    std::env::var_os("STRAND_EVAL_CHECKOUT")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 /// (review) The files under `dir`. A link is none of them: a report copies

@@ -135,6 +135,8 @@ impl Replay {
                 path.display()
             )));
         };
+        // (review) A report somebody sent may bring a replay of its own.
+        super::bundle::holds_files_only(&dir).map_err(|e| ClipError::NoReplay(e.to_string()))?;
         let entries =
             crate::report::entry_dirs(&dir).map_err(|e| ClipError::NoReplay(e.to_string()))?;
         let [entry] = entries.as_slice() else {

@@ -415,7 +415,7 @@ run time, also by a release build:
 | `STRAND_LEDS_DIR` | the `brightness` service | A directory read in place of `/sys/class/leds` (the keyboard's backlight) |
 | `STRAND_GPU_SOFTWARE` | `strand` | `1` accepts a software adapter (lavapipe) as a device |
 | `STRAND_GPU_FIFO` | `strand` | `1` keeps a presented surface on `Fifo` where it would use `Mailbox` |
-| `STRAND_EVAL_APPROVER`, `STRAND_EVAL_FONTS`, `STRAND_EVAL_RULE_STATS` | `strand-eval` | See `docs/eval.md` |
+| `STRAND_EVAL_APPROVER`, `STRAND_EVAL_CHECKOUT`, `STRAND_EVAL_FONTS`, `STRAND_EVAL_RULE_STATS` | `strand-eval` | See `docs/eval.md` |
 | `STRAND_INSTALL_API` | `scripts/install.sh` | The release API's base URL, in place of GitHub's; only with it set may that be `file://` |
 | `STRAND_REPORTS` | `scripts/report-view.sh` | Where the newest report is looked for |
 | `STRAND_CHANNEL` | the build | `edge` or `release`, exported by `scripts/release/package.sh`; `strand --version` shows `edge` |

@@ -2233,11 +2233,11 @@ writes into `<bundle>/replay/` (cleared first, mode 0700), prints the
 verdict in one plain line, then `replay: <bundle>/replay/replay.txt`
 and `viewer: <bundle>/replay/index.html`, and opens the viewer with
 `xdg-open` unless `--no-open`. (replayfix) The local scenario goes to
-the `eval/scenarios/local/` of the strand checkout holding the
-directory `strand-eval` is run in (an ancestor with `eval/Cargo.toml`
-naming `strand-eval`), else `${XDG_CACHE_HOME:-~/.cache}/strand-eval/
-scenarios/local/`; where the binary was built does not count, so a
-copied or installed one works anywhere (`scenario::checkout_eval`,
+`${XDG_CACHE_HOME:-~/.cache}/strand-eval/scenarios/local/`, or to the
+`eval/scenarios/local/` of the checkout `$STRAND_EVAL_CHECKOUT` names,
+as `run.sh eval replay` does. Neither where the binary was built nor
+where it is run counts: a copied or installed one works anywhere, and a
+report's archive cannot say where the replay writes (`replay::checkout`,
 `scenario::cache_root`). On the desktop a file the shell read is read where
 it is now, not the bundle's copy (the container mounts the copy at its
 path): each copied file that differs from what is at its path now is
