@@ -101,6 +101,11 @@ the command each `action` runs, without running any. It does not list
 those of a `from poll`, a `from listen` or a `file`'s `run:`, so it is
 no substitute for reading.
 
+Checking such a config, formatting it or opening it in an editor runs
+none of it. `strand check`, `strand fmt` and the language server end by
+themselves when a config makes them take more than 4 GB of memory or a
+minute of processor time.
+
 Strand does not check who owns the config directory or what its modes
 are, as a shell does not for its startup files. A program that can
 write there can do what you can.
@@ -126,9 +131,9 @@ a password dialog. Strand does not defend against it.
 ### What the session's other programs send
 
 Notifications, tray items and media players are data from other
-programs on your session bus. Strand cuts a notification's texts and
-buttons to a fixed size, decodes pictures in bounded memory and never
-runs what these programs send.
+programs on your session bus. Strand cuts their texts, buttons and
+menus to a fixed size, decodes pictures in bounded memory and time, and
+never runs what these programs send.
 They can still cause three things:
 
 - A media player names the address of its cover art, and Strand

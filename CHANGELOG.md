@@ -263,6 +263,10 @@ Tools:
 - Suspend in the Desktop and Island examples locks the screen first.
 - Strand ends within ten seconds of being told to when the config is on a
   network folder that has gone.
+- What was under the pointer no longer stays hovered when the mouse is
+  unplugged.
+- Every command of an action failed when Strand was started by a program
+  that ignores the end of its children.
 - `scripts/report-view.sh --out DIR` replaces an earlier replay in DIR and
   leaves a folder of anything else alone. It emptied any folder.
 
@@ -315,6 +319,22 @@ Tools:
 - A report that holds a link, a path out of itself or a recording that
   unpacks to gigabytes is not replayed, and a replay ends when it takes
   more than 12 GB of memory.
+- `strand replay` writes to its own cache folder, or to the checkout
+  `STRAND_EVAL_CHECKOUT` names. It wrote into the folder it was run in
+  when that looked like a checkout, so an archive with a report and a
+  planted link in it could overwrite any of your files.
+- `strand check`, `strand fmt` and the language server end when one
+  config takes more than 4 GB of memory or a minute of work. Nested
+  `reduce` calls, a type that holds itself, a settings file with
+  thousands of wrong values and a palette file with long names no longer
+  come near either.
+- An animated picture of thousands of large frames, or a PNG with a
+  thousand million rows, no longer holds up every other picture and the
+  end of the shell. A notification can carry one.
+- A tray item's menu is read up to 1,000 entries, and a tray item's or a
+  media player's names and texts up to 16 KB. A menu without an end or
+  an icon name of thousands of dashes could make the shell hold more
+  than half a gigabyte.
 - On the login screen, a click on an error of the greeter's config no
   longer opens an editor.
 - A PipeWire node with malformed volume properties, or an error message
