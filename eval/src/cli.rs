@@ -218,6 +218,16 @@ fn frames_opt(a: &Args, n: usize) -> Result<Frames, Error> {
 /// eval/tests/replay.rs holds the two to each other.
 pub const REPLAY_VALUED: [&str; 6] = ["--to", "--out", "-o", "--output", "--traced", "--frames"];
 
+/// (review) The report may be a stranger's: what it makes of itself takes
+/// at most 12 GB, and past that ends the replay, not the desktop's programs.
+fn hold_to_memory() {
+    use rustix::process::{Resource, getrlimit, setrlimit};
+    let mut limit = getrlimit(Resource::Data);
+    let most = 12 << 30;
+    limit.current = Some(limit.current.map_or(most, |now| now.min(most)));
+    let _ = setrlimit(Resource::Data, limit);
+}
+
 /// (report) `strand-eval replay <bundle> [--no-open] [--out DIR]
 /// [--to SCN] [--output NAME] [--traced SECONDS|all] [--frames …]
 /// [--gpu]`: a glitch report's bundle as a local scenario, run with
@@ -253,6 +263,7 @@ pub fn replay(args: &[String]) -> Result<(), Error> {
             dir.display()
         )));
     }
+    hold_to_memory();
     // (replay-owner) Read and checked before anything is written: a
     // directory that holds some other `bundle.json` keeps its `replay/`.
     let bundle = crate::replay::Bundle::read(dir).map_err(|e| {

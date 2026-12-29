@@ -696,9 +696,9 @@ pub fn declared_services(config: &Path) -> BTreeSet<String> {
             if p.is_dir() {
                 stack.push(p);
             } else if p.extension().is_some_and(|x| x == "strand")
-                && let Ok(text) = std::fs::read_to_string(&p)
+                && let Ok(text) = super::bundle::read_file(&p)
             {
-                for line in text.lines() {
+                for line in String::from_utf8_lossy(&text).lines() {
                     let mut w = line.split_whitespace();
                     match (w.next(), w.next(), w.next()) {
                         (Some("service"), Some(name), Some("from")) => {
@@ -861,7 +861,8 @@ fn uses_thumbnails(config: &Path) -> bool {
             if p.is_dir() {
                 stack.push(p);
             } else if p.extension().is_some_and(|x| x == "strand")
-                && std::fs::read_to_string(&p).is_ok_and(|t| t.contains("thumbnail"))
+                && super::bundle::read_file(&p)
+                    .is_ok_and(|t| String::from_utf8_lossy(&t).contains("thumbnail"))
             {
                 return true;
             }
@@ -1155,7 +1156,8 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
             height = o["size"][1].as_u64().unwrap_or(1080) as u32;
             scale = o["scale"].as_f64().unwrap_or(1.0);
         }
-        if width == 0 || height == 0 {
+        // (review) Larger than any monitor: a report's own say.
+        if !(1..=16_384).contains(&width) || !(1..=16_384).contains(&height) {
             (width, height) = (1920, 1080);
         }
         if !(scale > 0.0 && scale <= 4.0) {

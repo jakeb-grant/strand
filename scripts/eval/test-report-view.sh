@@ -8,7 +8,8 @@
 #              newest replayed by default, <bundle>/replay/ written, a
 #              stub opener on PATH that must not run with --no-open and
 #              runs without it; what run.sh mounts for `eval replay`;
-#              a directory that is no bundle refused; (replay-clip) a
+#              a directory that is no bundle refused, and an --out
+#              that holds something else left alone; (replay-clip) a
 #              clip of the replay (text, command, .zip) and an unknown
 #              node refused
 #   --e2e      also end to end: `strand run` on a headless sway, a
@@ -179,6 +180,12 @@ else
 fi
 need "--out holds the replay" "$DIR/elsewhere/replay.txt"
 [ ! -e "$newest/replay" ] && ok "--out leaves the bundle as it is" || no "--out wrote into the bundle"
+# (review) --out replaces what is there: a replay, and nothing else.
+mkdir -p "$DIR/mine" && echo keep >"$DIR/mine/notes"
+if bash scripts/report-view.sh --no-open "$newest" --out "$DIR/mine" >"$DIR/out5" 2>&1; then
+  no "--out took a directory of something else"
+fi
+[ "$(cat "$DIR/mine/notes" 2>/dev/null)" = keep ] && ok "--out leaves a directory of something else" || no "--out emptied a directory: $(cat "$DIR/out5")"
 
 # Not a bundle.
 mkdir -p "$DIR/empty"

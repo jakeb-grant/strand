@@ -36,14 +36,16 @@ pub fn decode(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
     let mut dec = png::Decoder::new(Cursor::new(bytes));
     dec.set_transformations(png::Transformations::EXPAND);
     let mut r = dec.read_info().map_err(bad)?;
+    // (review) A header may claim any size: 1 GiB is 16,384 pixels a side.
     let size = r
         .output_buffer_size()
+        .filter(|s| *s <= 1 << 30)
         .ok_or_else(|| Error::Run("png: too large to decode".into()))?;
     let mut buf = vec![0; size];
     let info = r.next_frame(&mut buf).map_err(bad)?;
     buf.truncate(info.buffer_size());
     let (w, h) = (info.width, info.height);
-    let px = (w * h) as usize;
+    let px = w as usize * h as usize;
     let rgba = match info.color_type {
         png::ColorType::Rgba => buf,
         png::ColorType::Rgb => buf

@@ -2243,7 +2243,8 @@ it is now, not the bundle's copy (the container mounts the copy at its
 path): each copied file that differs from what is at its path now is
 named in the limits. A surface the live shell drew on the GPU is
 replayed on the CPU alone unless `--gpu` adds the GPU leg (a limit
-says so).
+says so). A replay ends when it takes more than 12 GB of memory, here
+and in the container.
 
 `scripts/report-view.sh` runs `scripts/container/run.sh eval replay <bundle>` (which mounts
 the bundle read-only, and each directory of its `files/` tree that
@@ -2251,7 +2252,7 @@ holds a file at the path it was copied from, with the host fonts:
 `scripts/eval/replay-mounts.sh` after `local-mounts.sh`). A report may
 come from anyone, so `strand-eval` is built before the bundle is mounted
 and runs with no network, the checkout read-only and none of the build
-caches, and a file of the bundle's at a path where no config or picture
+caches; a report that holds a link is refused, and a file of the bundle's at a path where no config or picture
 lives (`/usr/bin`, `/etc`) is left out and named. The replay reads the
 revision it prints from `.git` and runs no git. It copies the run into
 `<bundle>/replay/` (`index.html`, `replay.txt`, `fidelity.json`, `summary.txt`, and
@@ -2259,7 +2260,8 @@ revision it prints from `.git` and runs no git. It copies the run into
 frames) and opens the viewer in the browser unless
 `--no-open` is given. Agents and tests always pass `--no-open`;
 (replayfix) `--out DIR` copies the run into DIR instead and leaves the
-bundle as it is (someone else's evidence, read only). It
+bundle as it is (someone else's evidence, read only). DIR is new or
+empty, or holds an earlier replay, which this one replaces. It
 exits non-zero only when the replay could not run; findings do not fail
 it. It runs the same subcommand as `strand replay`,
 with `--out` into the checkout (the bundle is mounted read-only),

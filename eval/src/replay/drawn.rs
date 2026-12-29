@@ -723,7 +723,7 @@ fn pixels_of(
         .images
         .get(name)
         .and_then(|i| crate::report::png::decode(&i.png).ok())?;
-    let Some((lw, lh, lpx)) = std::fs::read(b.dir.join(png))
+    let Some((lw, lh, lpx)) = super::bundle::read_file(&b.dir.join(png))
         .ok()
         .and_then(|bytes| crate::report::png::decode(&bytes).ok())
     else {

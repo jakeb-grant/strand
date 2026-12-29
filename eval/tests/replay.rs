@@ -2009,6 +2009,54 @@ fn a_reports_files_cannot_make_the_replay_read_for_ever() {
     assert_eq!(changed, before);
 }
 
+/// (review) A report somebody sent is read within itself: a copy named for
+/// a file that says it is empty and never ends, a frame outside the report
+/// and a link in its config are not followed.
+#[test]
+fn a_report_is_read_within_itself() {
+    use strand_eval::replay::bundle::Bundle;
+    let root = tmp("within");
+    let bundle = root.join("report");
+    let mut f = Fx::session();
+    let outside = root.join("outside.png");
+    std::fs::write(&outside, "png").unwrap();
+    f.surfaces[0]["frame"] = json!(outside.display().to_string());
+    f.write_to(&bundle);
+    let b = Bundle::read(&bundle).unwrap();
+    assert_eq!(b.surfaces[0].frame, None, "a path of this system");
+    f.surfaces[0]["frame"] = json!("frames/../../outside.png");
+    f.write_to(&bundle);
+    let b = Bundle::read(&bundle).unwrap();
+    assert_eq!(b.surfaces[0].frame, None, "a path out of the report");
+
+    // Regular, 0 bytes long, and 256 GiB to read.
+    let endless = bundle.join("files/proc/self/pagemap");
+    std::fs::create_dir_all(endless.parent().unwrap()).unwrap();
+    std::fs::write(&endless, "").unwrap();
+    let peak = || {
+        let s = std::fs::read_to_string("/proc/self/status").unwrap();
+        let l = s.lines().find(|l| l.starts_with("VmHWM:")).unwrap();
+        let kb: u64 = l.split_whitespace().nth(1).unwrap().parse().unwrap();
+        kb >> 10
+    };
+    let before = peak();
+    let changed = strand_eval::replay::files_changed(&b);
+    assert!(changed.contains(&"/proc/self/pagemap".to_string()));
+    let after = peak();
+    assert!(after < before + 200, "{before} MiB before, {after} after");
+
+    for link in ["config/more", "files/more", "replay"] {
+        std::os::unix::fs::symlink("/", bundle.join(link)).unwrap();
+        let e = Bundle::read(&bundle).err().map(|e| e.to_string());
+        assert!(
+            e.as_ref().is_some_and(|e| e.contains(link)),
+            "a link at {link}: {e:?}"
+        );
+        std::fs::remove_file(bundle.join(link)).unwrap();
+    }
+    assert!(Bundle::read(&bundle).is_ok());
+}
+
 /// (replayfix) Outside a strand checkout `strand-eval replay` never
 /// reaches into the tree it was built in: its scenario goes under
 /// `${XDG_CACHE_HOME:-~/.cache}/strand-eval/scenarios/local/`; inside

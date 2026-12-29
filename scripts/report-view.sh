@@ -14,7 +14,8 @@
 #                               [--traced SECONDS|all] [--frames all|failing|none]
 #        (default bundle: the newest under $STRAND_REPORTS, else
 #        ${XDG_STATE_HOME:-~/.local/state}/strand/reports; --out DIR:
-#        the run is copied into DIR, and the bundle is left as it is)
+#        the run is copied into DIR, new, empty or an earlier run's, which
+#        it replaces, and the bundle is left as it is)
 # Env:   REPORT_VIEW_EVAL  the command that runs strand-eval's commands
 #        (default: scripts/container/run.sh eval; inside the container,
 #        scripts/eval/eval.sh)
@@ -32,7 +33,7 @@ extra=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-open) open=0 ;;
-    -h | --help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,24p' "$0"; exit 0 ;;
     --out)
       [ "$#" -ge 2 ] || { echo "report-view: $1 needs a value" >&2; exit 2; }
       dest=$2
@@ -63,6 +64,11 @@ fi
 [ -f "$bundle/bundle.json" ] || { echo "report-view: $bundle is not a glitch report (no bundle.json)" >&2; exit 2; }
 bundle=$(cd "$bundle" && pwd -P)
 name=$(basename "$bundle")
+# (review) What is in DIR goes, so it must be a replay's.
+if [ -n "$dest" ] && [ -n "$(ls -A "$dest" 2>/dev/null)" ] && [ ! -f "$dest/fidelity.json" ]; then
+  echo "report-view: $dest holds something else than a replay: name a new or an empty directory" >&2
+  exit 2
+fi
 
 read -r -a eval_cmd <<<"${REPORT_VIEW_EVAL:-$ROOT/scripts/container/run.sh eval}"
 out=$ROOT/target/report-view/$name

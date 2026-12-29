@@ -72,11 +72,12 @@ clap = { version = "4.6.7", default-features = false, features = ["std", "help",
 # boa_engine, pure Rust, pins ICU ~2.3 (0.22) or ~2.0 (0.21), and would
 # move the ICU strand-text builds with in eval/ off the root's 2.1.
 rquickjs = "0.15.0"
+# A replay's memory limit; tests/live.rs: its headless sway dies with the
+# test (prctl).
+rustix = { version = "1.1.5", features = ["process"] }
 
 [dev-dependencies]
 strand-test-support = { path = "../crates/strand-test-support" }
-# tests/live.rs: its headless sway dies with the test (prctl).
-rustix = { version = "1.1.5", features = ["process"] }
 # tests/live.rs: a virtual pointer and keyboard on that sway's seat.
 wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
 wayland-protocols-misc = { version = "0.3.12", features = ["client"] }

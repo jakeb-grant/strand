@@ -172,13 +172,45 @@ const MAX_FILE: u64 = 256 << 20;
 
 /// A file of the report, which may be a stranger's: a regular one of a size
 /// that can be held, and no link.
-fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
+pub(super) fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
+    use std::io::Read as _;
     let io = |e| Error::Io(path.display().to_string(), e);
-    let meta = std::fs::symlink_metadata(path).map_err(io)?;
-    if !meta.is_file() || meta.len() > MAX_FILE {
-        return Err(io(std::io::Error::other("not a file a report holds")));
+    let not_one = || io(std::io::Error::other("not a file a report holds"));
+    if !std::fs::symlink_metadata(path).map_err(io)?.is_file() {
+        return Err(not_one());
     }
-    std::fs::read(path).map_err(io)
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path).map_err(io)?;
+    file.take(MAX_FILE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io)?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(not_one());
+    }
+    Ok(bytes)
+}
+
+/// (review) Refuses a report that holds anything but files and folders: a
+/// shell writes no link into one, and whoever reads the report would follow
+/// it out of there, to a file with no end or one of the reader's own.
+fn holds_files_only(dir: &Path) -> Result<(), Error> {
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        let io = |e| Error::Io(d.display().to_string(), e);
+        for e in std::fs::read_dir(&d).map_err(io)? {
+            let e = e.map_err(io)?;
+            let kind = e.file_type().map_err(io)?;
+            if kind.is_dir() {
+                dirs.push(e.path());
+            } else if !kind.is_file() {
+                return Err(Error::Config(format!(
+                    "{}: a report holds files and folders only",
+                    e.path().display()
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn read_json(path: &Path) -> Result<Json, Error> {
@@ -207,6 +239,7 @@ fn read_dump(path: &Path) -> Result<Option<Dump>, Error> {
 impl Bundle {
     /// Reads the bundle in `dir`.
     pub fn read(dir: &Path) -> Result<Bundle, Error> {
+        holds_files_only(dir)?;
         let json = read_json(&dir.join("bundle.json"))?;
         let format = json["format"].as_u64().unwrap_or(0);
         if format > FORMAT {
@@ -297,7 +330,14 @@ fn surface_rec(s: &Json) -> SurfaceRec {
             [b[0] as u32, b[1] as u32]
         },
         scale: s["scale"].as_f64().unwrap_or(1.0),
-        frame: s["frame"].as_str().map(str::to_string),
+        // (review) A path within the report.
+        frame: s["frame"]
+            .as_str()
+            .filter(|f| {
+                let mut parts = Path::new(f).components();
+                parts.all(|c| matches!(c, std::path::Component::Normal(_)))
+            })
+            .map(str::to_string),
         window: Toplevel::of_json(&s["window"]),
     }
 }

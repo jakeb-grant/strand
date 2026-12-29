@@ -158,18 +158,38 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// (review) Whether `a`, a report's copy, and `b`, the file of its path
-/// here, hold the same. `b` may be anything a report's `files/` can spell,
-/// `/dev/zero` too: only a regular file of the copy's length is read.
+/// here, hold the same. `b` may be anything a report's `files/` can spell:
+/// `/dev/zero`, or a file of `/proc` that says it is empty and has no end.
+/// Only a regular one of the copy's length is read, no further than that.
 fn same_file(a: &Path, b: &Path) -> bool {
+    let piece = |f: &mut std::fs::File| {
+        use std::io::Read as _;
+        let mut bytes = Vec::with_capacity(1 << 16);
+        let read = f.take(1 << 16).read_to_end(&mut bytes);
+        read.is_ok().then_some(bytes)
+    };
     let len = |p| {
         std::fs::metadata(p)
             .ok()
             .filter(|m| m.is_file())
             .map(|m| m.len())
     };
-    len(a).is_some()
-        && len(a) == len(b)
-        && matches!((std::fs::read(a), std::fs::read(b)), (Ok(a), Ok(b)) if a == b)
+    if len(a).is_none() || len(a) != len(b) {
+        return false;
+    }
+    let (Ok(mut a), Ok(mut b)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+        return false;
+    };
+    loop {
+        match (piece(&mut a), piece(&mut b)) {
+            (Some(a), Some(b)) if a == b => {
+                if a.is_empty() {
+                    return true;
+                }
+            }
+            _ => return false,
+        }
+    }
 }
 
 /// (replay-owner) The files the bundle copied (`files/<path>`) that are

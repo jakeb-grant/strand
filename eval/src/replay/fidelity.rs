@@ -508,7 +508,7 @@ pub fn compare(b: &Bundle, plan: &Plan, run: &RunOutput) -> Fidelity {
                 super::drawn::frame_for(run, plan, id, super::drawn::live_drawn_ns(b, s.slot))?;
             super::drawn::image_of(run, fr, id).map(|p| (fr.k, p.to_string()))
         });
-        let live = std::fs::read(b.dir.join(png))
+        let live = super::bundle::read_file(&b.dir.join(png))
             .ok()
             .and_then(|bytes| crate::report::png::decode(&bytes).ok());
         match (last, live) {

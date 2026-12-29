@@ -1139,7 +1139,7 @@ pub fn read(bytes: &[u8]) -> Result<Dump, FlightError> {
         records.push(Rec::from_bytes(&b));
         at += RECORD_BYTES;
     }
-    Ok(Dump {
+    let dump = Dump {
         version,
         ring: which,
         wrapped: fl & 1 != 0,
@@ -1151,7 +1151,15 @@ pub fn read(bytes: &[u8]) -> Result<Dump, FlightError> {
         arena,
         arena_first,
         records,
-    })
+    };
+    // (review) A ring writes each value once. Records that name the same
+    // bytes again would make gigabytes of a small file ([`Dump::entries`]).
+    let values = dump.records.iter().filter_map(Rec::value_ref);
+    let told: usize = values.filter_map(|a| Some(dump.resolve(a)?.len())).sum();
+    if told > dump.arena.len() {
+        return Err(FlightError::Corrupt("more values than it holds"));
+    }
+    Ok(dump)
 }
 
 /// The key of a text held back: `{"~text": N}`, N its length in
@@ -1242,6 +1250,33 @@ mod tests {
         let mut c = String::new();
         json_color(&mut c, [1.0, 0.0, 0.5, 1.0]).unwrap();
         assert_eq!(c, r##""#ff0080ff""##);
+    }
+
+    /// (review) A dump may be a stranger's: records that all name the same
+    /// bytes would make gigabytes of a small file.
+    #[test]
+    fn a_value_told_many_times_is_no_dump() {
+        let mut r = Ring::new(CHANGES, ring::CHANGES);
+        let a = r.value(|w| w.put(&[b'1'; 8000]));
+        r.push(Rec::new(7, kind::FIELD, 0).with_value(a));
+        let whole = r.dump(9);
+        assert_eq!(read(&whole).unwrap().entries().len(), 1);
+        let last = whole[whole.len() - RECORD_BYTES..].to_vec();
+        let mut many = whole.clone();
+        many[16..20].copy_from_slice(&3000u32.to_le_bytes());
+        many.extend(last.repeat(2999));
+        let held: usize = match read(&many) {
+            Ok(d) => d
+                .entries()
+                .iter()
+                .map(|e| e.value.as_ref().map_or(0, |v| v.len()))
+                .sum(),
+            Err(e) => {
+                assert!(matches!(e, FlightError::Corrupt(_)), "{e}");
+                0
+            }
+        };
+        assert_eq!(held, 0, "of {} bytes", many.len());
     }
 
     #[test]
