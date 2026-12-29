@@ -339,6 +339,19 @@ pub fn is_two_way(two_way: Option<&PropValue>, prop: Prop) -> bool {
     }
 }
 
+/// The most bytes of a title or an app id sent.
+const MAX_SENT: usize = 1024;
+
+/// (review) `text` as a compositor can be sent it: with no control
+/// characters (a NUL cannot be in a Wayland string, and ended the shell)
+/// and within [`MAX_SENT`], a message's size being bounded. A title may
+/// hold what a web page or another program said.
+fn sendable(text: &str) -> String {
+    let mut out: String = text.chars().filter(|c| !c.is_control()).collect();
+    out.truncate(out.floor_char_boundary(MAX_SENT));
+    out
+}
+
 impl SurfaceSpec {
     /// Resolves the spec of a `kind` node from its props, read through
     /// `get` (which must already have resolved token references). Unset,
@@ -514,7 +527,8 @@ impl SurfaceSpec {
     /// rules match it as they match a layer surface.
     pub fn window_app_id(&self) -> String {
         self.app_id
-            .clone()
+            .as_deref()
+            .map(sendable)
             .filter(|a| !a.is_empty())
             .unwrap_or_else(|| self.namespace())
     }
@@ -523,7 +537,8 @@ impl SurfaceSpec {
     /// else its name.
     pub fn window_title(&self) -> String {
         self.title
-            .clone()
+            .as_deref()
+            .map(sendable)
             .or_else(|| self.name.clone())
             .unwrap_or_else(|| self.kind.name().to_string())
     }
@@ -676,6 +691,14 @@ mod tests {
             ],
         );
         assert_eq!(set.window_title(), "Strand settings");
+        // (review) What a compositor cannot be sent is left out.
+        let mut odd = set.clone();
+        odd.title = Some("a\u{0}b\nc".into());
+        odd.app_id = Some("\u{0}".into());
+        assert_eq!(odd.window_title(), "abc");
+        assert_eq!(odd.window_app_id(), odd.namespace());
+        odd.title = Some("é".repeat(70_000));
+        assert_eq!(odd.window_title(), "é".repeat(512));
         assert_eq!(set.window_app_id(), "org.strand.Settings");
         assert_eq!(set.min_size, (Some(320.0), None));
         assert_eq!(set.max_size, (None, Some(900.0)));

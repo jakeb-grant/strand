@@ -85,6 +85,22 @@ fn handle_caught(
     }
 }
 
+/// (review) The thread's last words, `end` having dropped what it held.
+/// Always said: the main thread takes its surfaces back when it hears
+/// them, and paints none of them until then. wgpu panics while it drops
+/// the swapchain of a device lost between an image's acquire and its
+/// present (it still holds the image), which ended the thread in silence;
+/// the `wl_surface`s under `presenting` then keep what the driver made on
+/// them, as a hung device's do, so they are given up too.
+fn last_words(reply: &Reply<'_>, presenting: Vec<SurfaceId>, end: impl FnOnce()) {
+    if let Err(p) = catch_unwind(AssertUnwindSafe(end)) {
+        let why = panic_text(&*p);
+        log::warn!("the GPU thread panicked as it ended: {why}");
+        reply.send(GpuReply::Leaked(presenting));
+    }
+    reply.send(GpuReply::Exited);
+}
+
 pub(crate) fn run(
     rx: mpsc::Receiver<(Instant, GpuRequest)>,
     tx: mpsc::Sender<GpuReply>,
@@ -116,8 +132,7 @@ pub(crate) fn run(
             GpuErrorKind::Device,
             format!("the GPU renderer failed to start on {}", info.name),
         )));
-        drop(dev);
-        reply.send(GpuReply::Exited);
+        last_words(&reply, Vec::new(), move || drop(dev));
         return;
     };
     // (gpu-first) What a first frame would build (vello_gpu's resources,
@@ -130,9 +145,10 @@ pub(crate) fn run(
             GpuErrorKind::Device,
             format!("the GPU failed its first frame on {}", info.name),
         )));
-        drop(state);
-        drop(dev);
-        reply.send(GpuReply::Exited);
+        last_words(&reply, Vec::new(), move || {
+            drop(state);
+            drop(dev);
+        });
         return;
     }
     reply.send(GpuReply::Ready(info));
@@ -158,6 +174,13 @@ pub(crate) fn run(
             break;
         }
     }
+    let mut presenting: Vec<SurfaceId> = state
+        .targets
+        .iter()
+        .filter(|(_, t)| t.present.is_some())
+        .map(|(id, _)| *id)
+        .collect();
+    presenting.sort_unstable_by_key(|id| id.0);
     if dev.hung.load(Ordering::SeqCst) {
         // A hung queue: dropping the swapchains, the renderer or the
         // device would wait for it, so they are leaked (with the driver's
@@ -166,14 +189,7 @@ pub(crate) fn run(
         // what the driver made on its `wl_surface` (Mesa's explicit-sync
         // surface): the owners hear which, and give those surfaces a new
         // `wl_surface` rather than commit `wl_shm` on them.
-        let mut leaked: Vec<SurfaceId> = state
-            .targets
-            .iter()
-            .filter(|(_, t)| t.present.is_some())
-            .map(|(id, _)| *id)
-            .collect();
-        leaked.sort_unstable_by_key(|id| id.0);
-        reply.send(GpuReply::Leaked(leaked));
+        reply.send(GpuReply::Leaked(presenting));
         std::mem::forget(state);
         std::mem::forget(dev);
         reply.send(GpuReply::Exited);
@@ -181,9 +197,10 @@ pub(crate) fn run(
     }
     // Swapchains before their surfaces' owners hear anything, then the
     // renderer, the device and the instance.
-    drop(state);
-    drop(dev);
-    reply.send(GpuReply::Exited);
+    last_words(&reply, presenting, move || {
+        drop(state);
+        drop(dev);
+    });
 }
 
 /// A frame texture and what reads it back, for one size.
@@ -1641,6 +1658,31 @@ fn present_frame<C: Swapchain>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (review) A panic while the thread drops what it held is not its last
+    /// word: the main thread hears which surfaces to give up, and that the
+    /// thread is gone.
+    #[test]
+    fn a_thread_that_panics_as_it_ends_still_says_so() {
+        let (tx, rx) = mpsc::channel();
+        let reply = Reply {
+            tx: &tx,
+            waker: &|| {},
+        };
+        let ids = vec![SurfaceId(3), SurfaceId(7)];
+        last_words(&reply, ids.clone(), || panic!("a semaphore in use"));
+        last_words(&reply, ids, || {});
+        let heard: Vec<GpuReply> = rx.try_iter().collect();
+        assert!(
+            matches!(
+                &heard[..],
+                [GpuReply::Leaked(l), GpuReply::Exited, GpuReply::Exited]
+                    if l[..] == [SurfaceId(3), SurfaceId(7)]
+            ),
+            "{} replies",
+            heard.len()
+        );
+    }
 
     /// A swapchain that blocks like a FIFO one: `acquire` and `present`
     /// sleep. It notes when `present` came and whether the GPU had run
