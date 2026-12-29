@@ -1516,6 +1516,7 @@ impl Tray {
             }
             cx.ready();
             loop {
+                cx.room().await;
                 let entries = &mut host.entries;
                 let gone = std::future::poll_fn(|ctx| {
                     for (id, e) in entries.iter_mut() {

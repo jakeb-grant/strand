@@ -34,9 +34,10 @@ on change open_key { current?.activate() }
 on change clear_key { current?.dismiss() }
 on change clear_all_key { notifications.clear() }
 
-// One at a time: a new one sends the others to the list.
+// One at a time: a new one sends the others to the list. Of several that come
+// at once, only the last does.
 on notifications.received(n) {
-  if !notifications.dnd || n.urgency == critical {
+  if notifications.popups.last?.id == n.id {
     for p in notifications.popups { if p.id != n.id { p.expire() } }
   }
 }

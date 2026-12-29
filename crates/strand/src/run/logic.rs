@@ -48,6 +48,9 @@ pub struct Live {
     /// xdg-activation token for a press (`run::tokens`). `None`: no
     /// tokens (actions that raise an app go without one).
     pub tokens: Option<Tokens>,
+    /// (review) How many diffs the main thread has not applied yet, which
+    /// it counts off. `None` (tests with no such main): never behind.
+    pub drawn: Option<super::drawn::Drawn>,
 }
 
 /// (M5) The services' xdg-activation token source (`Live::tokens`).
@@ -184,6 +187,10 @@ pub fn logic(
     // loop.
     let mut focus = super::focus::Focus::new(ping.clone());
     let own_writes = live.own_writes;
+    let drawn = live.drawn;
+    if let Some(d) = &drawn {
+        d.wakes(ping.clone());
+    }
     // (M5) The request channel from the services thread, drained beside
     // the socket after each sleep; a call's send pings the loop awake.
     // The D-Bus front end (`strand_services::ipc_bus`, below) and
@@ -438,8 +445,13 @@ pub fn logic(
         shell.record_diff(&diff);
         shell.record_secret();
         let shaped = structural(&diff);
-        if !diff.is_empty() && out.send(diff).is_err() {
-            break;
+        if !diff.is_empty() {
+            if let Some(d) = &drawn {
+                d.sent();
+            }
+            if out.send(diff).is_err() {
+                break;
+            }
         }
         shell.after_step(&update);
         // (M6) A drawn file's source the step switched is watched now,
@@ -541,8 +553,10 @@ pub fn logic(
             .focus
             .reported(shell.inst.runtime(), &shell.host, shell.to_main.as_ref());
         // What the services sent while the loop slept, applied outside
-        // handlers (reports are not handler writes) before the next step.
+        // handlers (reports are not handler writes) before the next step;
+        // (review) not while main is far behind with what they changed.
         if let Some(r) = &shell.real
+            && !drawn.as_ref().is_some_and(|d| d.behind())
             && r.services.pump(shell.inst.runtime())
         {
             shell.pumped = true;

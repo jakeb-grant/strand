@@ -94,6 +94,12 @@ pub const PATH: &str = "/org/freedesktop/Notifications";
 /// past any history a person reads (mako keeps 5, dunst 20).
 pub const KEPT: usize = 1000;
 
+/// (review) How many `popups` are up at once: beyond it the oldest ends as if
+/// it had expired, and stays in `all`. More than any screen shows, and few
+/// enough that a shell may go through them for each that arrives (the usual
+/// `for p in notifications.popups { … }` in `on notifications.received`).
+pub const SHOWN: usize = 100;
+
 /// The most bytes of a `body` kept: what the text engine shapes
 /// (strand-text `MAX_TEXT_BYTES`). Like the other caps below, a bound on
 /// what one bus peer may make the shell hold (design.md: limits against
@@ -358,7 +364,8 @@ pub enum NotificationsAction {
 #[derive(Store, Clone, Debug, Default, PartialEq)]
 pub struct Notifications {
     /// The notifications to show now; each leaves when it expires or is
-    /// dismissed.
+    /// dismissed. At most 100: one more ends the oldest, which stays in
+    /// `all`.
     #[store(keyed)]
     pub popups: Vec<Notification>,
     /// Every notification kept, popups included, oldest first
@@ -1022,6 +1029,7 @@ impl Notifications {
             ids: ids.clone(),
         };
         loop {
+            cx.room().await;
             // `all` changed: saved a moment after the last change.
             let mut touched = false;
             tokio::select! {
@@ -1158,8 +1166,14 @@ impl Notifications {
                             }
                             // The popup ends; the notification stays open in
                             // `all` (closed once, when it leaves it).
+                            // (review) One that ended already changes nothing:
+                            // no copy of the lists is made to find that out.
                             NotificationsAction::Expire { item } => {
-                                cx.update(|s| s.popups.retain(|n| n.id != item.id))
+                                if cx.state().popups.iter().any(|n| n.id == item.id) {
+                                    cx.update(|s| s.popups.retain(|n| n.id != item.id))
+                                } else {
+                                    !cx.stopped()
+                                }
                             }
                             NotificationsAction::Dismiss { item } => {
                                 close(&mut cx, &conn, &ids, &mut kept, &mut history, item.id, Closed::Dismissed).await
@@ -1765,6 +1779,8 @@ fn received(
         arrive(&mut s.all, n.clone());
         if shown {
             arrive(&mut s.popups, n.clone());
+            let over = s.popups.len().saturating_sub(SHOWN);
+            s.popups.drain(..over);
         }
         s.count = s.all.len() as i64;
     });

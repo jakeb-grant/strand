@@ -1376,7 +1376,15 @@ impl<B: Backend> Core<B> {
             .is_some_and(|r| r.path.starts_with(p))
             || self.config_dirs.iter().any(|d| d.starts_with(p));
         self.pending.config |= config_below;
-        self.pending.trees |= self.trees.iter().any(|t| t.resolved.path.starts_with(p));
+        for t in &self.trees {
+            if t.resolved.path.starts_with(p) {
+                self.pending.trees = true;
+                // (review) What came with it is new to the caches: an app
+                // installed into the first `~/.local/share/applications`
+                // was not in the launcher until another one came.
+                self.pending.cache.insert(t.root.clone(), t.kind);
+            }
+        }
     }
 
     /// Forget the watch on `dir` and on every watched directory below it.

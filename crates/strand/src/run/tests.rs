@@ -601,6 +601,7 @@ fn a_report_is_mains_snapshot_with_logics_half() {
         socket: Some(socket.clone()),
         to_main: Some(to_main),
         tokens: None,
+        drawn: None,
         ..Live::default()
     };
     let (to_logic, from_main) = calloop::channel::channel();
@@ -1104,6 +1105,7 @@ fn check_warnings_reach_strand_watch_and_are_resolved() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -1271,6 +1273,7 @@ fn saves_reload_live_with_state_kept() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -1745,6 +1748,7 @@ fn spawn_live_on(
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -2708,6 +2712,7 @@ fn five_save_styles_land_on_a_cold_boot() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -3662,6 +3667,7 @@ fn main_thread_notices_reach_watchers_that_come_later() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -3733,6 +3739,7 @@ fn each_blur_box_says_where_it_is_and_why_it_fell_back() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -3846,6 +3853,7 @@ fn an_unavailable_gpu_is_a_notice_once() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -3957,6 +3965,7 @@ fn a_boot_kept_cell_reset_or_set_over_ipc_is_not_reported_kept() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -4151,6 +4160,7 @@ fn a_cell_kept_at_boot_reaches_the_event_sink_as_a_late_watcher_hears_it() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -5066,6 +5076,7 @@ fn a_reload_that_fixes_or_removes_a_service_takes_its_failure_away() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();
@@ -5167,6 +5178,7 @@ fn open_service_diagnostics_reach_watchers_that_come_later() {
         own_writes: None,
         to_main: None,
         tokens: None,
+        drawn: None,
     };
     let (to_logic, from_main) = calloop::channel::channel();
     let (tx, rx) = calloop::channel::channel::<SceneDiff>();

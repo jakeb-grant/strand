@@ -1072,6 +1072,98 @@ fn a_service_on_its_own_thread_speaks_the_same_protocol() {
     assert!(*NOTIFIED.lock().unwrap() > before, "told it stopped");
 }
 
+/// (review) What a loop that takes what programs send does between two.
+#[service(name = "held", schema = "service held { n: int }")]
+#[derive(Store, Clone, Debug, Default, PartialEq)]
+pub struct Held {
+    pub n: i64,
+}
+
+/// How many updates [`Held`] has sent.
+static HELD: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+impl Held {
+    async fn run(mut cx: Cx<Self>) -> Result<(), ServiceError> {
+        cx.ready();
+        for i in 1..=1000 {
+            cx.room().await;
+            cx.update(|t| t.n = i);
+            HELD.store(i, std::sync::atomic::Ordering::SeqCst);
+        }
+        while cx.recv().await.is_some() {}
+        Ok(())
+    }
+}
+
+/// (review) A service that waits for room sends no more than 64 or so
+/// updates ahead of the shell, and all of them in the end.
+#[test]
+fn a_service_waits_for_the_shell_to_catch_up() {
+    let rt = Runtime::new();
+    let (s, _woken) = services(&rt);
+    let h = s.register::<Held>(&rt);
+    h.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+    let sent = || HELD.load(std::sync::atomic::Ordering::SeqCst);
+    let at = std::time::Instant::now();
+    while sent() < 65 && at.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    let applied = h.cells().n.get_untracked(&rt).unwrap();
+    assert_eq!(sent(), applied + 65, "one past 64, then it waits");
+    until(&rt, &s, "the rest", || {
+        h.cells().n.get_untracked(&rt) == Ok(1000)
+    });
+    s.shutdown();
+}
+
+/// (review) A service told more, faster, than a shell takes.
+#[service(name = "flooded", schema = "service flooded { n: int }", thread)]
+#[derive(Store, Clone, Debug, Default, PartialEq)]
+pub struct Flooded {
+    pub n: i64,
+}
+
+impl Flooded {
+    fn run(mut cx: Cx<Self>) -> Result<(), ServiceError> {
+        cx.ready();
+        for _ in 0..1500 {
+            cx.update(|t| t.n += 1);
+        }
+        while cx.blocking_recv().is_some() {}
+        Ok(())
+    }
+}
+
+/// (review) A flood of reports is taken a part at a time, the loop woken for
+/// the rest: until its end the shell took no input and drew nothing.
+#[test]
+fn a_flood_of_reports_does_not_hold_the_loop() {
+    let rt = Runtime::new();
+    let (s, woken) = services(&rt);
+    let f = s.register::<Flooded>(&rt);
+    // Each report takes the shell a while.
+    s.tap(Some(Box::new(|_| {
+        std::thread::sleep(Duration::from_millis(2))
+    })));
+    f.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+    std::thread::sleep(Duration::from_millis(200));
+    let before = *woken.lock().unwrap();
+    let at = std::time::Instant::now();
+    assert!(s.pump(&rt));
+    let held = at.elapsed();
+    let n = f.cells().n.get_untracked(&rt).unwrap();
+    assert!(n < 1500, "all in one go, {held:?}");
+    assert!(*woken.lock().unwrap() > before, "woken for the rest");
+    s.tap(None);
+    until(&rt, &s, "the rest", || {
+        f.cells().n.get_untracked(&rt) == Ok(1500)
+    });
+    s.shutdown();
+}
+
 #[test]
 fn errors_from_a_body_end_the_run_and_a_reader_restarts_it() {
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());

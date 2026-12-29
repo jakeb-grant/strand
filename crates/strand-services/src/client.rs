@@ -784,6 +784,12 @@ fn poke(notify: &Notify) {
     }
 }
 
+/// (review) How long one service's reports are taken before the shell goes on
+/// with its input, its frames and the other services. A program that sends
+/// faster than they are taken (a flood of notifications, a player that never
+/// stops telling its title) held the shell until it ended.
+const PUMP: Duration = Duration::from_millis(25);
+
 /// Told of every keyed change and event applied.
 pub type Observer = Box<dyn Fn(&Runtime, &Applied)>;
 
@@ -1783,9 +1789,11 @@ impl<S: Service> ClientInner<S> {
         );
     }
 
-    /// Applies every envelope the run has sent.
+    /// Applies the envelopes the run has sent: all, or as many as
+    /// [`PUMP`] takes, and the loop is woken for the rest.
     fn pump_envelopes(&self, rt: &Runtime) -> bool {
         let mut any = self.settle_ready(rt);
+        let from = Instant::now();
         // The updates applied in this pump, told to the run only as the
         // pump ends ([`Cx::applied`]): what the run sends on hearing of
         // them is then applied in a later pump, never in this one.
@@ -1798,6 +1806,13 @@ impl<S: Service> ClientInner<S> {
             }
         };
         loop {
+            if applied > 0 && from.elapsed() > PUMP {
+                told(applied);
+                if let Some(reg) = self.reg.upgrade() {
+                    reg.wake.wake();
+                }
+                return any;
+            }
             let next = match self.run.borrow().as_ref() {
                 Some(run) => run.rx.try_recv(),
                 None => return any,

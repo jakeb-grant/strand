@@ -118,6 +118,9 @@ impl<P> Out<P> {
     }
 }
 
+/// (review) How many updates may wait for the logic thread ([`Cx::room`]).
+const BEHIND: u64 = 64;
+
 /// A callback a service on its own thread sets to be told a message is
 /// waiting ([`Cx::set_notify`]).
 pub(crate) type Notify = Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>;
@@ -338,6 +341,21 @@ impl<S: Service> Cx<S> {
         let sent = self.sent;
         async move {
             let _ = rx.wait_for(|n| *n >= sent).await;
+        }
+    }
+
+    /// (review) Waits, once more than [`BEHIND`] updates are not applied
+    /// yet, until the logic thread has applied them all; at once
+    /// otherwise. A loop that takes what programs send awaits it before it
+    /// takes the next: one that sends faster than the shell applies then
+    /// waits in its own queue, where every report in ours was memory.
+    pub fn room(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
+        let behind = self.sent.saturating_sub(*self.out.applied.borrow()) > BEHIND;
+        let applied = behind.then(|| self.applied());
+        async move {
+            if let Some(applied) = applied {
+                applied.await;
+            }
         }
     }
 

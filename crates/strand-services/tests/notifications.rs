@@ -882,15 +882,18 @@ fn history_is_bounded_and_lying_pictures_are_refused() {
     for i in 0..HISTORY + 10 {
         last = notify(&tokio, &conn, 0, &format!("n{i}"), &[], HashMap::new(), -1);
     }
-    until(&rt, &s, "the last one", || {
+    // It arrives, and the oldest close in the update after.
+    until(&rt, &s, "the last one, and the oldest gone", || {
         popups(&b, &rt)
             .last()
             .is_some_and(|n| n.id == i64::from(last))
+            && b.notifications.cells().count.get_untracked(&rt) == Ok(HISTORY as i64)
     });
-    assert_eq!(
-        b.notifications.cells().count.get_untracked(&rt),
-        Ok(HISTORY as i64)
-    );
+    // (review) Of them the newest 100 are up: a shell goes through the popups
+    // for each that arrives.
+    let up = popups(&b, &rt);
+    assert_eq!(up.len(), 100);
+    assert_eq!(up[0].id, i64::from(last) - 99);
     wait_heard(&heard, &format!("Closed {lied} 1"));
     wait_heard(&heard, &format!("Closed {pictured} 1"));
     let expired = heard

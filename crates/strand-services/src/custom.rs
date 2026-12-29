@@ -1517,6 +1517,7 @@ async fn run_dbus(
             cx.unready();
         }
         loop {
+            cx.room().await;
             tokio::select! {
                 ev = daemon.next() => match ev {
                     None => return Err(ServiceError("the bus connection ended".into())),

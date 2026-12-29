@@ -709,6 +709,29 @@ fn cache_trees_report_unhashed_paths() {
     assert_eq!(b.changes[0].kind, ChangeKind::Removed);
 }
 
+/// (review) A tree that is not there yet comes with files in it, as the first
+/// `~/.local/share/applications` does with the first app installed: the
+/// tree itself is reported, or what lists it goes on with nothing.
+#[test]
+fn a_cache_tree_that_comes_with_its_files_is_reported() {
+    let fx = fixture();
+    let apps = fx.base.join("share/applications");
+    fx.watcher.watch_tree(&apps, 2, CacheKind::Apps).unwrap();
+    let made = fx.base.join("made/applications");
+    fs::create_dir_all(&made).unwrap();
+    fs::write(made.join("foot.desktop"), "[Desktop Entry]").unwrap();
+    fs::rename(fx.base.join("made"), fx.base.join("share")).unwrap();
+    let b = one_batch(&fx);
+    let cache = Role::Cache(CacheKind::Apps);
+    assert!(
+        b.changes.iter().any(|c| c.path == apps && c.role == cache),
+        "{b:#?}"
+    );
+    fs::write(apps.join("later.desktop"), "[Desktop Entry]").unwrap();
+    let b = one_batch(&fx);
+    assert_eq!(b.changes[0].path, apps.join("later.desktop"));
+}
+
 // --- Rescans and polling -------------------------------------------------------
 
 #[test]

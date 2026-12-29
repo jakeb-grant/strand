@@ -263,6 +263,8 @@ Tools:
 - Suspend in the Desktop and Island examples locks the screen first.
 - Strand ends within ten seconds of being told to when the config is on a
   network folder that has gone.
+- The launcher shows an app installed into an applications folder that
+  was not there when Strand started.
 - What was under the pointer no longer stays hovered when the mouse is
   unplugged.
 - Every command of an action failed when Strand was started by a program
@@ -335,6 +337,10 @@ Tools:
   media player's names and texts up to 16 KB. A menu without an end or
   an icon name of thousands of dashes could make the shell hold more
   than half a gigabyte.
+- A program that sends thousands of notifications at once, or a media
+  player that never stops changing its title, no longer freezes the
+  shell or fills its memory. `notifications.popups` holds at most 100,
+  and `notifications.all` the rest.
 - On the login screen, a click on an error of the greeter's config no
   longer opens an editor.
 - A PipeWire node with malformed volume properties, or an error message

@@ -3154,7 +3154,8 @@ new program with the running one.
   buttons, never as popups; a sender's `transient` notifications are
   never kept). `notifications.remember = false` erases it at once and
   stays off. `all` keeps at most 1000 notifications and 16 MiB of their
-  text (beyond either the oldest closes as expired), and the history
+  text (beyond either the oldest closes as expired), `popups` at most
+  100 (one more ends the oldest there, kept in `all`), and the history
   file about 16 MiB (one past 17 MiB is not read). What a sender sends is
   cut as it arrives, at a character boundary: a body to 64 KiB, a
   summary and app name to 1 KiB, the icon and text hints to 1 KiB, each

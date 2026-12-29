@@ -1051,7 +1051,8 @@ provisional service tray {
 /// name, and says so clearly if another daemon (dunst, mako) has it.
 provisional service notifications {
   /// The notifications to show now; each leaves when it expires or is
-  /// dismissed.
+  /// dismissed. At most 100: one more ends the oldest, which stays in
+  /// `all`.
   popups: [Notification]
   /// Every notification kept, popups included.
   all: [Notification]

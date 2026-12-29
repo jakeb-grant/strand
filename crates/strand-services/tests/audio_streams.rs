@@ -19,6 +19,9 @@ use strand_core::Runtime;
 use strand_services::audio::{self, AudioStore, AudioStream, LevelTarget, StreamDirection};
 use strand_services::{Builtin, Buses, Cells, Data, Services, Step, Store, ToData};
 
+/// Which PipeWire the service talks to is one setting of the process.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Pump until `cond` holds (10 s at most).
 fn until(rt: &Runtime, s: &Services, what: &str, mut cond: impl FnMut() -> bool) {
     strand_test_support::wait::until(
@@ -50,6 +53,7 @@ fn stream(b: &Builtin, rt: &Runtime, app: &str) -> Option<AudioStream> {
 
 #[test]
 fn streams_are_listed_while_read_and_written() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let Some(pw) = PipeWire::start("streams_are_listed_while_read_and_written") else {
         return;
     };
@@ -278,6 +282,7 @@ fn streams_are_listed_while_read_and_written() {
 /// the devices are still followed after it.
 #[test]
 fn an_error_that_is_no_text_does_not_end_the_shell() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let Some(pw) = PipeWire::start("an_error_that_is_no_text_does_not_end_the_shell") else {
         return;
     };

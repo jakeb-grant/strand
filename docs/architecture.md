@@ -646,6 +646,13 @@ name them.
   there.
 - Logic names nodes, never surfaces: a `SurfaceId` is main's and a root
   may show on several, so no logic→main message carries one.
+- (review) Queues between the threads that a program's reports fill have
+  a bound. `Services::pump` takes one service's reports for 25 ms at
+  most and wakes the loop for the rest; logic pumps nothing while more
+  than 32 diffs wait for main (`run/drawn.rs`, `Live::drawn`); and a
+  service that takes what programs send awaits `Cx::room` before the
+  next, which waits while more than 64 of its updates are not applied.
+  Input, requests and frames go on meanwhile.
 
 **`strand-compiler` `Instance` inspection** (read-only, never read by
 evaluation; `instantiate/inspect.rs`): `identity(node)`,

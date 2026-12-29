@@ -378,7 +378,7 @@ and how to stop it, and the shell takes the name once it is free.
 
 | Field | Type | |
 | --- | --- | --- |
-| `popups` | `[Notification]` | The notifications to show now; each leaves when it expires or is dismissed. |
+| `popups` | `[Notification]` | The notifications to show now; each leaves when it expires or is dismissed. At most 100: one more ends the oldest, which stays in `all`. |
 | `all` | `[Notification]` | Every notification kept, popups included, oldest first (`notifications.all.reverse()` for newest first): the newest 1,000 (older ones close as expired), remembered across restarts while `remember` is on. |
 | `count` | `int` | How many notifications are kept. |
 | `dnd` | `bool rw` | Do not disturb: new notifications that are not critical skip the popups (they are kept in `all`, and `received` still fires). Writable. |

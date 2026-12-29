@@ -341,6 +341,10 @@ struct Player {
     pending: Option<Props>,
     /// Property reads in flight.
     reading: u32,
+    /// (review) Questions its signals asked, in flight ([`READS`] at most).
+    asks: u32,
+    /// (review) What its signals asked past those, as one question.
+    held: Option<Ask>,
     /// Which position question is the latest (a seek or a newer question
     /// makes an older answer stale).
     asked: u64,
@@ -966,6 +970,44 @@ impl Players {
         })
     }
 
+    /// (review) `ask`, which a signal of `name` asks: to ask now, or `None`
+    /// when [`READS`] are in flight, kept with what waits already until an
+    /// answer is in ([`Players::next`]).
+    fn ask(&mut self, name: &str, ask: Ask) -> Option<Ask> {
+        let p = self.by_name.get_mut(name)?;
+        if p.asks < READS {
+            p.asks += 1;
+            return Some(Ask {
+                counted: true,
+                ..ask
+            });
+        }
+        let held = p.held.get_or_insert_with(Ask::default);
+        if held.props && ask.props {
+            // One read answers both.
+            p.reading = p.reading.saturating_sub(1);
+        }
+        *held = Ask {
+            root: ask.root.or(held.root),
+            props: ask.props || held.props,
+            position: ask.position.or(held.position),
+            asked: ask.asked,
+            counted: true,
+        };
+        None
+    }
+
+    /// (review) A counted question of `name` (owned by `owner`) is
+    /// answered: what waited, to ask now.
+    fn next(&mut self, name: &str, owner: &str) -> Option<Ask> {
+        let p = self.by_name.get_mut(name).filter(|p| p.owner == owner)?;
+        let held = p.held.take();
+        if held.is_none() {
+            p.asks = p.asks.saturating_sub(1);
+        }
+        held
+    }
+
     fn by_owner(&mut self, owner: &str) -> Option<(&String, &mut Player)> {
         self.by_name.iter_mut().find(|(_, p)| p.owner == owner)
     }
@@ -1058,6 +1100,8 @@ struct Read {
     /// The player's latest position question when this was asked (a newer
     /// one, or a seek, means a newer position fix may stand).
     asked: u64,
+    /// (review) [`Ask::counted`].
+    counted: bool,
     /// (player-raise-seek) The root question's number and its answer.
     root: Option<(u64, zbus::Result<Props>)>,
     props: Option<zbus::Result<Props>>,
@@ -1075,7 +1119,16 @@ struct Ask {
     position: Option<u64>,
     /// The player's latest position question as this is asked.
     asked: u64,
+    /// (review) Asked by a signal ([`Players::ask`]), counted until its
+    /// answer is in.
+    counted: bool,
 }
+
+/// (review) How many questions a player's signals ask it at once. Past
+/// them the rest wait as one: a player that signals faster than it
+/// answers would have a question waiting for every signal, over a
+/// gigabyte of them in seconds.
+const READS: u32 = 4;
 
 /// Every property of `name`'s `iface` that is read here.
 async fn all(conn: &zbus::Connection, name: &str, iface: &str) -> zbus::Result<Props> {
@@ -1110,6 +1163,7 @@ async fn read(conn: zbus::Connection, name: String, owner: String, ask: Ask) -> 
         name,
         owner,
         asked: ask.asked,
+        counted: ask.counted,
         root,
         props,
         position,
@@ -1446,6 +1500,7 @@ fn arrived(
         props: true,
         position: Some(1),
         asked: 1,
+        counted: false,
     };
     let conn = conn.clone();
     tasks.spawn(async move { Some(read(conn, name, owner, ask).await) });
@@ -1551,6 +1606,7 @@ impl Media {
         }
         cx.ready();
         loop {
+            cx.room().await;
             if looking.is_none() {
                 let names = players.to_link(std::mem::take(&mut relook));
                 if !names.is_empty() {
@@ -1580,7 +1636,17 @@ impl Media {
             };
             let changed = tokio::select! {
                 Some(done) = tasks.join_next(), if !tasks.is_empty() => match done {
-                    Ok(Some(r)) => players.answer(r, Instant::now()),
+                    Ok(Some(r)) => {
+                        let from = r.counted.then(|| (r.name.clone(), r.owner.clone()));
+                        let changed = players.answer(r, Instant::now());
+                        if let Some((name, owner)) = from
+                            && let Some(ask) = players.next(&name, &owner)
+                        {
+                            let conn = conn.clone();
+                            tasks.spawn(async move { Some(read(conn, name, owner, ask).await) });
+                        }
+                        changed
+                    }
                     _ => false,
                 },
                 Some(done) = sets.join_next(), if !sets.is_empty() => match done {
@@ -1857,15 +1923,19 @@ fn signal(
         let Some(ask) = players.root_changed(&name, c.changed, &c.invalidated) else {
             return false;
         };
-        let conn = conn.clone();
-        tasks.spawn(async move { Some(read(conn, name, owner, ask).await) });
+        if let Some(ask) = players.ask(&name, ask) {
+            let conn = conn.clone();
+            tasks.spawn(async move { Some(read(conn, name, owner, ask).await) });
+        }
         return true;
     }
     if c.iface != PLAYER {
         return false;
     }
     let ask = players.changed(&name, c.changed, &c.invalidated, Instant::now());
-    if ask.props || ask.position.is_some() {
+    if (ask.props || ask.position.is_some())
+        && let Some(ask) = players.ask(&name, ask)
+    {
         let conn = conn.clone();
         tasks.spawn(async move { Some(read(conn, name, owner, ask).await) });
     }
@@ -2074,6 +2144,7 @@ mod tests {
             name: "org.mpris.MediaPlayer2.p".into(),
             owner: ":1.5".into(),
             asked: 0,
+            counted: false,
             root: None,
             props: Some(Ok(props)),
             position: None,
@@ -2180,6 +2251,7 @@ mod tests {
             name: P.into(),
             owner: p.owner.clone(),
             asked: 2,
+            counted: false,
             root: None,
             props: None,
             position: Some((2, Some(Duration::from_millis(1500)), t2)),
@@ -2334,6 +2406,42 @@ mod tests {
         assert_eq!(players.state(t2).elapsed, Duration::from_secs(122));
     }
 
+    /// (review) A player that signals faster than it answers is asked
+    /// four questions at once and one more for all the rest, whose answer
+    /// is the last word.
+    #[test]
+    fn a_player_that_signals_without_end_is_asked_a_few_questions() {
+        let t0 = Instant::now();
+        let mut players = playing(track_a(), t0);
+        let mut asked = Vec::new();
+        for _ in 0..1000 {
+            let ask = players.changed(P, Props::new(), &["Metadata".to_string()], t0);
+            asked.extend(players.ask(P, ask));
+        }
+        assert_eq!(asked.len(), 4);
+        let owner = players.by_name[P].owner.clone();
+        assert_eq!(players.by_name[P].reading, 5, "and the one that waits");
+        for ask in asked {
+            players.answer(whole_read(ask.asked, track_a(), None), t0);
+            let next = players.next(P, &owner);
+            assert_eq!(next.is_some(), ask.asked == 2, "{next:?}");
+            if let Some(n) = next {
+                assert_eq!((n.props, n.position, n.asked), (true, Some(1001), 1001));
+            }
+        }
+        // The one that waited, asked now.
+        players.answer(whole_read(1001, track_b(), None), t0);
+        assert!(players.next(P, &owner).is_none());
+        let p = &players.by_name[P];
+        assert_eq!((p.asks, p.reading, p.pending.is_none()), (0, 0, true));
+        assert_eq!(players.state(t0).title.as_deref(), Some("Second"));
+        // Another owner's answer is not counted off.
+        let ask = players.changed(P, status("Paused"), &[], t0);
+        assert!(players.ask(P, ask).is_some());
+        assert!(players.next(P, ":9.9").is_none());
+        assert_eq!(players.by_name[P].asks, 1);
+    }
+
     /// A position fix newer than an invalidated `Metadata`'s whole read
     /// (a seek, or a later question's answer landing first) stands when
     /// that read lands naming another track; a later question still in
@@ -2353,6 +2461,7 @@ mod tests {
             name: P.into(),
             owner: ":1.5".into(),
             asked,
+            counted: false,
             root: None,
             props: None,
             position: Some((asked, Some(pos), at)),
@@ -2428,6 +2537,7 @@ mod tests {
             name: P.into(),
             owner: ":1.5".into(),
             asked,
+            counted: false,
             root: None,
             props: Some(Ok(props)),
             position,
@@ -2465,6 +2575,7 @@ mod tests {
             name: P.into(),
             owner: ":1.5".into(),
             asked: ask.asked,
+            counted: false,
             root: None,
             props: None,
             position: Some((ask.position.unwrap(), Some(Duration::from_secs(3)), t2)),
@@ -2475,6 +2586,7 @@ mod tests {
             owner: ":1.5".into(),
             // Asked before the track change (question 2).
             asked: 1,
+            counted: false,
             root: None,
             props: Some(Ok(Props::from([
                 (
@@ -2684,6 +2796,7 @@ mod tests {
             name: P.into(),
             owner: ":1.5".into(),
             asked: 1,
+            counted: false,
             root: None,
             props: Some(Ok(before)),
             position: None,
@@ -2745,6 +2858,7 @@ mod tests {
                 name: P.into(),
                 owner: ":1.5".into(),
                 asked,
+                counted: false,
                 root: None,
                 props: Some(Ok(props)),
                 position: None,
@@ -2876,6 +2990,7 @@ mod tests {
             name: P.into(),
             owner: ":1.5".into(),
             asked: 1,
+            counted: false,
             root: Some((
                 asked,
                 Ok(entries

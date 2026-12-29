@@ -78,6 +78,7 @@ use crate::overlay::{self, Click, Overlay};
 use crate::system;
 use strand_watch::{CacheKind, Role};
 
+mod drawn;
 mod exec;
 pub(crate) mod feeds;
 mod focus;
@@ -781,6 +782,7 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
     if nothing_to_run(&boot) {
         log::warn!("{}: nothing to run yet: no .strand file", dir.display());
     }
+    let drawn = drawn::Drawn::default();
     let mut live = Live {
         worker: Some(worker_rx),
         jobs: Some(compiler.jobs()),
@@ -792,6 +794,7 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
         own_writes: compiler.own_write_hook(),
         to_main: None,
         tokens: None,
+        drawn: Some(drawn.clone()),
     };
     let (ping, ping_source) = calloop::ping::make_ping()?;
     let wake = ping.clone();
@@ -1014,7 +1017,8 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
                 if structural(&diff) {
                     shape.set(true);
                 }
-                apply(state, diff)
+                apply(state, diff);
+                drawn.took();
             }
             Event::Closed => flag.set(true),
         })
