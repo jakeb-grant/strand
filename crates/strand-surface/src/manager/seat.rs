@@ -737,6 +737,7 @@ impl<H: SurfaceHost + 'static> KeyboardHandler for State<H> {
     ) {
         if let Some(id) = self.keyboard_target(surface) {
             self.focus_keyboard = Some(keyboard.id());
+            (self.turned_back, self.returning) = (None, None);
             log::trace!("keyboard enter {id:?} (grab focus {:?})", self.grab_focus);
             // The keyboard went to a surface of another tree: the one it
             // left hears so first. Of the same tree, it never left.

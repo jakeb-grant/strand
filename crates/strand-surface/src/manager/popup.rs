@@ -619,11 +619,21 @@ impl<H: SurfaceHost + 'static> State<H> {
         if on == self.grab_keyboard.contains_key(&id) {
             return false;
         }
-        // (final-review) Not one the keyboard is leaving
-        // ([`State::held_leave`]): a menu that replaces another at a quick
-        // click was made with the keyboard on its way out, and closed with it.
+        // (final-review) Not one the keyboard is leaving: a menu that
+        // replaces another at a quick click was made with it on its way out,
+        // and closed with it. The leave may be held ([`State::held_leave`]),
+        // or, at a click shorter than the compositor takes to send it (a tap
+        // on a touchpad may be no time at all), still to come
+        // ([`State::turned_back`]).
+        let recent = |m: Option<(SurfaceId, Instant)>| {
+            m.is_some_and(|(s, at)| s == id && at.elapsed() < KEYBOARD_WAIT)
+        };
+        let lent = recent(self.turned_back);
         let focused = self.held_leave.is_none()
+            && !lent
             && self.keyboard_focus.and_then(|f| self.root_layer(f)) == Some(id);
+        // Its own, on its way back from the last menu.
+        let returning = !lent && recent(self.returning);
         let Some(s) = self.surfaces.get_mut(&id) else {
             return false;
         };
@@ -638,18 +648,19 @@ impl<H: SurfaceHost + 'static> State<H> {
             // choice made in its menu.
             let ask = match s.config.keyboard {
                 Keyboard::Exclusive => false,
-                Keyboard::OnDemand => !focused,
+                Keyboard::OnDemand => !focused && !returning,
                 Keyboard::None => true,
             };
             self.grab_keyboard.insert(id, ask);
             if !ask {
-                return false;
+                return s.config.keyboard == Keyboard::OnDemand && !focused;
             }
             Keyboard::Exclusive
         } else {
             if self.grab_keyboard.remove(&id) != Some(true) {
                 return false;
             }
+            self.turned_back = Some((id, Instant::now()));
             s.config.keyboard
         };
         layer.set_keyboard_interactivity(match k {

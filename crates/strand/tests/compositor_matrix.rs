@@ -2863,7 +2863,7 @@ fn a_menu_opened_by_a_click_stays_and_takes_keys() {
 /// (final-review) A panel's two menus, on every compositor of the matrix: a
 /// quick click on the second one's button as the first is open leaves the
 /// second open (niri was still taking the keyboard from the first, which
-/// closed it), and a choice made in it closes the menu and not the panel (a
+/// closed it; at 1 ms it has not begun to), and a choice made in it closes the menu and not the panel (a
 /// panel with no `keyboard:` of its own lost the one it had for the menu).
 #[test]
 fn a_panels_menus_take_turns_and_leave_it_open() {
@@ -2902,7 +2902,7 @@ fn a_panels_menus_take_turns_and_leave_it_open() {
         let (_, _, w, h) = c.layout;
         c.pointer.motion(first.0 + 5, first.1, w, h);
         std::thread::sleep(Duration::from_millis(300));
-        for held in [5, 25, 45] {
+        for held in [1, 8, 45] {
             c.click(first);
             c.middle_of("the first menu", [0x30, 0x50, 0xe0]);
             c.stays("menu.a", "true");

@@ -1013,6 +1013,16 @@ pub struct State<H: SurfaceHost + 'static> {
     /// [`HELD_LEAVE`], makes it a real focus loss, told then
     /// ([`State::keyboard_left`]).
     held_leave: Option<(SurfaceId, RegistrationToken)>,
+    /// (final-review) The layer surface last given back its own keyboard
+    /// interactivity as a menu of it closed, and when: a leave the
+    /// compositor owes it for that may still be on its way, so until an
+    /// enter, or until [`KEYBOARD_WAIT`] is over, the focus known of it is
+    /// not relied on.
+    turned_back: Option<(SurfaceId, Instant)>,
+    /// (final-review) The layer surface under a popup that was destroyed
+    /// with the keyboard, and when: the compositor gives it back to that
+    /// surface, an enter that is still on its way.
+    returning: Option<(SurfaceId, Instant)>,
     /// The grabbing popup keys go to while its layer surface has keyboard
     /// focus (told a `KeyboardEnter` of its own).
     grab_focus: Option<SurfaceId>,
@@ -1294,6 +1304,8 @@ impl<H: SurfaceHost + 'static> SurfaceManager<H> {
             opening: BTreeMap::new(),
             opening_timer: None,
             held_leave: None,
+            turned_back: None,
+            returning: None,
             grab_focus: None,
             dismissed: BTreeSet::new(),
             popup_cause: HashMap::new(),

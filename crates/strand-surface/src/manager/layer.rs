@@ -319,6 +319,11 @@ impl<H: SurfaceHost + 'static> State<H> {
         }
         if self.keyboard_focus == Some(id) {
             self.keyboard_focus = None;
+            self.returning = s
+                .role
+                .popup_parent()
+                .and_then(|p| self.root_layer(p))
+                .map(|root| (root, Instant::now()));
             // A compositor may skip the leave for a destroyed surface:
             // the release would then never reach us.
             self.stop_repeat();

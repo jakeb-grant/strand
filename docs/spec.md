@@ -298,8 +298,9 @@ monitor, the keyboard always).
 - **`open:`** says whether a surface is shown. Bound two-way
   (`open: <-> open`), Escape, a click away and focus loss write `false`
   (on a `window`, only the compositor's close and `w.close()`, below).
-  A panel with `keyboard: none` has no focus to lose: a menu that closes
-  in it leaves it open.
+  A panel with `keyboard: none` has no focus to lose, and hears neither
+  Escape nor a click on a window: a menu that closes in it leaves it
+  open, and its own handlers close it.
   A click on the surface's own buffer where it takes no input (beside a
   panel's box on the output it is stretched across) is a click away.
   A press on another of the shell's own surfaces is one too, except on

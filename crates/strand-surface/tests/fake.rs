@@ -1029,8 +1029,11 @@ fn a_keyboard_moving_onto_a_popup_leaves_nothing() {
         .start();
     let mut mgr = manager(&fake);
     for (node, name) in [(BAR, "Top"), (OTHER, "Other")] {
+        // It has the keyboard of its own.
+        let mut spec = common::bar_spec(name, 36.0);
+        spec.keyboard = strand_scene::Keyboard::OnDemand;
         mgr.state_mut()
-            .apply_surface_change(node, SurfaceChange::Created(common::bar_spec(name, 36.0)));
+            .apply_surface_change(node, SurfaceChange::Created(spec));
         let ok = mgr
             .dispatch_until(WAIT, |s| {
                 s.surfaces_of(node)
@@ -1899,9 +1902,18 @@ fn a_menu_opens_once_the_keyboard_is_there() {
     common::pump(&mut mgr, Duration::from_millis(50));
     assert_eq!(grabs(), 1, "{:?}", fake.popup_log());
 
-    // The keyboard is there: made at once.
+    // Turned back as the menu closed, its leave still to come (a click on
+    // the next one's button, let go of at once): waited for all the same.
+    // Made at once, that leave closed it.
+    assert_eq!(mgr.state().keyboard_focus(), Some(panel));
     set(&mut mgr, true, false);
-    assert!(made(&mgr), "nothing to wait for");
+    assert!(!made(&mgr), "made before the keyboard left");
+    fake.cmd(Cmd::KeyboardLeave);
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| !s.surfaces_of(MENU).is_empty())
+        .unwrap();
+    assert!(ok, "made once it is back");
     set(&mut mgr, false, false);
 
     // It never comes: made all the same.
@@ -1937,8 +1949,90 @@ fn a_menu_opens_once_the_keyboard_is_there() {
     assert!(ok, "made with the keyboard");
 }
 
-/// A menu of the panel [`seated`] shows, opened by a click on it.
-fn menu_by_click(fake: &Fake, mgr: &mut SurfaceManager<TestHost>, node: NodeId) -> SurfaceId {
+/// (final-review) So does the next menu of an `on_demand` panel that had
+/// the keyboard for the last one alone, opened before the leave the
+/// compositor may owe it (labwc, at a tap on a touchpad). Once none came,
+/// the panel has it, and a menu waits for nothing.
+#[test]
+fn a_menu_waits_for_a_leave_an_on_demand_panel_is_owed() {
+    let (fake, mut mgr, panel) = seated(false, true);
+    let mut spec = layer_spec(NodeKind::Panel, "Dash", "top_right", 400.0, 300.0);
+    spec.keyboard = strand_scene::Keyboard::OnDemand;
+    let change = SurfaceChange::Updated {
+        spec,
+        recreate: false,
+    };
+    mgr.state_mut().apply_surface_change(PANEL, change);
+    let close = |mgr: &mut SurfaceManager<TestHost>, node| {
+        mgr.state_mut()
+            .apply_surface_change(node, SurfaceChange::Removed);
+    };
+    let [first, second, third] = [8, 9, 10].map(|i| NodeId::new(i, 0));
+
+    // Made `exclusive` for the first, which brings the keyboard.
+    let (_, at_once) = menu_by_click(&fake, &mut mgr, first);
+    assert!(!at_once, "made without the keyboard");
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel))
+        .unwrap();
+    assert!(ok, "the keyboard came");
+    // Just turned back, a leave may be on its way.
+    close(&mut mgr, first);
+    let (_, at_once) = menu_by_click(&fake, &mut mgr, second);
+    assert!(!at_once, "made with a leave owed");
+    // None came: the keyboard is the panel's.
+    close(&mut mgr, second);
+    common::pump(&mut mgr, Duration::from_millis(250));
+    let (_, at_once) = menu_by_click(&fake, &mut mgr, third);
+    assert!(at_once, "nothing to wait for");
+}
+
+/// (final-review) A menu closed with the keyboard on it gives it back to an
+/// `on_demand` panel a moment later. The next menu, opened before, waits for
+/// that and asks for nothing: made `exclusive` for it and turned back, the
+/// panel lost the keyboard at the choice made there, and closed (labwc).
+#[test]
+fn a_menu_waits_for_the_keyboard_the_last_one_gives_back() {
+    let (fake, mut mgr, panel) = seated(false, true);
+    let mut spec = layer_spec(NodeKind::Panel, "Dash", "top_right", 400.0, 300.0);
+    spec.keyboard = strand_scene::Keyboard::OnDemand;
+    let change = SurfaceChange::Updated {
+        spec,
+        recreate: false,
+    };
+    mgr.state_mut().apply_surface_change(PANEL, change);
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel))
+        .unwrap();
+    assert!(ok, "the panel has the keyboard");
+    let before = fake.layer("strand-Dash")[0].keyboard_asks.len();
+    let (menu, at_once) = menu_by_click(&fake, &mut mgr, NodeId::new(8, 0));
+    assert!(at_once, "nothing to wait for");
+    // Its grab reaches the compositor.
+    common::pump(&mut mgr, Duration::from_millis(50));
+    fake.cmd(Cmd::KeyboardToPopup);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(menu))
+        .unwrap();
+    assert!(ok, "the menu has it");
+    mgr.state_mut()
+        .apply_surface_change(NodeId::new(8, 0), SurfaceChange::Removed);
+    let (_, at_once) = menu_by_click(&fake, &mut mgr, NodeId::new(9, 0));
+    assert!(!at_once, "made before the keyboard is back");
+    common::pump(&mut mgr, Duration::from_millis(50));
+    let asked = &fake.layer("strand-Dash")[0].keyboard_asks[before..];
+    assert_eq!(asked, [] as [u32; 0]);
+}
+
+/// A menu of the panel [`seated`] shows, opened by a click on it, and
+/// whether it was made without waiting for the keyboard.
+fn menu_by_click(
+    fake: &Fake,
+    mgr: &mut SurfaceManager<TestHost>,
+    node: NodeId,
+) -> (SurfaceId, bool) {
     use strand_scene::{LogicalRect, SurfaceSpec};
     let mut spec = SurfaceSpec::resolve(NodeKind::Popup, |_| None::<&strand_scene::PropValue>);
     spec.name = Some("Menu".into());
@@ -1951,11 +2045,12 @@ fn menu_by_click(fake: &Fake, mgr: &mut SurfaceManager<TestHost>, node: NodeId) 
     mgr.state_mut().set_popup_cause(node, Some(serial));
     mgr.state_mut()
         .apply_surface_change(node, SurfaceChange::Created(spec));
+    let at_once = !mgr.state().surfaces_of(node).is_empty();
     let ok = mgr
         .dispatch_until(WAIT, |s| !s.surfaces_of(node).is_empty())
         .unwrap();
     assert!(ok, "the menu is made");
-    mgr.state().surfaces_of(node)[0]
+    (mgr.state().surfaces_of(node)[0], at_once)
 }
 
 /// (final-review) A panel that has the keyboard of its own is asked nothing
@@ -1991,7 +2086,8 @@ fn a_menu_asks_nothing_of_a_panel_that_has_the_keyboard() {
         }
         common::pump(&mut mgr, Duration::from_millis(50));
         let before = fake.layer("strand-Dash")[0].keyboard_asks.len();
-        menu_by_click(&fake, &mut mgr, MENU);
+        let (_, at_once) = menu_by_click(&fake, &mut mgr, MENU);
+        assert_eq!(at_once, has_it, "{keyboard:?}");
         mgr.state_mut()
             .apply_surface_change(MENU, SurfaceChange::Removed);
         common::pump(&mut mgr, Duration::from_millis(50));
@@ -2048,7 +2144,7 @@ fn a_keyboard_unplugged_under_a_menu_leaves_both() {
         .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel))
         .unwrap();
     assert!(ok, "the panel has the keyboard");
-    let menu = menu_by_click(&fake, &mut mgr, NodeId::new(8, 0));
+    let (menu, _) = menu_by_click(&fake, &mut mgr, NodeId::new(8, 0));
     let enter = InputEvent::KeyboardEnter { surface: menu };
     assert!(mgr.state().host().input.contains(&enter));
     let n = mgr.state().host().input.len();
