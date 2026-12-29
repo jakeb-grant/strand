@@ -162,8 +162,13 @@ impl<H: SurfaceHost + 'static> State<H> {
     }
 
     /// The GPU thread presents `surface` from now on and is its only
-    /// committer. False if there is no such surface.
+    /// committer. False if there is no such surface, or if the one the
+    /// thread attached is gone and another was made under its id: the
+    /// answer is for the old one, which its release still holds.
     pub fn hand_off(&mut self, surface: SurfaceId) -> bool {
+        if self.gpu.is_doomed(surface) {
+            return false;
+        }
         self.cancel_deadline(surface);
         self.cancel_give_up(surface);
         self.dirty.remove(&surface);

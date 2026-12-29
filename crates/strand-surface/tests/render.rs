@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{Sway, WAIT};
+use strand_fake_wayland::{Fake, SurfaceGlobals};
 use strand_render::{Renderer, TextBackend};
 use strand_scene::{
     Color, Damage, Font, Insets, NodeId, NodeKind, PaintTarget, Painter, Prop, PropValue, Scale,
@@ -583,6 +584,166 @@ fn a_toggling_panel_plays_its_poses_and_goes_away() {
         let shot = sway.grim("HEADLESS-1");
         assert_ne!(shot.rgb(960, 540), rgb("#89b4fa"), "round {round}: gone");
     }
+}
+
+const CARD: NodeId = NodeId::new(21, 0);
+
+/// `panel Pop` as Rail's palette is written: no pose and no `bg` of its
+/// own, a card in it with an `exit`, and a two-way `open`.
+fn palette(keyboard: &str, scrim: bool) -> SceneDiff {
+    let mut d = SceneDiff::default();
+    d.create(PANEL, NodeKind::Panel, None, 0)
+        .set(PANEL, Prop::Name, PropValue::Text("Pop".into()))
+        .set(PANEL, Prop::Width, PropValue::Number(240.0))
+        .set(PANEL, Prop::Height, PropValue::Number(120.0))
+        .set(PANEL, Prop::Keyboard, PropValue::Keyword(keyboard.into()))
+        .set(PANEL, Prop::Layer, PropValue::Keyword("overlay".into()))
+        .set(
+            PANEL,
+            Prop::TwoWay,
+            PropValue::List(vec![PropValue::Keyword("open".into())]),
+        )
+        .set(PANEL, Prop::Open, PropValue::Bool(false))
+        .create(CARD, NodeKind::Col, Some(PANEL), 0)
+        .set(CARD, Prop::Width, PropValue::Number(240.0))
+        .set(CARD, Prop::Height, PropValue::Number(120.0))
+        .set(
+            CARD,
+            Prop::Bg,
+            PropValue::Color(Color::from_hex("#89b4fa").unwrap()),
+        )
+        .set(
+            CARD,
+            Prop::Exit,
+            PropValue::Pose(vec![(Prop::Opacity, PropValue::Number(0.0))]),
+        );
+    if scrim {
+        d.set(
+            PANEL,
+            Prop::Scrim,
+            PropValue::Color(Color::new(0.0, 0.0, 0.0, 0.3)),
+        );
+    }
+    d
+}
+
+fn set_open(mgr: &mut SurfaceManager<Host>, open: bool) {
+    let mut d = SceneDiff::default();
+    d.set(PANEL, Prop::Open, PropValue::Bool(open));
+    apply(mgr, d);
+}
+
+/// Shows [`palette`] on the fake compositor and waits until it rests.
+fn show_palette(fake: &Fake, keyboard: &str, scrim: bool) -> (SurfaceManager<Host>, SurfaceId) {
+    let font = std::fs::read(test_font_path()).unwrap();
+    let engine = TextEngine::new(FontConfig::isolated(vec![Arc::new(font)]));
+    let host = Host::new(Renderer::new(TextBackend::Inline(Box::new(engine))));
+    let conn = wayland_client::Connection::from_socket(fake.connect()).unwrap();
+    let mut mgr = SurfaceManager::with_connection(conn, host, Config::default()).unwrap();
+    apply(&mut mgr, palette(keyboard, scrim));
+    set_open(&mut mgr, true);
+    let mut id = None;
+    let ok = run_until(&mut mgr, WAIT, |s| {
+        id = s.surfaces_of(PANEL).first().copied();
+        id.is_some_and(|id| {
+            s.host().drawn.iter().any(|p| p.0 == id) && !s.host().renderer.wants_frame(id)
+        })
+    });
+    assert!(ok, "never settled open: {:?}", fake.surfaces());
+    run_until(&mut mgr, Duration::from_millis(50), |_| false);
+    assert_eq!(made(fake), 1, "one surface shows it");
+    (mgr, id.unwrap())
+}
+
+/// How many layer surfaces the panel has had, gone or not.
+fn made(fake: &Fake) -> usize {
+    fake.surfaces()
+        .iter()
+        .filter(|s| s.namespace.as_deref() == Some("strand-Pop"))
+        .count()
+}
+
+/// A panel with no pose of its own stays up while its card leaves
+/// (decisions.md panel-exit), on the layer surface it has: also one with
+/// `keyboard: exclusive` and a scrim, whose click-away catcher has nothing
+/// left to catch once it closes. A new surface would show nothing of the
+/// exit, and the panel would go at once.
+#[test]
+fn a_closing_palette_plays_its_exit_on_the_surface_it_has() {
+    let mut wrong = Vec::new();
+    for (keyboard, scrim) in [
+        ("none", true),
+        ("on_demand", true),
+        ("exclusive", false),
+        ("exclusive", true),
+    ] {
+        let fake = Fake::compositor(SurfaceGlobals::default());
+        let (mut mgr, id) = show_palette(&fake, keyboard, scrim);
+        let before = mgr.state().host().drawn.len();
+        let closed = Instant::now();
+        set_open(&mut mgr, false);
+        let ok = run_until(&mut mgr, WAIT, |s| s.surfaces_of(PANEL).is_empty());
+        assert!(ok, "never closed");
+        let took = closed.elapsed();
+        run_until(&mut mgr, Duration::from_millis(50), |_| false);
+        let (exit, made) = (mgr.state().host().trace(before, id), made(&fake));
+        eprintln!(
+            "keyboard {keyboard}, scrim {scrim}: {made} surfaces made, gone after {took:?}, \
+             {} frames of its exit: {exit:?}",
+            exit.len()
+        );
+        if made != 1 || exit.len() < 3 {
+            wrong.push(format!(
+                "keyboard {keyboard}, scrim {scrim}: {made} surfaces made, {} frames of its \
+                 exit, gone after {took:?}",
+                exit.len()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Opened again while its card leaves, such a panel keeps its layer
+/// surface too, and the card comes back on it.
+#[test]
+fn a_palette_opened_again_halfway_keeps_its_surface() {
+    let mut wrong = Vec::new();
+    for keyboard in ["none", "exclusive"] {
+        let fake = Fake::compositor(SurfaceGlobals::default());
+        let (mut mgr, id) = show_palette(&fake, keyboard, false);
+        let before = mgr.state().host().drawn.len();
+        set_open(&mut mgr, false);
+        let ok = run_until(&mut mgr, WAIT, |s| {
+            s.host().drawn[before..]
+                .iter()
+                .any(|p| p.0 == id && p.2 < 200)
+        });
+        assert!(ok, "keyboard {keyboard}: its exit never began");
+        run_until(&mut mgr, Duration::ZERO, |_| false);
+        assert_eq!(made(&fake), 1, "keyboard {keyboard}: closing");
+        set_open(&mut mgr, true);
+        let ok = run_until(&mut mgr, WAIT, |s| {
+            s.host()
+                .drawn
+                .last()
+                .is_some_and(|p| p.0 == id && p.2 == 255)
+                && !s.host().renderer.wants_frame(id)
+        });
+        let trace = mgr.state().host().trace(before, id);
+        assert!(ok, "keyboard {keyboard}: never came back: {trace:?}");
+        run_until(&mut mgr, Duration::from_millis(50), |_| false);
+        eprintln!(
+            "keyboard {keyboard}: {} surfaces made, frames {trace:?}",
+            made(&fake)
+        );
+        if made(&fake) != 1 {
+            wrong.push(format!(
+                "keyboard {keyboard}: {} surfaces made",
+                made(&fake)
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 const TOASTS: NodeId = NodeId::new(30, 0);

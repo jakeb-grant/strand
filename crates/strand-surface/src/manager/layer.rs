@@ -30,10 +30,19 @@ impl<H: SurfaceHost + 'static> State<H> {
             .map(|u| u.layer);
         let ids = self.surfaces_of(node);
         for id in ids {
+            // (review) A panel that closed and stays for its exit lets go
+            // of the keyboard, so it catches no clicks from then on, and
+            // does again if it is opened before that ends: its catchers
+            // change in place, since a panel made again would show nothing
+            // of its exit.
+            let catch = under.is_some_and(|(clicks, _)| clicks);
+            if spec.open && self.under_of(id).is_some_and(|(clicks, _)| clicks != catch) {
+                self.catch_clicks(id, catch);
+            }
             match (under, self.under_of(id)) {
-                // A catcher goes under the surface (or one that starts or
-                // stops catching clicks, which changes its namespace):
-                // made again, catcher first (`reconcile` follows).
+                // A catcher goes under the surface (or a scrim made alone
+                // is to catch clicks, which changes its namespace): made
+                // again, catcher first (`reconcile` follows).
                 (Some(_), None) => {
                     self.destroy_surface(id);
                     continue;
@@ -52,6 +61,7 @@ impl<H: SurfaceHost + 'static> State<H> {
                     self.recreate_catcher(id, spec)
                 }
                 (Some((_, scrim)), Some(_)) => self.recolor_scrim(id, scrim),
+                (None, Some(_)) if spec.open && self.catcher_waits(id) => {}
                 (None, Some(_)) => self.destroy_catcher(id),
                 (None, None) => {}
             }

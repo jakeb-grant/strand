@@ -382,6 +382,51 @@ fn a_surface_destroyed_after_its_handles_were_lent_waits_for_take_back() {
     assert!(ok, "a surface given back was kept");
 }
 
+/// A surface made again under its id while its `Attach` waits for the GPU
+/// thread's answer: the `Attached` that comes then is for the old
+/// `wl_surface`, so it hands the new one to nobody, and the new one is
+/// painted, as it is when no answer comes before the old one is released.
+#[test]
+fn a_late_attach_does_not_hand_off_the_surface_made_again() {
+    for late in [false, true] {
+        let fake = Fake::compositor(SurfaceGlobals::default());
+        let mut mgr = manager(&fake);
+        let id = show_panel(&fake, &mut mgr);
+        mgr.state_mut().raw_handles(id).expect("raw handles");
+        // Made again (its layer changed): the same id, a new `wl_surface`.
+        let mut spec = layer_spec(NodeKind::Panel, "Dash", "top_right", 400.0, 300.0);
+        spec.layer = Some(strand_scene::Layer::Overlay);
+        mgr.state_mut().apply_surface_change(
+            PANEL,
+            SurfaceChange::Updated {
+                spec,
+                recreate: true,
+            },
+        );
+        assert_eq!(mgr.state().surfaces_of(PANEL), [id], "the same id");
+        assert_eq!(mgr.state().host().gpu_released, [id]);
+
+        // The host's order (`GpuHost::pump`): a late `Attached { Present }`,
+        // then the `Released` that its release brings.
+        let handed = late && mgr.state_mut().hand_off(id);
+        mgr.state_mut().take_back(id);
+        // zwlr_layer_shell_v1: overlay 3, where only the new one is.
+        let painted = mgr
+            .dispatch_until(Duration::from_secs(2), |_| {
+                fake.layer("strand-Dash")
+                    .iter()
+                    .any(|s| s.layer == Some(3) && s.buffer_commits > 0)
+            })
+            .unwrap();
+        let still = mgr.state().is_handed_off(id);
+        assert!(
+            painted && !handed && !still,
+            "late answer {late}: the new surface was painted: {painted}; handed off by the \
+             old one's answer: {handed}; still handed off after the old one's release: {still}"
+        );
+    }
+}
+
 /// (audit-hung-renew) A handed-off surface whose swapchain a hung GPU
 /// thread leaked is renewed, not taken back: its `wl_surface`, which may
 /// still carry the driver's explicit-sync surface, is destroyed without

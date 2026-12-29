@@ -42,8 +42,12 @@ pub(super) struct Catcher {
     /// The output it is on (the global's name), if one was asked for.
     pub(super) output: Option<u32>,
     pub(super) viewport: Option<WpViewport>,
-    /// It reports presses as [`InputEvent::ClickAway`] (else its input
-    /// region is empty: a scrim alone).
+    /// It was made to catch clicks, which its namespace says (fixed at
+    /// creation), and not as a scrim alone.
+    pub(super) catches: bool,
+    /// It reports presses as [`InputEvent::ClickAway`] now (else its
+    /// input region is empty: a scrim alone, or a catcher whose surface
+    /// has closed and only plays its exit).
     pub(super) clicks: bool,
     /// Its colour (`None`: transparent).
     pub(super) scrim: Option<Color>,
@@ -296,6 +300,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             primary,
             output: global,
             viewport,
+            catches: under.clicks,
             clicks: under.clicks,
             scrim: under.scrim,
             buffer: None,
@@ -421,6 +426,54 @@ impl<H: SurfaceHost + 'static> State<H> {
         if let Some(size) = c.size {
             self.configure_catcher(id, &wl, size);
         }
+    }
+
+    /// Turns surface `id`'s catchers' clicks on or off in place, so the
+    /// surface keeps its own `wl_surface`: off when it has closed and
+    /// stays only for its exit (a click then belongs to what is beneath),
+    /// on again when it is opened before that ends. A scrim made alone
+    /// has no clicks to turn on; `false` then, and it is made again.
+    pub(super) fn catch_clicks(&mut self, id: SurfaceId, on: bool) -> bool {
+        let Some(list) = self.catchers.get_mut(&id) else {
+            return false;
+        };
+        if on && !list.iter().any(|c| c.primary && c.catches) {
+            return false;
+        }
+        for c in list.iter_mut().filter(|c| c.catches && c.clicks != on) {
+            let wl = c.layer.wl_surface();
+            if !on {
+                match Region::new(&self.compositor) {
+                    Ok(r) => wl.set_input_region(Some(r.wl_region())),
+                    Err(e) => {
+                        log::warn!("no input region for a click-away catcher: {e}");
+                        continue;
+                    }
+                }
+            } else if !c.primary {
+                // All of it (the primary one's hole is sent below).
+                wl.set_input_region(None);
+            }
+            c.clicks = on;
+            c.hole = None;
+            wl.commit();
+        }
+        if on {
+            self.update_catcher(id);
+            // An output plugged in meanwhile gets its own.
+            let outputs: Vec<u32> = self.outputs.keys().copied().collect();
+            for global in outputs {
+                self.add_catchers_on(global);
+            }
+        }
+        true
+    }
+
+    /// True if surface `id` has a click-away catcher whose clicks are off
+    /// and that shows no scrim: nothing is seen or caught by it.
+    pub(super) fn catcher_waits(&self, id: SurfaceId) -> bool {
+        self.primary_catcher(id)
+            .is_some_and(|c| c.catches && !c.clicks && c.scrim.is_none())
     }
 
     /// What surface `id`'s primary catcher is: `(clicks, scrim)`.
