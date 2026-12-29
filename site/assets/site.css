@@ -294,10 +294,11 @@ pre {
 .mark {
   width: 22px;
   height: 22px;
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
-  stroke-linecap: round;
+  fill: var(--accent);
+}
+
+.mark .back {
+  opacity: 0.55;
 }
 
 .top-nav {
