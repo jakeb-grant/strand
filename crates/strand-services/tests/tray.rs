@@ -20,7 +20,32 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 /// A tooltip: icon name, pixmaps, title, description.
 type Tip = (String, Vec<(i32, i32, Vec<u8>)>, String, String);
 /// A DBusMenu layout: revision, then the root `(ia{sv}av)`.
-type Layout = (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>));
+type Layout = (u32, (i32, HashMap<String, OwnedValue>, Kids));
+
+/// A menu node's children, then as many bare ones (told without holding
+/// them, so what a test measures is the shell's).
+#[derive(Debug)]
+struct Kids(Vec<OwnedValue>, usize);
+
+impl zbus::zvariant::Type for Kids {
+    const SIGNATURE: &'static zbus::zvariant::Signature = <Vec<OwnedValue>>::SIGNATURE;
+}
+
+impl serde::Serialize for Kids {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq as _;
+        let bare = (0i32, HashMap::<String, OwnedValue>::new(), Vec::new());
+        let bare: &(i32, HashMap<String, OwnedValue>, Vec<OwnedValue>) = &bare;
+        let mut seq = s.serialize_seq(None)?;
+        for v in &self.0 {
+            seq.serialize_element(v)?;
+        }
+        for _ in 0..self.1 {
+            seq.serialize_element(&zbus::zvariant::SerializeValue(bare))?;
+        }
+        seq.end()
+    }
+}
 
 #[derive(Debug, Default)]
 struct State {
@@ -33,6 +58,8 @@ struct State {
     calls: Vec<String>,
     open_label: String,
     extra: bool,
+    /// How many bare entries its menu ends in.
+    bare: usize,
     /// Its main loop is stuck: `Activate` never answers.
     frozen: bool,
     /// `ItemIsMenu`.
@@ -189,7 +216,7 @@ impl Menu {
             .into_iter()
             .map(|c| OwnedValue::try_from(c).unwrap())
             .collect();
-        (1, (0, HashMap::new(), children))
+        (1, (0, HashMap::new(), Kids(children, s.bare)))
     }
 
     fn event(&self, id: i32, event_id: String, _data: OwnedValue, _timestamp: u32) {
@@ -1075,4 +1102,70 @@ fn an_icon_name_the_host_has_is_kept_over_the_pixels() {
         s.pixmap = pixels(3);
     });
     assert_eq!(attention.as_deref(), Some("strand-host-has"));
+}
+
+/// The most memory this process has held, in MiB.
+fn peak() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let line = status.lines().find(|l| l.starts_with("VmHWM:")).unwrap();
+    line.split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse::<u64>()
+        .unwrap()
+        >> 10
+}
+
+/// (review) A name may be as long as a D-Bus message, and an icon's name
+/// falls back once for each `-` in it: 20,000 of them held 400 MB of names.
+#[test]
+fn an_endless_icon_name_is_not_looked_for() {
+    let before = peak();
+    let Some(_) = icon_shown(|s| s.icon_name = "-".repeat(20_000)) else {
+        return;
+    };
+    let after = peak();
+    assert!(after < before + 100, "{before} MiB before, {after} after");
+}
+
+/// (review) A menu is read when its item registers, and any program may
+/// register one: a menu without an end is cut, not kept.
+#[test]
+fn a_menu_without_an_end_is_cut() {
+    let Some(bus) = strand_services::testing::PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    b.tray.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+    assert!(bus.wait_for_name(WATCHER, Duration::from_secs(5)));
+    let name = "org.kde.StatusNotifierItem-4242-10";
+    let (conn, state) = item(&tokio, &bus.address, name);
+    state.lock().unwrap().bare = 300_000;
+    let before = peak();
+    let at = std::time::Instant::now();
+    call(
+        &tokio,
+        &conn,
+        WATCHER,
+        WATCHER_PATH,
+        WATCHER,
+        "RegisterStatusNotifierItem",
+        &(name,),
+    );
+    until(&rt, &s, "the item", || items(&b, &rt).len() == 1);
+    let menu = items(&b, &rt).remove(0).menu.items;
+    let after = peak();
+    eprintln!(
+        "{} entries, {before} MiB before, {after} after, {:?}",
+        menu.len(),
+        at.elapsed()
+    );
+    // What comes first is there.
+    assert_eq!(labels(&menu)[0], "Open");
+    assert!(menu.len() <= 1000, "{} entries", menu.len());
+    assert!(after < before + 100, "{before} MiB before, {after} after");
+    s.shutdown();
 }

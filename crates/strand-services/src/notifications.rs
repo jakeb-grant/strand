@@ -75,6 +75,7 @@ use tokio::sync::mpsc;
 use zbus::fdo::RequestNameReply;
 use zbus::zvariant::OwnedValue;
 
+use crate::dbus::clipped;
 use crate::lean::{ImageData, Lean, Typed};
 use crate::{Call, Cx, Event, Msg, ServiceError, Store, service};
 
@@ -117,18 +118,6 @@ pub const KEPT_BYTES: usize = 16 << 20;
 /// A remembered history file larger than this is not read (it was not
 /// written by [`history_text`], which keeps it under [`KEPT_BYTES`]).
 const HISTORY_FILE_MAX: u64 = (KEPT_BYTES as u64) + (1 << 20);
-
-/// `s` cut to at most `max` bytes, at a char boundary.
-fn clipped(s: &str, max: usize) -> &str {
-    if s.len() <= max {
-        return s;
-    }
-    let cut = (0..=max)
-        .rev()
-        .find(|&i| s.is_char_boundary(i))
-        .unwrap_or(0);
-    &s[..cut]
-}
 
 /// [`clipped`], in place.
 fn clip(mut s: String, max: usize) -> String {

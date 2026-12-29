@@ -688,7 +688,9 @@ pub fn candidates(name: &str) -> Vec<String> {
 /// fallbacks. What the renderer draws, and what the `apps` service checks
 /// an app's icon against: both agree on which names draw.
 pub fn resolve(name: &str, size: u16, scale: u16, theme: Option<&str>) -> Option<PathBuf> {
-    if name.is_empty() || name.contains('/') {
+    // (review) No file has a longer name, and a name may be another program's:
+    // its candidates hold one copy of it for each `-` in it.
+    if name.is_empty() || name.contains('/') || name.len() > 255 {
         return None;
     }
     let own = config_files();

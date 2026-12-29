@@ -18,7 +18,8 @@
 //!
 //! (review) A key named with a dict of its own ([`Keys::DICTS`]: a media
 //! player's `Metadata`) becomes an `a{sv}` of the keys named for it, each
-//! a single value or a short list of strings.
+//! a single value or a short list of strings. No text is kept past
+//! [`MAX_TEXT`].
 
 use std::collections::HashMap;
 use std::fmt;
@@ -28,7 +29,7 @@ use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor
 use serde::{Deserialize, Deserializer};
 use zbus::zvariant::{ObjectPath, OwnedValue, Signature, Type, Value};
 
-use crate::dbus::Props;
+use crate::dbus::{MAX_TEXT, Props, clipped};
 
 /// The keys a [`Lean`] dict keeps.
 pub trait Keys {
@@ -39,6 +40,9 @@ pub trait Keys {
 
 /// The most strings kept of a list (a track's artists).
 const LIST: usize = 64;
+
+/// Where the text of a menu entry's shortcut stops growing, in bytes.
+const SHORTCUT: usize = 64;
 
 /// One `(width, height, ARGB32 bytes)` of an `a(iiay)` pixmap list.
 pub type Pixmap = (i32, i32, Vec<u8>);
@@ -214,7 +218,7 @@ impl<'de> Deserialize<'de> for List {
                 let mut list = Vec::new();
                 while let Some(s) = seq.next_element::<&str>()? {
                     if list.len() < LIST {
-                        list.push(s.to_string());
+                        list.push(clipped(s, MAX_TEXT / LIST).to_string());
                     }
                 }
                 Ok(List(list))
@@ -275,8 +279,14 @@ impl<'de> Visitor<'de> for Entry {
             Signature::I64 => value(next::<A, i64>(&mut seq)?.into()),
             Signature::U64 => value(next::<A, u64>(&mut seq)?.into()),
             Signature::F64 => value(next::<A, f64>(&mut seq)?.into()),
-            Signature::Str => value(next::<A, &str>(&mut seq)?.into()),
-            Signature::ObjectPath => value(next::<A, ObjectPath<'_>>(&mut seq)?.into()),
+            Signature::Str => value(clipped(next::<A, &str>(&mut seq)?, MAX_TEXT).into()),
+            Signature::ObjectPath => {
+                let path = next::<A, ObjectPath<'_>>(&mut seq)?;
+                if path.len() > MAX_TEXT {
+                    return Ok(Got::Skipped);
+                }
+                value(path.into())
+            }
             // A variant in the variant: kept when it holds a basic value.
             Signature::Variant => match seq
                 .next_element_seed(self)?
@@ -308,8 +318,11 @@ impl<'de> Visitor<'de> for Entry {
                 )))
             }
             s if *s == "(sa(iiay)ss)" => {
-                let (_, _, title, body): (IgnoredAny, IgnoredAny, String, String) = next(&mut seq)?;
-                Ok(Got::Typed(Typed::Tip { title, body }))
+                let (_, _, title, body): (IgnoredAny, IgnoredAny, &str, &str) = next(&mut seq)?;
+                Ok(Got::Typed(Typed::Tip {
+                    title: clipped(title, MAX_TEXT).to_string(),
+                    body: clipped(body, MAX_TEXT).to_string(),
+                }))
             }
             s if *s == "aas" => Ok(Got::Typed(Typed::Combos(next::<A, Combos>(&mut seq)?.0))),
             s => skip(&mut seq, s),
@@ -357,10 +370,13 @@ impl<'de> Deserialize<'de> for Combos {
                     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Combo, A::Error> {
                         let (mut text, mut any) = (String::new(), false);
                         while let Some(key) = seq.next_element::<&str>()? {
+                            if text.len() >= SHORTCUT {
+                                continue;
+                            }
                             if any {
                                 text.push('+');
                             }
-                            text.push_str(key);
+                            text.push_str(clipped(key, SHORTCUT));
                             any = true;
                         }
                         Ok(Combo(text, any))
@@ -378,7 +394,7 @@ impl<'de> Deserialize<'de> for Combos {
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Combos, A::Error> {
                 let mut text = String::new();
                 while let Some(Combo(combo, any)) = seq.next_element()? {
-                    if !any {
+                    if !any || text.len() >= SHORTCUT {
                         continue;
                     }
                     if !text.is_empty() {

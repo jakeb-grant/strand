@@ -304,46 +304,123 @@ impl Keys for MenuKeys {
 /// `icon-data` ([`Lean`]).
 type MenuProps = Lean<MenuKeys>;
 
-/// One menu node of a `GetLayout` reply: `(ia{sv}av)`.
-#[derive(Debug, serde::Deserialize)]
-struct Node(i32, MenuProps, Vec<Child>);
+/// The longest label of a menu entry, in bytes.
+const MENU_LABEL: usize = 1024;
 
-impl zbus::zvariant::Type for Node {
+/// (review) The most entries read of one menu, those of its submenus
+/// counted: any program may register an item, and its menu is read then.
+const MENU_ENTRIES: usize = 1000;
+
+/// One menu node of a `GetLayout` reply: `(ia{sv}av)`.
+#[derive(Debug)]
+struct Node(i32, MenuProps, Vec<Node>);
+
+/// A `GetLayout` reply, `(u(ia{sv}av))`: its root node, at most
+/// [`MENU_ENTRIES`] nodes under it.
+#[derive(Debug)]
+struct MenuLayout(Node);
+
+impl zbus::zvariant::Type for MenuLayout {
     const SIGNATURE: &'static zbus::zvariant::Signature =
-        <(i32, dbus::Props, Vec<OwnedValue>) as zbus::zvariant::Type>::SIGNATURE;
+        <(u32, (i32, dbus::Props, Vec<OwnedValue>)) as zbus::zvariant::Type>::SIGNATURE;
 }
 
-/// One of a node's children (`v`): a node, or nothing when it holds
-/// something else (skipped unread). A node in a further variant is
-/// unwrapped.
-#[derive(Debug)]
-struct Child(Option<Node>);
-
-impl<'de> serde::Deserialize<'de> for Child {
+impl<'de> serde::Deserialize<'de> for MenuLayout {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         struct V;
         impl<'de> serde::de::Visitor<'de> for V {
-            type Value = Child;
+            type Value = MenuLayout;
             fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a variant holding a menu node")
+                f.write_str("a menu's revision and its root")
             }
             fn visit_seq<A: serde::de::SeqAccess<'de>>(
                 self,
                 mut seq: A,
-            ) -> Result<Child, A::Error> {
-                let missing = || serde::de::Error::custom("a variant without its value");
-                let sig: zbus::zvariant::Signature = seq.next_element()?.ok_or_else(missing)?;
-                Ok(if sig == "(ia{sv}av)" {
-                    Child(Some(seq.next_element::<Node>()?.ok_or_else(missing)?))
-                } else if sig == "v" {
-                    seq.next_element::<Child>()?.ok_or_else(missing)?
-                } else {
-                    seq.next_element::<serde::de::IgnoredAny>()?;
-                    Child(None)
-                })
+            ) -> Result<MenuLayout, A::Error> {
+                let left = std::cell::Cell::new(MENU_ENTRIES);
+                let _revision: Option<u32> = seq.next_element()?;
+                seq.next_element_seed(Menu::Node(&left))?
+                    .and_then(|mut n| n.pop())
+                    .map(MenuLayout)
+                    .ok_or_else(|| serde::de::Error::custom("a menu without its root"))
             }
         }
-        d.deserialize_any(V)
+        d.deserialize_tuple(2, V)
+    }
+}
+
+/// How a part of a menu is read, with the entries left of the whole one.
+#[derive(Clone, Copy)]
+enum Menu<'a> {
+    /// `(ia{sv}av)`: the node.
+    Node(&'a std::cell::Cell<usize>),
+    /// `av`: the nodes in it, while entries are left. What is no node, and
+    /// what comes after the last one, is skipped unread.
+    Children(&'a std::cell::Cell<usize>),
+    /// `v`: its node, if it holds one. A node in a further variant is
+    /// unwrapped.
+    Child(&'a std::cell::Cell<usize>),
+}
+
+impl<'de> serde::de::DeserializeSeed<'de> for Menu<'_> {
+    type Value = Vec<Node>;
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> Result<Vec<Node>, D::Error> {
+        match self {
+            Menu::Node(_) => d.deserialize_tuple(3, self),
+            Menu::Children(_) => d.deserialize_seq(self),
+            Menu::Child(_) => d.deserialize_any(self),
+        }
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for Menu<'_> {
+    type Value = Vec<Node>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a menu node")
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<Node>, A::Error> {
+        use serde::de::{Error as _, IgnoredAny};
+        let mut out = Vec::new();
+        match self {
+            Menu::Node(left) => {
+                let missing = || A::Error::custom("a menu node cut short");
+                let id = seq.next_element()?.ok_or_else(missing)?;
+                let props = seq.next_element()?.ok_or_else(missing)?;
+                let children = seq
+                    .next_element_seed(Menu::Children(left))?
+                    .ok_or_else(missing)?;
+                out.push(Node(id, props, children));
+            }
+            Menu::Children(left) => loop {
+                if left.get() == 0 {
+                    while seq.next_element::<IgnoredAny>()?.is_some() {}
+                    break;
+                }
+                match seq.next_element_seed(Menu::Child(left))? {
+                    Some(node) => out.extend(node),
+                    None => break,
+                }
+            },
+            Menu::Child(left) => {
+                left.set(left.get().saturating_sub(1));
+                let missing = || A::Error::custom("a variant without its value");
+                let sig: zbus::zvariant::Signature = seq.next_element()?.ok_or_else(missing)?;
+                if sig == "(ia{sv}av)" {
+                    out = seq
+                        .next_element_seed(Menu::Node(left))?
+                        .ok_or_else(missing)?;
+                } else if sig == "v" {
+                    out = seq
+                        .next_element_seed(Menu::Child(left))?
+                        .ok_or_else(missing)?;
+                } else {
+                    seq.next_element::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -351,7 +428,7 @@ impl<'de> serde::Deserialize<'de> for Child {
 /// `item`; the files of entries' `icon-data` go to `pins`.
 fn entries(
     item: &str,
-    children: &[Child],
+    children: &[Node],
     depth: usize,
     pins: &mut Vec<Pinned>,
 ) -> Vec<TrayMenuItem> {
@@ -359,10 +436,7 @@ fn entries(
         return Vec::new();
     }
     let mut out = Vec::new();
-    for c in children {
-        let Child(Some(Node(id, props, kids))) = c else {
-            continue;
-        };
+    for Node(id, props, kids) in children {
         let (id, values) = (*id, &props.values);
         if dbus::boolean(values, "visible") == Some(false) {
             continue;
@@ -390,7 +464,10 @@ fn entries(
         out.push(TrayMenuItem {
             id: i64::from(id),
             item: item.to_string(),
-            label: strip_mnemonic(&dbus::text(values, "label").unwrap_or_default()),
+            label: strip_mnemonic(dbus::clipped(
+                &dbus::text(values, "label").unwrap_or_default(),
+                MENU_LABEL,
+            )),
             enabled: dbus::boolean(values, "enabled").unwrap_or(true),
             kind: if kind == "separator" {
                 kind
@@ -715,22 +792,21 @@ async fn read_menu(conn: &zbus::Connection, t: &Target) -> MenuModel {
         &(0i32, -1i32, props),
     ))
     .await;
-    let layout = reply.and_then(|r| r.body().deserialize::<(u32, Node)>());
-    match layout {
-        Ok((_, Node(_, _, children))) => {
-            let id = t.id.clone();
-            tokio::task::spawn_blocking(move || {
-                let mut pins = Vec::new();
-                let items = entries(&id, &children, 0, &mut pins);
-                MenuModel { items, _pins: pins }
-            })
-            .await
-            .unwrap_or_default()
-        }
-        Err(e) => {
+    let id = t.id.clone();
+    // Read off the runtime thread too: a reply may be long to skip.
+    let read = tokio::task::spawn_blocking(move || {
+        let MenuLayout(Node(_, _, children)) = reply?.body().deserialize()?;
+        let mut pins = Vec::new();
+        let items = entries(&id, &children, 0, &mut pins);
+        zbus::Result::Ok(MenuModel { items, _pins: pins })
+    });
+    match read.await {
+        Ok(Ok(menu)) => menu,
+        Ok(Err(e)) => {
             log::debug!("tray: no menu for {}: {e}", t.id);
             MenuModel::default()
         }
+        Err(_) => MenuModel::default(),
     }
 }
 
@@ -765,6 +841,10 @@ enum Registry {
     Registered { service: String, sender: String },
 }
 
+/// (review) The most items registered at once: each one more tells every
+/// host the whole list.
+const ITEMS: usize = 512;
+
 /// Our own `org.kde.StatusNotifierWatcher`, when the session has none.
 struct Watcher {
     items: Arc<Mutex<Vec<String>>>,
@@ -787,6 +867,10 @@ impl Watcher {
                 return;
             };
             if items.contains(&id) {
+                return;
+            }
+            if items.len() >= ITEMS || id.len() > dbus::MAX_TEXT {
+                log::debug!("tray: an item of {sender} is one too many, or named too long");
                 return;
             }
             items.push(id.clone());

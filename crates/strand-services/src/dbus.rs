@@ -73,12 +73,30 @@ where
     props.get(name).and_then(|v| v.downcast_ref::<T>().ok())
 }
 
-/// A text property (owned).
+/// (review) The longest text kept of what another program sends, in bytes: a
+/// D-Bus message may hold 128 MiB, a title or a name in it is copied on
+/// into the state and the scene. Room for a path or an address with every
+/// byte escaped. (A notification has limits of its own.)
+pub const MAX_TEXT: usize = 16 * 1024;
+
+/// `s` cut to at most `max` bytes, at a char boundary.
+pub fn clipped(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let cut = (0..=max)
+        .rev()
+        .find(|&i| s.is_char_boundary(i))
+        .unwrap_or(0);
+    &s[..cut]
+}
+
+/// A text property (owned), at most [`MAX_TEXT`] of it.
 pub fn text(props: &Props, name: &str) -> Option<String> {
     props
         .get(name)
         .and_then(|v| v.downcast_ref::<&str>().ok())
-        .map(str::to_string)
+        .map(|s| clipped(s, MAX_TEXT).to_string())
 }
 
 /// A number property of any numeric D-Bus type, as `f64`.
