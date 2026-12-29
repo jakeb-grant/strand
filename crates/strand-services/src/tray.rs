@@ -512,7 +512,11 @@ fn icon(props: &ItemProps) -> (String, Option<Pinned>) {
     };
     let shown = |name: &str, pixmap: &str| {
         let named = named(name);
-        let draws = |n: &String| n.contains('/') || strand_icons::exists(n);
+        // (review) A path may be one of the app's sandbox, not here.
+        let draws = |n: &String| match n.contains('/') {
+            true => Path::new(n.strip_prefix("file://").unwrap_or(n)).exists(),
+            false => strand_icons::exists(n),
+        };
         if named.as_ref().is_some_and(draws) {
             return named.map(|n| (n, None));
         }

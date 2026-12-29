@@ -2123,6 +2123,48 @@ fn wep_key_type(key: &str) -> u32 {
     }
 }
 
+/// How a settings section's `key-mgmt` ranks: WEP, then WPA and WPA2, then
+/// WPA3.
+fn strength_of(key_mgmt: Option<&OwnedValue>) -> u8 {
+    match key_mgmt.and_then(|v| <&str>::try_from(v).ok()) {
+        Some("sae") => 2,
+        Some("wpa-psk") => 1,
+        _ => 0,
+    }
+}
+
+/// (review) The `secret` to join saved network `name` with, no weaker than
+/// it was saved: anyone near can put up an access point of that name with
+/// weaker security, and a password typed for it would be sent to them in a
+/// form they can work back from, and the saved network kept that way. The
+/// saved WPA3 is asked of an access point that offers it beside WPA2; one
+/// that does not is refused.
+fn no_weaker(
+    name: &str,
+    saved: &Settings,
+    mut secret: HashMap<&'static str, OwnedValue>,
+    ap: &Props,
+) -> zbus::Result<HashMap<&'static str, OwnedValue>> {
+    let had = saved
+        .get("802-11-wireless-security")
+        .and_then(|s| s.get("key-mgmt"));
+    if strength_of(had) <= strength_of(secret.get("key-mgmt")) {
+        return Ok(secret);
+    }
+    let mgmt = |k| dbus::number(ap, k).map_or(0, |n| n as u32);
+    if strength_of(had) == 2
+        && (mgmt("WpaFlags") | mgmt("RsnFlags")) & 0x400 != 0
+        && let Some(had) = had
+    {
+        secret.insert("key-mgmt", had.try_clone()?);
+        return Ok(secret);
+    }
+    Err(zbus::Error::Failure(format!(
+        "`{name}` is saved with stronger security than the network in range has: \
+         it may not be the same network. Forget it first if it is"
+    )))
+}
+
 /// Why `name` (an access point of `kind`) cannot be joined the way it was
 /// asked, before anything is sent: `saved` it has a saved connection,
 /// `password` one was given. An enterprise (802.1X) network joins only
@@ -2538,6 +2580,10 @@ async fn connect(
         None => None,
     };
     if let Some((path, settings)) = saved {
+        let secret = match secret {
+            Some(s) => Some(no_weaker(name, &settings, s, &ap_props)?),
+            None => None,
+        };
         return activate_saved(conn, path, settings, secret.as_ref(), &dev, &ap).await;
     }
     let mut new: HashMap<&str, HashMap<&str, OwnedValue>> = HashMap::new();
@@ -2632,6 +2678,15 @@ async fn connect_hidden(
         None => None,
     };
     if let Some((path, settings)) = saved_connection(conn, name).await? {
+        // No access point is read: the security saved is the one asked for.
+        let secret = match secret {
+            Some(s) => {
+                let sae = Value::from(0x400u32).try_to_owned()?;
+                let any = Props::from([("RsnFlags".to_string(), sae)]);
+                Some(no_weaker(name, &settings, s, &any)?)
+            }
+            None => None,
+        };
         return activate_saved(conn, path, settings, secret.as_ref(), &dev, &none).await;
     }
     let text = |s: &str| OwnedValue::try_from(Value::from(s.to_string()));
@@ -2823,6 +2878,36 @@ mod tests {
         assert_eq!(sec.len(), 2);
         let sec = merged_security(None, &personal).unwrap();
         assert_eq!(sec.len(), 2);
+    }
+
+    /// (review) An access point that takes a saved network's name with
+    /// weaker security gets no password typed for it.
+    #[test]
+    fn a_saved_network_is_not_joined_with_weaker_security() {
+        let saved = |mgmt: &str| {
+            let v = OwnedValue::try_from(Value::from(mgmt.to_string())).unwrap();
+            let section = HashMap::from([("key-mgmt".to_string(), v)]);
+            Settings::from([("802-11-wireless-security".to_string(), section)])
+        };
+        let (wep, wpa2, wpa3) = (ap(1, 0, 0), ap(1, 0, 0x100), ap(1, 0, 0x400));
+        let both = ap(1, 0, 0x500);
+        for (had, at, joined) in [
+            ("sae", &wpa3, Some("sae")),
+            ("sae", &both, Some("sae")),
+            ("sae", &wpa2, None),
+            ("sae", &wep, None),
+            ("wpa-psk", &wpa2, Some("wpa-psk")),
+            ("wpa-psk", &both, Some("wpa-psk")),
+            ("wpa-psk", &wpa3, Some("sae")),
+            ("wpa-psk", &wep, None),
+            ("none", &wep, Some("none")),
+            ("none", &wpa2, Some("wpa-psk")),
+        ] {
+            let secret = security(kind(at), "hunter22").unwrap().unwrap();
+            let got = no_weaker("Home", &saved(had), secret, at).ok();
+            let mgmt = got.map(|s| <&str>::try_from(&s["key-mgmt"]).unwrap().to_string());
+            assert_eq!(mgmt.as_deref(), joined, "saved {had}");
+        }
     }
 
     fn ap(flags: u32, wpa: u32, rsn: u32) -> Props {

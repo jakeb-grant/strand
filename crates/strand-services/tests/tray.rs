@@ -1021,6 +1021,18 @@ fn an_icon_name_the_host_lacks_gives_way_to_the_pixels() {
     assert_eq!(shown, "pixels 3");
 }
 
+/// (review) A path of the app's own sandbox names no file here.
+#[test]
+fn an_icon_path_that_is_not_here_gives_way_to_the_pixels() {
+    let Some(shown) = icon_shown(|s| {
+        s.icon_name = "/app/share/icons/of-the-sandbox.png".into();
+        s.pixmap = pixels(3);
+    }) else {
+        return;
+    };
+    assert_eq!(shown, "pixels 3");
+}
+
 /// The same for the icon of an item that needs attention: its own
 /// pixels, before the item's usual icon.
 #[test]

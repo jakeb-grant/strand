@@ -489,15 +489,7 @@ impl Ids {
             0 => tagged().filter(|id| self.live.contains(id)),
             asked => Some(asked),
         };
-        let id = id.unwrap_or_else(|| {
-            // Past the ids senders chose.
-            loop {
-                self.next = self.next.checked_add(1).unwrap_or(1);
-                if !self.live.contains(&self.next) {
-                    break self.next;
-                }
-            }
-        });
+        let id = id.unwrap_or_else(|| self.unused());
         let replaces = !self.live.insert(id);
         let live = &self.live;
         self.tags.retain(|_, of| *of != id && live.contains(of));
@@ -505,6 +497,16 @@ impl Ids {
             self.tags.insert(tag, id);
         }
         (id, replaces)
+    }
+
+    /// An id no notification has: past those senders chose.
+    fn unused(&mut self) -> u32 {
+        loop {
+            self.next = self.next.checked_add(1).unwrap_or(1);
+            if !self.live.contains(&self.next) {
+                break self.next;
+            }
+        }
     }
 }
 
@@ -1058,6 +1060,27 @@ impl Notifications {
                                 replaces = false;
                                 if let Ok(mut ids) = ids.lock() {
                                     ids.live.insert(n.id as u32);
+                                }
+                            }
+                            // (review) An id its sender chose, or kept from
+                            // an earlier run, that a restored one has now
+                            // names that sender's own: the restored one
+                            // moves to an unused id and stays.
+                            if kept.restored.remove(&n.id) {
+                                let fresh = ids.lock().map(|mut i| i.unused());
+                                let fresh = i64::from(fresh.unwrap_or(u32::MAX));
+                                kept.restored.insert(fresh);
+                                let old = n.id;
+                                let moved = cx.update(|s| {
+                                    for m in s.all.iter_mut().filter(|m| m.id == old) {
+                                        m.id = fresh;
+                                        for a in &mut m.actions {
+                                            a.notification = fresh;
+                                        }
+                                    }
+                                });
+                                if !moved {
+                                    return Ok(());
                                 }
                             }
                             if let Image::Data(d) = image {

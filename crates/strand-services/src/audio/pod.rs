@@ -5,10 +5,86 @@
 //! Pure functions over pod bytes, so they are tested without a PipeWire
 //! daemon.
 
-use pipewire::spa::pod::deserialize::PodDeserializer;
 use pipewire::spa::pod::serialize::PodSerializer;
 use pipewire::spa::pod::{Object, Property, PropertyFlags, Value, ValueArray};
 use pipewire::spa::sys;
+
+/// (review) The values the params here are read for. libspa's own reader
+/// takes a pod whole, whatever is in it, and panics on some (a choice of
+/// values 0 bytes long, a pointer of an odd size) or recurses as deep as it
+/// nests: in a callback C calls, either ends the shell, and any program
+/// that makes a node writes what is in its params. This one looks only at
+/// an object's own properties, one level deep.
+#[derive(Debug, PartialEq)]
+enum Read {
+    Bool(bool),
+    Id(u32),
+    Int(i32),
+    Float(f32),
+    Floats(Vec<f32>),
+    Text(String),
+}
+
+/// The word at byte `at`.
+fn word(b: &[u8], at: usize) -> Option<u32> {
+    let w = b.get(at..at.checked_add(4)?)?;
+    w.try_into().ok().map(u32::from_ne_bytes)
+}
+
+/// The pod at the front of `b`: its type, its body, and what follows it
+/// (each starts on 8 bytes; the last may lack its padding).
+fn pod(b: &[u8]) -> Option<(u32, &[u8], &[u8])> {
+    let end = 8usize.checked_add(word(b, 0)? as usize)?;
+    let body = b.get(8..end)?;
+    let next = end.checked_next_multiple_of(8)?.min(b.len());
+    Some((word(b, 4)?, body, &b[next..]))
+}
+
+/// The properties of the object of type `ty` that `bytes` is: their keys
+/// and values, those of a type [`Read`] lacks left out. `None` for
+/// anything else.
+fn properties(bytes: &[u8], ty: u32) -> Option<Vec<(u32, Read)>> {
+    let (kind, body, _) = pod(bytes)?;
+    if kind != sys::SPA_TYPE_Object || word(body, 0)? != ty {
+        return None;
+    }
+    // After the object's type and id: a key, flags and a pod each.
+    let mut rest = body.get(8..)?;
+    let mut out = Vec::new();
+    while !rest.is_empty() {
+        let key = word(rest, 0)?;
+        let (kind, value, next) = pod(rest.get(8..)?)?;
+        if let Some(v) = read(kind, value) {
+            out.push((key, v));
+        }
+        rest = next;
+    }
+    Some(out)
+}
+
+fn read(kind: u32, b: &[u8]) -> Option<Read> {
+    Some(match kind {
+        sys::SPA_TYPE_Bool => Read::Bool(word(b, 0)? != 0),
+        sys::SPA_TYPE_Id => Read::Id(word(b, 0)?),
+        sys::SPA_TYPE_Int => Read::Int(word(b, 0)? as i32),
+        sys::SPA_TYPE_Float => Read::Float(f32::from_bits(word(b, 0)?)),
+        sys::SPA_TYPE_String => {
+            let text = b.split(|c| *c == 0).next()?;
+            Read::Text(std::str::from_utf8(text).ok()?.to_owned())
+        }
+        // The size and type of its values, then the values.
+        sys::SPA_TYPE_Array if word(b, 0)? == 4 && word(b, 4)? == sys::SPA_TYPE_Float => {
+            let values = b.get(8..)?.chunks_exact(4);
+            Read::Floats(
+                values
+                    .filter_map(|v| word(v, 0))
+                    .map(f32::from_bits)
+                    .collect(),
+            )
+        }
+        _ => return None,
+    })
+}
 
 /// What a `Props` param says about volume and mute. Fields the param does
 /// not carry are `None` (a `Props` event may carry only some of them).
@@ -27,21 +103,15 @@ impl Props {
     /// Reads a `Props` object pod. `None` for anything else (another
     /// param, or bytes that are not a pod object).
     pub fn parse(bytes: &[u8]) -> Option<Props> {
-        let (_, value) = PodDeserializer::deserialize_any_from(bytes).ok()?;
-        let Value::Object(obj) = value else {
-            return None;
-        };
-        if obj.type_ != sys::SPA_TYPE_OBJECT_Props {
-            return None;
-        }
+        let properties = properties(bytes, sys::SPA_TYPE_OBJECT_Props)?;
         let mut out = Props::default();
-        for p in obj.properties {
-            match (p.key, p.value) {
-                (sys::SPA_PROP_channelVolumes, Value::ValueArray(ValueArray::Float(v))) => {
+        for p in properties {
+            match p {
+                (sys::SPA_PROP_channelVolumes, Read::Floats(v)) => {
                     out.channel_volumes = Some(v);
                 }
-                (sys::SPA_PROP_volume, Value::Float(v)) => out.volume = Some(v),
-                (sys::SPA_PROP_mute, Value::Bool(m)) => out.mute = Some(m),
+                (sys::SPA_PROP_volume, Read::Float(v)) => out.volume = Some(v),
+                (sys::SPA_PROP_mute, Read::Bool(m)) => out.mute = Some(m),
                 _ => {}
             }
         }
@@ -107,18 +177,12 @@ impl Route {
     /// Reads a `Route` object pod. `None` for anything else, or a route
     /// without an index or device.
     pub fn parse(bytes: &[u8]) -> Option<Route> {
-        let (_, value) = PodDeserializer::deserialize_any_from(bytes).ok()?;
-        let Value::Object(obj) = value else {
-            return None;
-        };
-        if obj.type_ != sys::SPA_TYPE_OBJECT_ParamRoute {
-            return None;
-        }
+        let properties = properties(bytes, sys::SPA_TYPE_OBJECT_ParamRoute)?;
         let (mut index, mut device) = (None, None);
-        for p in obj.properties {
-            match (p.key, p.value) {
-                (sys::SPA_PARAM_ROUTE_index, Value::Int(i)) => index = Some(i),
-                (sys::SPA_PARAM_ROUTE_device, Value::Int(d)) => device = Some(d),
+        for p in properties {
+            match p {
+                (sys::SPA_PARAM_ROUTE_index, Read::Int(i)) => index = Some(i),
+                (sys::SPA_PARAM_ROUTE_device, Read::Int(d)) => device = Some(d),
                 _ => {}
             }
         }
@@ -192,23 +256,17 @@ impl Profile {
     /// profile without an index or name. Keys not read (`info`,
     /// `classes`, `save`) are skipped.
     pub fn parse(bytes: &[u8]) -> Option<Profile> {
-        let (_, value) = PodDeserializer::deserialize_any_from(bytes).ok()?;
-        let Value::Object(obj) = value else {
-            return None;
-        };
-        if obj.type_ != sys::SPA_TYPE_OBJECT_ParamProfile {
-            return None;
-        }
+        let properties = properties(bytes, sys::SPA_TYPE_OBJECT_ParamProfile)?;
         let (mut index, mut name, mut description) = (None, None, None);
         let (mut priority, mut available) = (0, Availability::Unknown);
-        for p in obj.properties {
-            match (p.key, p.value) {
-                (sys::SPA_PARAM_PROFILE_index, Value::Int(i)) => index = Some(i),
-                (sys::SPA_PARAM_PROFILE_name, Value::String(n)) => name = Some(n),
-                (sys::SPA_PARAM_PROFILE_description, Value::String(d)) => description = Some(d),
-                (sys::SPA_PARAM_PROFILE_priority, Value::Int(p)) => priority = p,
-                (sys::SPA_PARAM_PROFILE_available, Value::Id(id)) => {
-                    available = Availability::of(id.0);
+        for p in properties {
+            match p {
+                (sys::SPA_PARAM_PROFILE_index, Read::Int(i)) => index = Some(i),
+                (sys::SPA_PARAM_PROFILE_name, Read::Text(n)) => name = Some(n),
+                (sys::SPA_PARAM_PROFILE_description, Read::Text(d)) => description = Some(d),
+                (sys::SPA_PARAM_PROFILE_priority, Read::Int(p)) => priority = p,
+                (sys::SPA_PARAM_PROFILE_available, Read::Id(id)) => {
+                    available = Availability::of(id);
                 }
                 _ => {}
             }
@@ -255,6 +313,51 @@ pub fn default_value(name: &str) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use pipewire::spa::pod::deserialize::PodDeserializer;
+
+    /// (review) Any program that makes a node in PipeWire writes its
+    /// params, and the daemon passes on what is inside them unread. The
+    /// parser panicked on these, in a callback C calls: the shell aborted.
+    #[test]
+    fn a_malformed_param_is_no_param() {
+        let bytes = |w: &[u32]| -> Vec<u8> { w.iter().flat_map(|x| x.to_ne_bytes()).collect() };
+        let (object, props) = (sys::SPA_TYPE_Object, sys::SPA_TYPE_OBJECT_Props);
+        // A choice whose values are 0 bytes each.
+        let choice = [
+            40,
+            object,
+            props,
+            2,
+            1,
+            0,
+            16,
+            sys::SPA_TYPE_Choice,
+            0,
+            0,
+            0,
+            4,
+        ];
+        // A pointer with no pointer in it.
+        let pointer = [32, object, props, 2, 1, 0, 8, sys::SPA_TYPE_Pointer, 0, 0];
+        // Structs in structs, deeper than a stack holds.
+        let mut deep: Vec<u32> = Vec::new();
+        for left in (0..200_000u32).rev() {
+            deep.extend([left * 8, sys::SPA_TYPE_Struct]);
+        }
+        let mut nested = vec![(deep.len() * 4 + 16) as u32, object, props, 2, 1, 0];
+        nested.extend(deep);
+        for pod in [&choice[..], &pointer[..], &nested[..]] {
+            let b = bytes(pod);
+            let r = std::thread::Builder::new()
+                .stack_size(512 * 1024)
+                .spawn(move || (Props::parse(&b), Route::parse(&b), Profile::parse(&b)))
+                .unwrap()
+                .join();
+            let r = r.expect("no panic");
+            assert!(r.1.is_none() && r.2.is_none());
+            assert!(r.0.is_none_or(|p| p == Props::default()));
+        }
+    }
 
     #[test]
     fn props_round_trip() {

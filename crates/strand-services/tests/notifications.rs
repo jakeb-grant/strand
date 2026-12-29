@@ -1961,3 +1961,64 @@ fn notifications_are_served_again_after_the_bus_restarts() {
     summaries_with(&b, &s, &rt, "After");
     s.shutdown();
 }
+
+/// (review) After a restart a sender may ask to replace an id that a
+/// remembered notification has now (`notify-send -r 1`, an app that still
+/// holds an id of the run before): the remembered one stays, and the new
+/// one's buttons and its closing reach the sender.
+#[test]
+fn a_remembered_notification_is_not_replaced_by_a_stale_id() {
+    let _serial = serial();
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    history_in(Some(dir.path()));
+    let tokio = tokio();
+    let conn = connect(&tokio, &bus.address);
+    let heard = hear(&tokio, &conn);
+    let rt = Runtime::new();
+    let (s, b, _) = serve(&rt, &bus);
+    for summary in ["First", "Second", "Third"] {
+        notify(&tokio, &conn, 0, summary, &[], HashMap::new(), -1);
+    }
+    until(&rt, &s, "all three", || all(&b, &rt).len() == 3);
+    s.shutdown();
+
+    let rt = Runtime::new();
+    let (s, b, _) = serve(&rt, &bus);
+    until(&rt, &s, "the three back", || all(&b, &rt).len() == 3);
+    let id = notify(
+        &tokio,
+        &conn,
+        2,
+        "New",
+        &["open", "Open"],
+        HashMap::new(),
+        -1,
+    );
+    assert_eq!(id, 2, "the id asked for, as the specification says");
+    until(&rt, &s, "the new one", || {
+        all(&b, &rt).iter().any(|n| n.summary == "New")
+    });
+    let kept = all(&b, &rt);
+    let summaries: Vec<&str> = kept.iter().map(|n| n.summary.as_str()).collect();
+    assert_eq!(summaries, ["First", "Second", "Third", "New"]);
+    let ids: std::collections::HashSet<i64> = kept.iter().map(|n| n.id).collect();
+    assert_eq!(ids.len(), 4, "each its own id: {kept:?}");
+    let new = kept.iter().find(|n| n.summary == "New").unwrap();
+    b.notifications
+        .dynamic()
+        .action(
+            &rt,
+            "invoke",
+            Some(&new.actions[0].to_data()),
+            &[],
+            Default::default(),
+        )
+        .unwrap();
+    wait_heard(&heard, "Invoked 2 open");
+    wait_heard(&heard, "Closed 2 2");
+    s.shutdown();
+    notifications::set_config(None);
+}
