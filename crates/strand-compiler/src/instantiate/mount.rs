@@ -978,7 +978,8 @@ impl Ctx {
                 if (moved_live || matches!(cell.restored, strand_core::Restore::Default))
                     && let Some(v) = &start
                 {
-                    let _ = cell.signal.set(rt, v.clone());
+                    let v = crate::vm::settled(&self.vm, rt, Some(&info.ty), v);
+                    let _ = cell.signal.set(rt, v);
                 }
 
                 let sig = cell.signal;
@@ -1571,6 +1572,7 @@ impl Ctx {
             component: env.component,
             scope: env.fault_scope(),
             handler: false,
+            source: None,
         });
     }
 
@@ -2693,7 +2695,7 @@ impl Ctx {
                 }
             }
             Err(e) => {
-                let err = self.located(&site, e);
+                let err = self.located_at(&site, memo.id(), e);
                 self.errors.borrow_mut().push(err);
             }
         }
@@ -3078,6 +3080,8 @@ impl Ctx {
             current.set(Some(which));
         }
         let env2 = env.clone();
+        let pick = Rc::new(pick);
+        let picks = pick.clone();
         let _ = rt.with_owner(block.id(), |rt| {
             let effect = rt.effect(move |rt| {
                 let which = pick(rt)?;
@@ -3090,6 +3094,7 @@ impl Ctx {
             rt.set_name(effect.id(), what.as_str());
             self.declare_reads(rt, effect.id(), &reads.0, &env2, &reads.1);
             self.site(rt, effect.id(), what, at.0, at.1, &env2, None);
+            self.probe(rt, effect.id(), move |rt| picks(rt).is_ok());
         });
     }
 
@@ -3481,6 +3486,7 @@ impl Ctx {
             Err(_) => {}
         }
         let env2 = env.clone();
+        let reads_now = read.clone();
         let _ = rt.with_owner(block.id(), |rt| {
             let effect = rt.effect(move |rt| {
                 if let Some((v, diffs)) = read(rt, version.get())? {
@@ -3492,6 +3498,7 @@ impl Ctx {
             rt.set_name(effect.id(), what.as_str());
             let _ = rt.reads_from(effect.id(), &list_id.get().into_iter().collect::<Vec<_>>());
             self.site(rt, effect.id(), what.as_str(), at.0, at.1, &env2, None);
+            self.probe(rt, effect.id(), move |rt| reads_now(rt, None).is_ok());
         });
     }
 
@@ -4658,6 +4665,9 @@ impl Ctx {
                     }
                     Ok(out)
                 };
+                let track = Rc::new(track);
+                let tracks = track.clone();
+                let track = move |rt: &Runtime| track(rt);
                 let loc = Rc::new(super::Site {
                     what: "on change".into(),
                     file,
@@ -4792,6 +4802,13 @@ impl Ctx {
                 };
                 rt.set_name(id, "on change");
                 self.sites.borrow_mut().insert(id, loc);
+                let waits = debounce.map(|d| (d, self.clone(), env.clone()));
+                self.probe(rt, id, move |rt| {
+                    tracks(rt).is_ok()
+                        && waits
+                            .as_ref()
+                            .is_none_or(|(d, ctx, e)| ctx.eval(rt, *d, e).is_ok())
+                });
                 let weak = Rc::downgrade(self);
                 rt.on_cleanup(move || {
                     if let Some(ctx) = weak.upgrade() {
@@ -4868,6 +4885,10 @@ impl Ctx {
             last.set(Some(rt.spawn(me.reporting(l.clone(), fut))));
             Ok(())
         };
+        let (dur, cond) = (Rc::new(dur), Rc::new(cond));
+        let (d, c) = (dur.clone(), cond.clone());
+        let counts = move |rt: &Runtime| d(rt).is_ok() && c(rt).is_ok();
+        let (dur, cond) = (move |rt: &Runtime| dur(rt), move |rt: &Runtime| cond(rt));
         let timer = match t.kind {
             TimerKind::After => rt.after_dyn(dur, cond, run),
             TimerKind::Every => rt.every_dyn(dur, cond, run),
@@ -4901,6 +4922,7 @@ impl Ctx {
         self.declare_reads(rt, timer.id(), &reads, env, &[]);
         self.declare_writes(rt, timer.id(), t.body, env);
         self.site(rt, timer.id(), name, t.file, t.span, env, scene);
+        self.probe(rt, timer.id(), counts);
     }
 }
 

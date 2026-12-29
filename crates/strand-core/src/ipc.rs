@@ -532,7 +532,7 @@ impl Drop for IpcReceiver {
 /// Where the events the socket's watchers get also go: the D-Bus front
 /// end's `Changed` signal (S-ipc; docs/architecture.md, "M5
 /// interfaces"). The logic loop calls it with every event it streams
-/// (`{"event": "reload" | "fault" | "notices", …}`), whether or not a
+/// (`{"event": "reload" | "fault" | "recovered" | "notices", …}`), whether or not a
 /// socket is bound or watched; it runs on the logic thread and must not
 /// block (hand the event to the services thread and return).
 #[derive(Clone)]

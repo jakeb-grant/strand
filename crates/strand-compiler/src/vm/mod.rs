@@ -35,6 +35,7 @@ use std::sync::Arc;
 
 use strand_core::{Error, Runtime};
 
+pub(crate) use exec::settled;
 pub use exec::{EventCtx, Frame};
 pub use host::{ActionCtx, ActionTarget, InputCtx, ServiceHost};
 pub use value::{Dict, Num, Slot, Value, ValueKey};

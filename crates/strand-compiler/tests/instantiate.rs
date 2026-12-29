@@ -2775,6 +2775,107 @@ fn runtime_errors_are_located_and_freeze_their_component() {
     assert_eq!(shell.inst.value_of("t", "ticks").unwrap(), Value::int(2));
 }
 
+/// (review) A frozen component runs on by itself in the tick in which
+/// what failed has a value again, its outline off: a prop, an `if`, a
+/// `for` whose keys repeated, a timer's period and an `on change`. While
+/// the value is still missing it stays as it was, through changes of
+/// other things and of what failed.
+#[test]
+fn a_frozen_component_runs_on_once_its_value_is_back() {
+    for (what, body, bad, good) in [
+        ("a prop", "text pct(10 / by)", 0, 2),
+        ("an if", "if 10 / by > 1 { text \"yes\" }", 0, 2),
+        ("a for", "for k in [1, by] key k { text num(k) }", 1, 2),
+        ("a timer", "every (10 / by) * 1s { other += 1 }", 0, 2),
+        ("an on change", "on change 10 / by { other += 1 }", 0, 2),
+    ] {
+        let src = format!(
+            "state by = 5\nstate other = 0\nstate ticks = 0\ncomponent Faulty() {{\n  every 1s {{ ticks += 1 }}\n  text join(\"\", \"t\", ticks)\n  {body}\n}}\nbar B {{ row {{ Faulty }} }}\n"
+        );
+        let mut shell = boot(&[("t.strand", &src)], dp1);
+        shell.at(1.0);
+        assert_eq!(shell.scene.texts()[0], "t1", "{what}");
+        shell.inst.set_value("t", "by", Value::int(bad)).unwrap();
+        let u = shell.flush();
+        assert_eq!(u.errors.len(), 1, "{what}: {:?}", u.errors);
+        assert!(shell.inst.freeze(&u.errors[0]), "{what}");
+        shell.flush();
+        assert!(!shell.inst.outlined().is_empty(), "{what}");
+        shell.inst.set_value("t", "other", Value::int(9)).unwrap();
+        let u = shell.at(3.0);
+        assert!(u.recovered.is_empty(), "{what}: {:?}", u.recovered);
+        assert!(!shell.inst.outlined().is_empty(), "{what}");
+        assert_eq!(shell.scene.texts()[0], "t1", "{what}: still frozen");
+        shell.inst.set_value("t", "by", Value::int(good)).unwrap();
+        let u = shell.flush();
+        assert!(u.errors.is_empty(), "{what}: {:?}", u.errors);
+        assert_eq!(u.recovered.len(), 1, "{what}: {:?}", u.recovered);
+        assert!(shell.inst.outlined().is_empty(), "{what}");
+        shell.at(3.5);
+        shell.at(5.0);
+        assert_ne!(shell.scene.texts()[0], "t1", "{what}: its timer runs");
+        // It can fail and come back as often as it does.
+        shell.inst.set_value("t", "by", Value::int(bad)).unwrap();
+        let u = shell.flush();
+        assert_eq!(u.errors.len(), 1, "{what}, again: {:?}", u.errors);
+        assert!(shell.inst.freeze(&u.errors[0]), "{what}, again");
+        shell.inst.set_value("t", "by", Value::int(good)).unwrap();
+        assert_eq!(shell.flush().recovered.len(), 1, "{what}, again");
+    }
+}
+
+/// (review) Two faults in one component: it runs on when both are over.
+#[test]
+fn a_component_with_two_faults_waits_for_both() {
+    let src = "state a = 1\nstate b = 1\ncomponent Faulty() { row { text pct(1 / a); text pct(2 / b) } }\nbar B { row { Faulty } }\n";
+    let mut shell = boot(&[("t.strand", src)], dp1);
+    shell.inst.set_value("t", "a", Value::int(0)).unwrap();
+    shell.inst.set_value("t", "b", Value::int(0)).unwrap();
+    let u = shell.flush();
+    assert_eq!(u.errors.len(), 2, "{:?}", u.errors);
+    for e in &u.errors {
+        shell.inst.freeze(e);
+    }
+    shell.inst.set_value("t", "a", Value::int(4)).unwrap();
+    shell.flush();
+    assert!(!shell.inst.outlined().is_empty());
+    assert_eq!(shell.scene.texts(), ["100%", "200%"], "still frozen");
+    shell.inst.set_value("t", "b", Value::int(4)).unwrap();
+    shell.flush();
+    assert!(shell.inst.outlined().is_empty());
+    assert_eq!(shell.scene.texts(), ["25%", "50%"]);
+}
+
+/// (review) A bar whose monitor is unplugged while it is frozen stays held
+/// until the monitor is back, though its value came back before that.
+#[test]
+fn a_parked_bar_is_not_woken_by_its_value() {
+    let src =
+        "state by = 1\nstate ticks = 0\nbar B { every 1s { ticks += 1 }; text pct(8 / by) }\n";
+    let mut shell = boot(&[("t.strand", src)], |rt, host| {
+        screens(rt, host, &["DP-1"])
+    });
+    shell.at(1.0);
+    shell.inst.set_value("t", "by", Value::int(0)).unwrap();
+    let u = shell.flush();
+    assert_eq!(u.errors.len(), 1, "{:?}", u.errors);
+    shell.inst.freeze(&u.errors[0]);
+    let (rt, host) = (shell.rt.clone(), shell.host.clone());
+    screens(&rt, &host, &[]);
+    shell.flush();
+    shell.inst.set_value("t", "by", Value::int(2)).unwrap();
+    assert!(shell.at(2.0).recovered.is_empty());
+    shell.at(5.0);
+    assert_eq!(shell.inst.value_of("t", "ticks").unwrap(), Value::int(1));
+    screens(&rt, &host, &["DP-1"]);
+    shell.flush();
+    shell.at(5.5);
+    shell.at(7.0);
+    assert!(shell.inst.outlined().is_empty());
+    assert_eq!(shell.scene.texts(), ["400%"]);
+    assert_ne!(shell.inst.value_of("t", "ticks").unwrap(), Value::int(1));
+}
+
 /// (handler-fault) A handler's error is a value (spec.md 8.3): it is
 /// located and marked as a handler's, and freezing it freezes and
 /// outlines nothing, so the component's timer and its other handlers
@@ -7193,6 +7294,365 @@ fn persist_failed(diagnostics: &[strand_core::Diagnostic], path: &str) -> bool {
     diagnostics.iter().any(
         |d| matches!(d, strand_core::Diagnostic::PersistFailed { path: p, .. } if &**p == path),
     )
+}
+
+/// The bar's first text and its row's resolved gap.
+fn text_and_gap(shell: &Shell) -> String {
+    let row = shell.scene.of_kind(NodeKind::Row)[0];
+    let gap = match shell.scene.prop(row, Prop::Gap) {
+        Some(PropValue::Token(e)) => shell.scene.tokens.eval(e),
+        v => v.cloned(),
+    };
+    format!(
+        "{} gap {}",
+        shell.scene.texts()[0],
+        gap.as_ref().map_or("none".into(), show)
+    )
+}
+
+/// (review) What a click wrote with a colour token to a settings field is
+/// saved as the token's colour then, wherever the field's type puts it,
+/// with the rest of the file as it was, and a second start reads it. The
+/// first case, a literal, is the rule the others follow.
+#[test]
+fn a_token_written_to_a_settings_field_is_saved_as_its_value() {
+    let fields = "accent: color = #111111; tints: [color] = []; note: Note = Note(name: \"n\", tint: #111111); notes: [Note] = []; by: [text: color] = []; gap: length = 4";
+    let mut wrong = Vec::new();
+    for (i, (write, shown)) in [
+        ("prefs.accent = #2266ff", "argb(prefs.accent)"),
+        ("prefs.accent = $blue", "argb(prefs.accent)"),
+        ("prefs.accent = $blue.alpha(0.5)", "argb(prefs.accent)"),
+        (
+            "prefs.tints = [$blue, #445566]",
+            "prefs.tints.map(c => argb(c)).join(\",\")",
+        ),
+        ("prefs.note.tint = $blue", "argb(prefs.note.tint)"),
+        (
+            "prefs.notes = prefs.notes + [Note(name: \"b\", tint: $blue)]",
+            "prefs.notes.map(n => n.name + argb(n.tint)).join(\",\")",
+        ),
+        (
+            "prefs.by[\"b\"] = $blue",
+            "prefs.by.entries.map(e => e.key + argb(e.value)).join(\",\")",
+        ),
+        ("prefs.gap = $space.2", "\"\""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dir = temp_dir(&format!("settings-token-{i}"));
+        let config = dir.join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        let file = config.join("prefs.toml");
+        let was = "# mine\naccent = \"#ff8800\" # warm\ntints = [\"#ff8800\"]\ngap = 6\n\n[note]\nname = \"mine\"\ntint = \"#ff8800\"\n\n[[notes]]\nname = \"a\"\ntint = \"#ff8800\"\n\n[by]\na = \"#ff8800\"\n";
+        std::fs::write(&file, was).unwrap();
+        let storage = Storage::in_dirs(dir.join("state"), &config);
+        let src = format!(
+            "type Note {{ name: text; tint: color }}\nstate prefs from \"prefs.toml\" {{ {fields} }}\nbar B {{\n  text {shown}\n  row {{ gap: prefs.gap }}\n  box {{ on click {{ {write} }} }}\n}}\n"
+        );
+        let mut shell = boot_with(&[("t.strand", &src)], dp1, storage.clone());
+        let b = shell.inst.nodes_handling("click")[0];
+        shell.inst.event(b, "click", Vec::new());
+        let u = shell.flush();
+        assert!(u.errors.is_empty(), "{write}: {:?}", u.errors);
+        let live = text_and_gap(&shell);
+        // The save's debounce counts from the write's step.
+        shell.at(1.0);
+        assert!(
+            storage
+                .settings
+                .as_ref()
+                .unwrap()
+                .sync(Duration::from_secs(5))
+        );
+        drop(shell);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let shell = boot_with(&[("t.strand", &src)], dp1, storage.clone());
+        let after = text_and_gap(&shell);
+        drop(shell);
+        if after != live {
+            wrong.push(format!(
+                "`{write}`: shown {live}, after a restart {after}; prefs.toml is now:\n{text}"
+            ));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// (review) A colour token written to a persisted `state`, alone or
+/// anywhere in a list, a record or a dictionary, by assignment or by a
+/// list's own methods, comes back after a restart as its colour, and so
+/// does all that was beside it. Each program's first click writes a
+/// literal, which is the rule the second click's token follows.
+#[test]
+fn a_token_in_a_persisted_state_survives_a_restart() {
+    let notes = "state it: [Note] key name = [Note(name: \"a\", tint: #111111)] persist";
+    let list = "it.map(n => n.name + hex(n.tint)).join(\",\")";
+    let mut wrong = Vec::new();
+    for (i, (decl, shown, literal, token)) in [
+        (
+            "state it: color = #111111 persist",
+            "hex(it)",
+            "it = #2266ff",
+            "it = $blue",
+        ),
+        (
+            "state it: length = 4 persist",
+            "\"\"",
+            "it = 6",
+            "it = $space.2",
+        ),
+        (
+            "state it: [color] = [] persist",
+            "it.map(c => hex(c)).join(\",\")",
+            "it = [#2266ff]",
+            "it = it + [$blue]",
+        ),
+        (
+            "state it: [Note] = [] persist",
+            list,
+            "it = [Note(name: \"b\", tint: #2266ff)]",
+            "it = it + [Note(name: \"c\", tint: $blue)]",
+        ),
+        (
+            notes,
+            list,
+            "it.push(Note(name: \"b\", tint: #2266ff))",
+            "it.push(Note(name: \"c\", tint: $blue))",
+        ),
+        (
+            notes,
+            list,
+            "it.push(Note(name: \"b\", tint: #2266ff))",
+            "it.insert(0, Note(name: \"c\", tint: $blue))",
+        ),
+        (
+            notes,
+            list,
+            "it.push(Note(name: \"b\", tint: #2266ff))",
+            "it.update(\"a\", n => Note(name: n.name, tint: $blue))",
+        ),
+        (
+            notes,
+            list,
+            "it.push(Note(name: \"b\", tint: #2266ff))",
+            "it[0].tint = $blue",
+        ),
+        (
+            "state it: Page = Page(title: \"t\", note: Note(name: \"a\", tint: #111111)) persist",
+            "it.title + it.note.name + hex(it.note.tint)",
+            "it.title = \"mine\"",
+            "it.note = Note(name: \"b\", tint: $blue)",
+        ),
+        (
+            "state it: [text: color] = [] persist",
+            "it.entries.map(e => e.key + hex(e.value)).join(\",\")",
+            "it[\"a\"] = #2266ff",
+            "it[\"b\"] = $blue",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dir = temp_dir(&format!("persist-token-{i}"));
+        let storage = Storage::in_dirs(dir.join("state"), dir.join("config"));
+        let gap = if decl.contains("length") { "it" } else { "0" };
+        let src = format!(
+            "type Note {{ name: text; tint: color }}\ntype Page {{ title: text; note: Note }}\n{decl}\nbar B {{\n  text {shown}\n  row {{ gap: {gap} }}\n  box {{ on click {{ {literal} }} }}\n  box {{ on click {{ {token} }} }}\n}}\n"
+        );
+        for (at, write) in [literal, token].into_iter().enumerate() {
+            let mut shell = boot_with(&[("t.strand", &src)], dp1, storage.clone());
+            let b = shell.scene.of_kind(NodeKind::Box)[at];
+            shell.inst.event(b, "click", Vec::new());
+            let u = shell.flush();
+            assert!(u.errors.is_empty(), "{write}: {:?}", u.errors);
+            let live = text_and_gap(&shell);
+            drop(shell);
+            let held = stored(&storage, "t.it");
+            let shell = boot_with(&[("t.strand", &src)], dp1, storage.clone());
+            let after = text_and_gap(&shell);
+            let warned = persist_failed(&shell.boot_diagnostics, "t.it");
+            drop(shell);
+            if at == 0 {
+                assert_eq!(after, live, "the literal: `{write}`");
+            } else if after != live {
+                wrong.push(format!(
+                    "`{decl}`, `{write}`: shown {live}, stored {held}, after a restart {after} (warned: {warned})"
+                ));
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// Clicks `state gap = {start}`'s `gap += 1` 40 times; per write, the gap
+/// its row resolves to and what `gap > 8` picks.
+fn forty_writes(start: &str) -> Vec<(Option<PropValue>, String)> {
+    let src = format!(
+        "state gap: length = {start}\nbar B {{\n  row {{ gap: gap; text gap > 8 ? \"wide\" : \"narrow\" }}\n  box {{ on click {{ gap += 1 }} }}\n}}\n"
+    );
+    let mut shell = boot(&[("t.strand", &src)], dp1);
+    let row = shell.scene.of_kind(NodeKind::Row)[0];
+    let b = shell.inst.nodes_handling("click")[0];
+    (0..40)
+        .map(|_| {
+            shell.inst.event(b, "click", Vec::new());
+            let u = shell.flush();
+            assert!(u.errors.is_empty(), "{:?}", u.errors);
+            assert!(u.diagnostics.is_empty(), "{:?}", u.diagnostics);
+            let gap = match shell.scene.prop(row, Prop::Gap) {
+                Some(PropValue::Token(e)) => shell.scene.tokens.eval(e),
+                v => v.cloned(),
+            };
+            (gap, shell.scene.texts()[0].clone())
+        })
+        .collect()
+}
+
+/// The rule for the next two, from a literal: `$space.2` is 8.
+#[test]
+fn forty_writes_to_a_state_from_a_literal_count_and_compare() {
+    for (i, (gap, says)) in forty_writes("8").into_iter().enumerate() {
+        assert_eq!(
+            gap,
+            Some(PropValue::Number(9.0 + i as f32)),
+            "write {}",
+            i + 1
+        );
+        assert_eq!(says, "wide", "write {}", i + 1);
+    }
+}
+
+/// (review) A `state` that starts as a token still resolves after any
+/// number of compound writes.
+#[test]
+fn a_state_from_a_token_resolves_after_many_writes() {
+    for (i, (gap, _)) in forty_writes("$space.2").into_iter().enumerate() {
+        assert_eq!(
+            gap,
+            Some(PropValue::Number(9.0 + i as f32)),
+            "write {}",
+            i + 1
+        );
+    }
+}
+
+/// (review) A `state` that starts as a token compares as its number.
+#[test]
+fn a_state_from_a_token_compares_as_its_number() {
+    for (i, (_, says)) in forty_writes("$space.2").into_iter().enumerate() {
+        assert_eq!(says, "wide", "write {}: `gap > 8`", i + 1);
+    }
+}
+
+/// (review) A swatch marks the accent it wrote, though the file holds the
+/// colour and not the token: before the restart, after it, and in a list.
+#[test]
+fn a_saved_token_still_equals_the_token() {
+    let dir = temp_dir("settings-token-equal");
+    let config = dir.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let storage = Storage::in_dirs(dir.join("state"), &config);
+    let src = "state prefs from \"prefs.toml\" { accent: color = $red; seen: [color] = [] }\nbar B {\n  text prefs.accent == $blue ? \"blue\" : \"-\"\n  text prefs.accent != $red ? \"moved\" : \"-\"\n  text prefs.seen.contains($blue) ? \"seen\" : \"-\"\n  box { on click { prefs.accent = $blue; prefs.seen = prefs.seen + [$blue] } }\n}\n";
+    let mut shell = boot_with(&[("t.strand", src)], dp1, storage.clone());
+    assert_eq!(shell.scene.texts(), ["-", "-", "-"]);
+    let b = shell.inst.nodes_handling("click")[0];
+    shell.inst.event(b, "click", Vec::new());
+    let u = shell.flush();
+    assert!(u.errors.is_empty(), "{:?}", u.errors);
+    assert_eq!(shell.scene.texts(), ["blue", "moved", "seen"]);
+    shell.at(1.0);
+    let settings = storage.settings.as_ref().unwrap();
+    assert!(settings.sync(Duration::from_secs(5)));
+    drop(shell);
+    let shell = boot_with(&[("t.strand", src)], dp1, storage.clone());
+    assert_eq!(shell.scene.texts(), ["blue", "moved", "seen"]);
+    drop(shell);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A colour in a `state` that is not saved stays the token, so it follows
+/// the theme; so does a settings field whose default is one, until it is
+/// written, also when its whole record is written back as it was.
+#[test]
+fn a_token_that_is_not_saved_stays_a_token() {
+    let dir = temp_dir("settings-token-default");
+    let config = dir.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let storage = Storage::in_dirs(dir.join("state"), &config);
+    let src = "state mine: color = $red\nstate all: [color] = []\nstate prefs from \"prefs.toml\" { accent: color = $blue; on: bool = false }\nbar B {\n  box { bg: mine; on click { mine = $blue; all += [$blue]; prefs.on = true } }\n  box { bg: prefs.accent }\n  box { bg: all.last ?? $red }\n}\n";
+    let mut shell = boot_with(&[("t.strand", src)], dp1, storage.clone());
+    let b = shell.inst.nodes_handling("click")[0];
+    shell.inst.event(b, "click", Vec::new());
+    let u = shell.flush();
+    assert!(u.errors.is_empty(), "{:?}", u.errors);
+    for b in shell.scene.of_kind(NodeKind::Box) {
+        let bg = shell.scene.prop(b, Prop::Bg);
+        assert!(
+            matches!(bg, Some(PropValue::Token(_))),
+            "a token, not {bg:?}"
+        );
+    }
+    shell.at(1.0);
+    let settings = storage.settings.as_ref().unwrap();
+    assert!(settings.sync(Duration::from_secs(5)));
+    let text = std::fs::read_to_string(config.join("prefs.toml")).unwrap();
+    assert_eq!(text.trim(), "on = true");
+    drop(shell);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// (review) Two windows of one title under `key w.title` are the loop's
+/// error; the instance itself takes the next list whose keys differ (it is
+/// `strand run`'s freeze that stops it: run/tests.rs).
+#[test]
+fn a_for_over_a_service_by_a_repeated_key_takes_the_next_good_list() {
+    let src = "bar B {\n  row { for w in windows.all key w.title { text w.title } }\n}\n";
+    let window = |host: &SchemaHost, id: &str, title: &str| {
+        host.record(
+            "Window",
+            &[("id", Value::text(id)), ("title", Value::text(title))],
+        )
+    };
+    let mut shell = boot(&[("t.strand", src)], |rt, host| {
+        dp1(rt, host);
+        let all = vec![window(host, "1", "one"), window(host, "2", "two")];
+        host.set(rt, "windows.all", Value::list(all)).unwrap();
+    });
+    assert_eq!(shell.scene.texts(), ["one", "two"]);
+    let all = vec![
+        window(&shell.host, "1", "one"),
+        window(&shell.host, "2", "one"),
+    ];
+    shell
+        .host
+        .set(&shell.rt, "windows.all", Value::list(all))
+        .unwrap();
+    let u = shell.flush();
+    let said: Vec<String> = u.errors.iter().map(|e| e.to_string()).collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("duplicate key"), "{said:?}");
+    assert_eq!(shell.scene.texts(), ["one", "two"], "the last good list");
+    let all = vec![window(&shell.host, "1", "one")];
+    shell
+        .host
+        .set(&shell.rt, "windows.all", Value::list(all))
+        .unwrap();
+    let u = shell.flush();
+    assert!(u.errors.is_empty(), "{:?}", u.errors);
+    assert_eq!(shell.scene.texts(), ["one"]);
 }
 
 /// (dictionary) A persisted list of records turned into a dictionary is

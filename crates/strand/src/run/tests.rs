@@ -3026,6 +3026,290 @@ fn a_fault_is_outlined_without_another_wake() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A shell of `src` on the real services with no bus, its clock the bar's
+/// first text, and the faults it reports (for a failing test's message).
+struct ClockShell {
+    dir: PathBuf,
+    socket: PathBuf,
+    to_logic: calloop::channel::Sender<ToLogic>,
+    thread: std::thread::JoinHandle<Result<(), String>>,
+    mirror: Mirror,
+    faults: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    _compiler: Worker,
+}
+
+impl ClockShell {
+    fn start(tag: &str, src: &str) -> ClockShell {
+        ClockShell::start_in(temp_dir(tag), src)
+    }
+
+    fn start_in(dir: PathBuf, src: &str) -> ClockShell {
+        std::fs::write(dir.join("bar.strand"), src).unwrap();
+        let (wtx, wrx) = calloop::channel::channel();
+        let (compiler, boot) = Worker::spawn(&dir, None, wtx).unwrap();
+        assert!(boot.build.is_some(), "{:?}", boot.diagnostics);
+        let faults = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = faults.clone();
+        let socket = dir.join("ipc.sock");
+        let live = Live {
+            worker: Some(wrx),
+            jobs: Some(compiler.jobs()),
+            socket: Some(socket.clone()),
+            events_to: Some(ipc::EventSink::new(move |ev| {
+                if ev["event"] == "fault" {
+                    heard.lock().unwrap().push(ev["message"].to_string());
+                }
+            })),
+            ..Live::default()
+        };
+        let (to_logic, from_main) = calloop::channel::channel();
+        let (tx, rx) = calloop::channel::channel::<SceneDiff>();
+        to_logic
+            .send(ToLogic::Screens(vec![screen("A", "DP-1")]))
+            .unwrap();
+        let thread = std::thread::spawn(move || logic(boot, Storage::none(), from_main, tx, live));
+        ClockShell {
+            dir,
+            socket,
+            to_logic,
+            thread,
+            mirror: Mirror::new(rx),
+            faults,
+            _compiler: compiler,
+        }
+    }
+
+    /// Diffs until `done` holds, 8 s at most; else what stands.
+    fn until(&mut self, what: &str, done: impl Fn(&SceneMirror) -> bool) -> Result<(), String> {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !done(&self.mirror.scene) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.mirror.inbox.recv_timeout(left) {
+                Ok(diff) => self.mirror.apply(what, &diff),
+                Err(_) => {
+                    return Err(format!(
+                        "never: {what}; faults {:?}\n{}",
+                        self.faults.lock().unwrap(),
+                        self.mirror.scene.render()
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The texts after the clock are `want`, then the clock changes twice
+    /// and nothing is outlined.
+    fn runs_on(&mut self, want: &dyn Fn(&[String]) -> bool) -> Result<(), String> {
+        self.until("the values", |s| {
+            let t = s.texts();
+            !t.is_empty() && want(&t[1..])
+        })?;
+        for n in ["first", "second"] {
+            let was = self.mirror.scene.texts()[0].clone();
+            self.until(&format!("the clock's {n} change after the values"), |s| {
+                s.texts()[0] != was
+            })?;
+        }
+        let s = &self.mirror.scene;
+        let outlined = s
+            .walk()
+            .into_iter()
+            .any(|n| s.prop(n, Prop::Border).is_some());
+        if outlined {
+            return Err(format!("a fault still outlined\n{}", s.render()));
+        }
+        Ok(())
+    }
+
+    fn set(&self, path: &str, value: &str) {
+        let mut conn =
+            std::io::BufReader::new(std::os::unix::net::UnixStream::connect(&self.socket).unwrap());
+        let ans = ipc::request(
+            &mut conn,
+            &ipc::Request::Set {
+                path: path.into(),
+                value: value.into(),
+            },
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        assert_eq!(ans["ok"], json!(true), "{ans}");
+    }
+
+    fn stop(self) {
+        self.to_logic.send(ToLogic::Shutdown).unwrap();
+        assert_eq!(self.thread.join().unwrap(), Ok(()));
+        let _ = std::fs::remove_dir_all(self.dir);
+    }
+}
+
+/// A bar of a clock and `second`, with `before` above it.
+fn clock_and(before: &str, second: &str) -> String {
+    format!("{before}bar Top {{\n  row {{ text clock.format(\"%H:%M:%S\"); {second} }}\n}}\n")
+}
+
+fn percent(t: &[String]) -> bool {
+    t.len() == 1 && t[0].ends_with('%')
+}
+
+/// A `from poll` service of two numbers whose first answer takes `delay`
+/// seconds, so past the hold the first frame waits (100 ms) when it is 1.
+fn two_numbers(delay: &str, used: u32, total: u32) -> String {
+    format!(
+        "permit exec \"sh\"\nservice box from poll [\"sh\", \"-c\", \"sleep {delay}; echo used={used}; echo total={total}\"] every 1s {{ used: float = used; total: float = total }}\n"
+    )
+}
+
+/// Two numbers of a service divided in a bar: 0/0 until its first values,
+/// which are in before the first frame. The bar shows the ratio and its
+/// clock goes on.
+#[test]
+fn a_ratio_of_service_numbers_at_start_leaves_the_bar_running() {
+    let src = clock_and("", "text pct(memory.used / memory.total)");
+    let mut s = ClockShell::start("ratio-start", &src);
+    let ran = s.runs_on(&percent);
+    s.stop();
+    ran.unwrap();
+}
+
+/// The same with the ratio behind `ready`: passes without the fix.
+#[test]
+fn a_ratio_behind_ready_at_start_leaves_the_bar_running() {
+    let src = clock_and(
+        "",
+        "text memory.ready ? pct(memory.used / memory.total) : \"\"",
+    );
+    let mut s = ClockShell::start("ratio-guarded", &src);
+    let ran = s.runs_on(&percent);
+    s.stop();
+    ran.unwrap();
+}
+
+/// A save that first reads the service: its values come after the reload.
+#[test]
+fn a_ratio_added_by_a_save_leaves_the_bar_running() {
+    let mut s = ClockShell::start("ratio-save", &clock_and("", "text \"-\""));
+    s.runs_on(&|t| t == ["-"]).unwrap();
+    std::fs::write(
+        s.dir.join("bar.strand"),
+        clock_and("", "text pct(memory.used / memory.total)"),
+    )
+    .unwrap();
+    let ran = s.runs_on(&percent);
+    s.stop();
+    ran.unwrap();
+}
+
+/// The same save while the bar already reads `memory`: passes without the
+/// fix, so a config that works as it is written can fail at the next start.
+#[test]
+fn a_ratio_added_by_a_save_to_a_running_service_leaves_the_bar_running() {
+    let mut s = ClockShell::start("ratio-save-up", &clock_and("", "text pct(memory.usage)"));
+    s.runs_on(&percent).unwrap();
+    std::fs::write(
+        s.dir.join("bar.strand"),
+        clock_and(
+            "",
+            "text join(\"\", \"r\", pct(memory.used / memory.total))",
+        ),
+    )
+    .unwrap();
+    let ran = s.runs_on(&|t| t.len() == 1 && t[0].starts_with('r') && t[0].ends_with('%'));
+    s.stop();
+    ran.unwrap();
+}
+
+/// A service whose first values come a second after the bar shows.
+#[test]
+fn a_ratio_of_a_slow_services_numbers_leaves_the_bar_running() {
+    let src = clock_and(&two_numbers("1", 1, 4), "text pct(box.used / box.total)");
+    let mut s = ClockShell::start("ratio-slow", &src);
+    let ran = s.runs_on(&|t| t == ["25%"]);
+    s.stop();
+    ran.unwrap();
+}
+
+/// A total that is 0 for a while: the ratio has no value, so the bar is
+/// held and outlined, and it runs on by itself once there is one.
+#[test]
+fn a_ratio_over_a_total_of_zero_runs_on_once_there_is_one() {
+    let src = clock_and(
+        "export state total = 0\n",
+        "text total == 0 ? \"-\" : \"+\"; text pct(1 / total)",
+    );
+    let mut s = ClockShell::start("ratio-zero", &src);
+    s.until("the outline", |s| {
+        s.walk()
+            .into_iter()
+            .any(|n| s.prop(n, Prop::Border).is_some())
+    })
+    .unwrap();
+    s.set("bar.total", "4");
+    let ran = s.runs_on(&|t| t == ["+", "25%"]);
+    s.stop();
+    ran.unwrap();
+}
+
+/// The slow service and the total of 0 with a guard: pass without the fix.
+#[test]
+fn a_guarded_ratio_leaves_the_bar_running() {
+    let ratio = "text box.total > 0 ? pct(box.used / box.total) : \"none\"";
+    for (tag, delay, used, total, want) in [
+        ("ratio-slow-guarded", "1", 1, 4, "25%"),
+        ("ratio-zero-guarded", "0", 0, 0, "none"),
+    ] {
+        let mut s = ClockShell::start(tag, &clock_and(&two_numbers(delay, used, total), ratio));
+        let ran = s.runs_on(&|t| t == [want]);
+        s.stop();
+        ran.unwrap();
+    }
+}
+
+/// A `for` whose list holds one key twice for a while, in the bar: once its
+/// keys differ again it shows the list, and the clock beside it goes on.
+#[test]
+fn a_for_whose_keys_repeat_follows_its_list_once_they_differ() {
+    let src = clock_and(
+        "export state other = \"b\"\n",
+        "for t in [\"a\", other] key t { text t }",
+    );
+    let mut s = ClockShell::start("for-repeat", &src);
+    s.runs_on(&|t| t == ["a", "b"]).unwrap();
+    // Never the same key twice: passes without the fix.
+    s.set("bar.other", "c");
+    s.runs_on(&|t| t == ["a", "c"]).unwrap();
+    s.set("bar.other", "a");
+    s.mirror.settle("one key twice", Duration::from_millis(300));
+    s.set("bar.other", "d");
+    let ran = s.runs_on(&|t| t == ["a", "d"]);
+    s.stop();
+    ran.unwrap();
+}
+
+/// The same `for` in a component of its own: the clock outside it never
+/// stops, and the list comes back too.
+#[test]
+fn a_for_in_a_component_whose_keys_repeat_follows_its_list_once_they_differ() {
+    let src = clock_and(
+        "export state other = \"b\"\ncomponent Names { row { for t in [\"a\", other] key t { text t } } }\n",
+        "Names",
+    );
+    let mut s = ClockShell::start("for-repeat-component", &src);
+    s.runs_on(&|t| t == ["a", "b"]).unwrap();
+    s.set("bar.other", "a");
+    s.mirror.settle("one key twice", Duration::from_millis(300));
+    for _ in 0..2 {
+        let was = s.mirror.scene.texts()[0].clone();
+        s.until("the clock while a key repeats", |s| s.texts()[0] != was)
+            .unwrap();
+    }
+    s.set("bar.other", "d");
+    let ran = s.runs_on(&|t| t == ["a", "d"]);
+    s.stop();
+    ran.unwrap();
+}
+
 /// A mock `org.freedesktop.portal.Settings` for the theme test.
 pub(crate) struct MockPortal {
     pub(crate) values: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,

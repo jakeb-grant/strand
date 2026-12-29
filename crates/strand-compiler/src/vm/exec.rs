@@ -19,7 +19,7 @@ use super::value::{
     Closure, Dict, NodeState, Num, PendingOp, Value, ValueKey, dict_key, time_in_logic,
 };
 use super::{Env, Vm};
-use crate::hir::{AssignOp, LocalId};
+use crate::hir::{AssignOp, BinaryOp, LocalId};
 use crate::lower::{
     ArgMap, ChunkId, Const, KeyedQuery, KeyedRoot, Op, Pattern, Place, PlaceRoot, PlaceSeg,
 };
@@ -306,7 +306,11 @@ impl Machine {
                 Op::Binary(op) => {
                     let b = self.pop();
                     let a = self.pop();
-                    self.stack.push(builtins::binary(*op, &a, &b)?);
+                    let v = match op.compares() && (a.has_token() || b.has_token()) {
+                        true => compare_now(vm, rt, *op, &a, &b)?,
+                        false => builtins::binary(*op, &a, &b)?,
+                    };
+                    self.stack.push(v);
                 }
                 Op::Jump(t) => self.pc = *t as usize,
                 Op::JumpIfFalse(t) => {
@@ -1126,6 +1130,107 @@ fn conform(ty: Option<&crate::ty::Ty>, v: Value) -> Value {
     }
 }
 
+/// `v` with every token in it, at any depth of a list, a record or a
+/// dictionary, as the value it has now, read as the declared type `ty`
+/// (`$space.2` in a `length` is `8px`). A token with no value a program
+/// can hold (an easing, a font) stays as it is. The read of the token
+/// table is tracked: a write wraps it in `untrack`.
+pub(crate) fn settled(vm: &Vm, rt: &Runtime, ty: Option<&crate::ty::Ty>, v: &Value) -> Value {
+    if !v.has_token() {
+        return v.clone();
+    }
+    match v {
+        Value::Token(t) => vm
+            .hooks()
+            .and_then(|h| h.token(rt, t))
+            .and_then(|pv| token_value(ty, &pv))
+            .unwrap_or_else(|| v.clone()),
+        Value::List(items) => Value::list(
+            items
+                .iter()
+                .map(|i| settled(vm, rt, item_ty(ty), i))
+                .collect(),
+        ),
+        Value::Record(r) => {
+            let def = vm.types().get_record(r.ty);
+            let fields = r.fields.iter().enumerate().map(|(i, f)| {
+                let ty = def.and_then(|d| d.fields.get(i)).map(|f| &f.ty);
+                settled(vm, rt, ty, f)
+            });
+            Value::record(r.ty, fields.collect())
+        }
+        Value::Dict(d) => Value::Dict(Rc::new(Dict::from_entries(
+            d.entries()
+                .iter()
+                .map(|(k, v)| (k.clone(), settled(vm, rt, item_ty(ty), v))),
+        ))),
+        v => v.clone(),
+    }
+}
+
+/// A token's value as a program's value of type `ty`; `None` for one no
+/// type of a `state` holds.
+fn token_value(ty: Option<&crate::ty::Ty>, v: &strand_scene::PropValue) -> Option<Value> {
+    use super::value::f32_to_f64;
+    use crate::ty::{Prim, Ty};
+    use strand_scene::{Length, PropValue};
+    let mut ty = ty;
+    while let Some(Ty::Optional(t)) = ty {
+        ty = Some(t);
+    }
+    let unit = match ty {
+        Some(Ty::Prim(Prim::Length)) => Num::Px,
+        Some(Ty::Prim(Prim::Percent)) => Num::Percent,
+        Some(Ty::Prim(Prim::Angle)) => Num::Deg,
+        _ => Num::Float,
+    };
+    Some(match v {
+        PropValue::Color(c) => Value::Color(*c),
+        PropValue::Number(n) => conform(ty, Value::Num(f32_to_f64(*n), unit)),
+        PropValue::Length(Length::Px(n)) => Value::Num(f32_to_f64(*n), Num::Px),
+        PropValue::Length(Length::Percent(n)) => Value::Num(f32_to_f64(*n), Num::Percent),
+        PropValue::Length(Length::Ch(n)) => Value::Num(f32_to_f64(*n), Num::Ch),
+        PropValue::Angle(n) => Value::Num(f32_to_f64(*n), Num::Deg),
+        PropValue::Duration(d) => Value::from(*d),
+        PropValue::Bool(b) => Value::Bool(*b),
+        PropValue::Text(t) => Value::text(t.as_str()),
+        _ => return None,
+    })
+}
+
+/// What a write of `new` over `cur` leaves in a place that outlives the
+/// shell (a settings field, a `persist` state): the values its tokens
+/// have now, since a file holds colours and numbers, not expressions. A
+/// write that changes nothing is left alone, so a default that is a token
+/// goes on following the theme.
+fn saved(vm: &Vm, rt: &Runtime, ty: Option<&crate::ty::Ty>, cur: &Value, new: Value) -> Value {
+    if new == *cur {
+        return new;
+    }
+    rt.untrack(|rt| settled(vm, rt, ty, &new))
+}
+
+/// `a op b` for a comparison, on the values its tokens have now
+/// (`gap > 8` after `gap = $space.2`).
+fn compare_now(vm: &Vm, rt: &Runtime, op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Error> {
+    match op {
+        _ if a.has_time() || b.has_time() => builtins::binary(op, a, b),
+        BinaryOp::Eq => Ok(Value::Bool(equal_now(vm, rt, a, b))),
+        BinaryOp::Ne => Ok(Value::Bool(!equal_now(vm, rt, a, b))),
+        _ => builtins::binary(op, &settled(vm, rt, None, a), &settled(vm, rt, None, b)),
+    }
+}
+
+/// `a == b`, a token being equal to the value it has now: a settings file
+/// holds the colour `$blue` had, and `prefs.accent == $blue` still marks
+/// the swatch. Two values equal as they are written are equal without
+/// reading the token table.
+pub(crate) fn equal_now(vm: &Vm, rt: &Runtime, a: &Value, b: &Value) -> bool {
+    builtins::equal(a, b)
+        || (a.has_token() || b.has_token())
+            && builtins::equal(&settled(vm, rt, None, a), &settled(vm, rt, None, b))
+}
+
 /// The declared type of field `name` of a value of type `ty`.
 fn field_ty<'a>(
     vm: &'a Vm,
@@ -1190,8 +1295,8 @@ pub(crate) fn store(
                     };
                     let ty = field_ty(vm, Some(&vm.prog.def(*d).ty), name);
                     let cur = sig.get_untracked(rt)?;
-                    let new = set_in(vm, &cur, ty, rest, &indices, op, value)?;
-                    sig.set(rt, new)
+                    let new = set_in(vm, rt, &cur, ty, rest, &indices, op, value)?;
+                    sig.set(rt, saved(vm, rt, ty, &cur, new))
                 }
                 // A whole record: each field.
                 _ => {
@@ -1201,7 +1306,9 @@ pub(crate) fn store(
                     let def = vm.types().record(r.ty);
                     for (f, v) in def.fields.iter().zip(&r.fields) {
                         if let Some(sig) = fields.field(&f.name) {
-                            sig.set(rt, conform(Some(&f.ty), v.clone()))?;
+                            let cur = sig.get_untracked(rt)?;
+                            let new = conform(Some(&f.ty), v.clone());
+                            sig.set(rt, saved(vm, rt, Some(&f.ty), &cur, new))?;
                         }
                     }
                     Ok(())
@@ -1220,7 +1327,7 @@ pub(crate) fn store(
                 // the item at `i` by its key.
                 let cur = rt.untrack(|rt| slot.get(rt))?;
                 let ty = Some(&vm.prog.def(*d).ty);
-                let new = set_in(vm, &cur, ty, &place.segs, &indices, op, value)?;
+                let new = set_in(vm, rt, &cur, ty, &place.segs, &indices, op, value)?;
                 let items = new.as_list().map(<[Value]>::to_vec).unwrap_or_default();
                 return k.replace_all(rt, items);
             }
@@ -1228,9 +1335,11 @@ pub(crate) fn store(
                 return Err(fail(format!("`{}` is not state", vm.prog.def(*d).name)));
             };
             let ty = Some(&vm.prog.def(*d).ty);
+            let persists = vm.prog.persisted.contains(d);
             let mut result = Ok(());
             sig.update(rt, |cur| {
-                match set_in(vm, cur, ty, &place.segs, &indices, op, value) {
+                match set_in(vm, rt, cur, ty, &place.segs, &indices, op, value) {
+                    Ok(new) if persists => *cur = saved(vm, rt, ty, cur, new),
                     Ok(new) => *cur = new,
                     Err(e) => result = Err(e),
                 }
@@ -1253,6 +1362,7 @@ pub(crate) fn store(
                     builtins::binary(b, &cur, &value)?
                 }
             };
+            let value = rt.untrack(|rt| settled(vm, rt, None, &value));
             vm.host.write(rt, s, &path, value)
         }
         PlaceRoot::Item => {
@@ -1272,6 +1382,7 @@ pub(crate) fn store(
                     builtins::binary(b, &cur, &value)?
                 }
             };
+            let value = rt.untrack(|rt| settled(vm, rt, None, &value));
             vm.host.write_item(rt, &item, &path, value)
         }
     }
@@ -1300,8 +1411,10 @@ fn service_path<'a>(
 
 /// `cur` with `value` (combined with `op`) written at `segs`; `ty` is
 /// `cur`'s declared type, when known, which the written leaf conforms to.
+#[allow(clippy::too_many_arguments)]
 fn set_in(
     vm: &Vm,
+    rt: &Runtime,
     cur: &Value,
     ty: Option<&crate::ty::Ty>,
     segs: &[PlaceSeg],
@@ -1312,7 +1425,16 @@ fn set_in(
     let Some((seg, rest)) = segs.split_first() else {
         let new = match op.binary() {
             None => value,
-            Some(b) => builtins::binary(b, cur, &value)?,
+            // `gap += 1` on a token writes the number it comes to now: a
+            // chain of writes kept as an expression would grow by one
+            // level each until render no longer reads it.
+            Some(b) => rt.untrack(|rt| {
+                let now = |v: &Value| match v {
+                    Value::Token(_) => settled(vm, rt, ty, v),
+                    v => v.clone(),
+                };
+                builtins::binary(b, &now(cur), &now(&value))
+            })?,
         };
         return Ok(conform(ty, new));
     };
@@ -1330,7 +1452,7 @@ fn set_in(
             };
             let mut fields = r.fields.clone();
             let fty = Some(&def.fields[i].ty);
-            fields[i] = set_in(vm, &fields[i], fty, rest, indices, op, value)?;
+            fields[i] = set_in(vm, rt, &fields[i], fty, rest, indices, op, value)?;
             Ok(Value::record(r.ty, fields))
         }
         PlaceSeg::Index => {
@@ -1344,7 +1466,7 @@ fn set_in(
                     None if rest.is_empty() && op.binary().is_none() => &Value::Null,
                     None => return Err(fail("no entry for this key")),
                 };
-                let new = set_in(vm, old, item_ty(ty), rest, more, op, value)?;
+                let new = set_in(vm, rt, old, item_ty(ty), rest, more, op, value)?;
                 let mut d = (**d).clone();
                 d.insert(key, new);
                 return Ok(Value::Dict(Rc::new(d)));
@@ -1358,7 +1480,7 @@ fn set_in(
             }
             let mut items = list.to_vec();
             let at = at as usize;
-            items[at] = set_in(vm, &items[at], item_ty(ty), rest, more, op, value)?;
+            items[at] = set_in(vm, rt, &items[at], item_ty(ty), rest, more, op, value)?;
             Ok(Value::list(items))
         }
     }

@@ -146,6 +146,11 @@ pub struct RuntimeError {
     /// `every`): a value that ends that run only (spec.md 8.3), so
     /// [`Instance::freeze`] freezes nothing for it.
     pub handler: bool,
+    /// The core node whose run failed (a prop's memo, an `if`'s or a
+    /// `for`'s effect, a timer): once what it computes has a value again
+    /// the fault is over ([`Update::recovered`]). `None` for one only a
+    /// reload ends.
+    pub source: Option<CoreId>,
 }
 
 impl std::fmt::Display for RuntimeError {
@@ -211,6 +216,9 @@ pub struct Update {
     /// Runtime errors, as values: failing bindings and handlers, with
     /// what failed and where.
     pub errors: Vec<RuntimeError>,
+    /// Faults [`Instance::freeze`] held that are over: what failed has a
+    /// value again, so the component runs on and its outline is off.
+    pub recovered: Vec<RuntimeError>,
     /// Write-rate throttling, cancelled handlers and other notices.
     pub diagnostics: Vec<Diagnostic>,
     /// Lowering's warnings and persisted cells kept although their
@@ -227,6 +235,10 @@ pub(crate) type PersistedCell = (String, Rc<strand_core::Persisted<Value>>);
 /// A parked bar's cell kept across a reload, with the program that made
 /// it.
 pub(crate) type ParkedCell = (reload::CellRec, Arc<Program>);
+
+/// Whether what a failing `if`, `for`, timer or `on change` reads
+/// computes now, asked without running it ([`Ctx::probe`]).
+pub(crate) type Probe = Rc<dyn Fn(&Runtime) -> bool>;
 
 /// The shared state of an instance (held by the closures the runtime
 /// runs).
@@ -287,6 +299,10 @@ pub(crate) struct Ctx {
     pub handover: RefCell<Vec<String>>,
     /// Runtime faults outlined in red: the node and the border it had.
     pub outlined: RefCell<HashMap<NodeId, Option<PropValue>>>,
+    /// The faults [`Instance::freeze`] was given that still stand.
+    pub standing: RefCell<Vec<RuntimeError>>,
+    /// How to ask whether a failed effect would run now, by its node.
+    pub probes: RefCell<HashMap<CoreId, Probe>>,
     /// Props whose value names an element (`nav: results`), with the
     /// element they name now: set at the end of each tick to the scene
     /// node it has then, once everything is mounted. It may not be
@@ -667,6 +683,15 @@ impl Ctx {
             component: site.component,
             scope: site.scope,
             handler: false,
+            source: None,
+        }
+    }
+
+    /// [`Ctx::located`], for the run of core node `id`.
+    pub(crate) fn located_at(&self, site: &Site, id: CoreId, e: Error) -> RuntimeError {
+        RuntimeError {
+            source: Some(id),
+            ..self.located(site, e)
         }
     }
 
@@ -682,7 +707,26 @@ impl Ctx {
             component: None,
             scope: None,
             handler: false,
+            source: None,
         }
+    }
+
+    /// `runs(rt)` answers whether the effect `id`, made in the current
+    /// scope, would find its values now: what ends a fault of it
+    /// ([`Instance::freeze`]).
+    pub(crate) fn probe(
+        self: &Rc<Self>,
+        rt: &Runtime,
+        id: CoreId,
+        runs: impl Fn(&Runtime) -> bool + 'static,
+    ) {
+        self.probes.borrow_mut().insert(id, Rc::new(runs));
+        let weak = Rc::downgrade(self);
+        rt.on_cleanup(move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.probes.borrow_mut().remove(&id);
+            }
+        });
     }
 
     /// Remember where core node `id` (a binding, handler or timer) comes
@@ -1061,6 +1105,8 @@ impl Ctx {
             closed: RefCell::default(),
             handover: RefCell::default(),
             outlined: RefCell::default(),
+            standing: RefCell::default(),
+            probes: RefCell::default(),
             lock: RefCell::default(),
             list_windows: RefCell::default(),
             drags: RefCell::default(),
@@ -2145,29 +2191,42 @@ impl Instance {
         let mut diagnostics = Vec::new();
         // (list-start) The ops before the tick flushed again for a start.
         let mut first_pass = None;
-        for pass in 0.. {
-            // (report) The cells this tick wrote, told to the tap.
-            self.tap_cells(&tick.written);
-            // The new tree took its holds during the tick.
-            self.release_bridge();
-            for id in &tick.changed {
-                if self.tokens.is_some_and(|t| t.id() == *id) {
-                    new_tokens = self.tokens.and_then(|t| t.get_untracked(&self.rt).ok());
-                    continue;
+        let mut recovered = Vec::new();
+        loop {
+            for pass in 0.. {
+                // (report) The cells this tick wrote, told to the tap.
+                self.tap_cells(&tick.written);
+                // The new tree took its holds during the tick.
+                self.release_bridge();
+                for id in &tick.changed {
+                    if self.tokens.is_some_and(|t| t.id() == *id) {
+                        new_tokens = self.tokens.and_then(|t| t.get_untracked(&self.rt).ok());
+                        continue;
+                    }
+                    self.emit_binding(*id);
                 }
-                self.emit_binding(*id);
+                self.ctx.settle_node_props();
+                self.emit_watched();
+                errs.extend(tick.errors);
+                diagnostics.extend(tick.diagnostics);
+                // (list-start) A list's start is its `selected_index` in
+                // the tick that sets it: what reads it goes in the same
+                // diff. A start that moves with what it starts stops after
+                // a few.
+                if pass == MAX_START_PASSES || !self.read_starts() {
+                    break;
+                }
+                first_pass.get_or_insert(self.ctx.em.borrow().ops.len());
+                tick = self.rt.flush();
             }
-            self.ctx.settle_node_props();
-            self.emit_watched();
-            errs.extend(tick.errors);
-            diagnostics.extend(tick.diagnostics);
-            // (list-start) A list's start is its `selected_index` in the
-            // tick that sets it: what reads it goes in the same diff. A
-            // start that moves with what it starts stops after a few.
-            if pass == MAX_START_PASSES || !self.read_starts() {
+            // A component whose failed value is back runs on in the tick
+            // that brought it. Each round ends a fault that stood, and
+            // only `freeze` adds one, so the rounds end.
+            let back = self.thaw_recovered();
+            if back.is_empty() {
                 break;
             }
-            first_pass.get_or_insert(self.ctx.em.borrow().ops.len());
+            recovered.extend(back);
             tick = self.rt.flush();
         }
         self.ctx.em.borrow_mut().left_rows.clear();
@@ -2186,11 +2245,15 @@ impl Instance {
         for (id, e) in errs {
             let site = self.ctx.sites.borrow().get(&id).cloned();
             let err = match site {
-                Some(site) => self.ctx.located(&site, e),
+                Some(site) => self.ctx.located_at(&site, id, e),
                 None => self.ctx.unlocated(self.rt.name(id).to_string(), e),
             };
             errors.push(err);
         }
+        // A value that failed on the way (a ratio of a service's numbers
+        // before their first read, 0 / 0) and has one by the tick's end is
+        // no fault.
+        errors.retain(|e| self.computes(e) != Some(true));
         self.ctx.vm.clear_faults();
         Update {
             diff: SceneDiff {
@@ -2200,6 +2263,7 @@ impl Instance {
                 ..SceneDiff::default()
             },
             errors,
+            recovered,
             diagnostics: self.ctx.storage.tokens.with_notices(diagnostics),
             notices: self.ctx.notices.borrow_mut().drain(..).collect(),
             kept,
@@ -2226,7 +2290,7 @@ impl Instance {
             }
             // Errors are values: the prop keeps its last good value.
             Err(e) => {
-                let err = self.ctx.located(&site, e);
+                let err = self.ctx.located_at(&site, id, e);
                 self.ctx.errors.borrow_mut().push(err);
             }
         }
@@ -2818,13 +2882,20 @@ impl Instance {
     /// Freeze the component instance a runtime error happened in
     /// (design.md: "a runtime fault freezes one component outlined red"):
     /// its effects, timers and handlers stop, its state is kept. Returns
-    /// whether something was frozen. [`Instance::thaw`] undoes it (the
-    /// fixing reload). (handler-fault) A handler's error
+    /// whether something was frozen. A reload ends it, and so does the tick
+    /// in which what failed has a value again ([`Update::recovered`]):
+    /// numbers a service had not read yet, a list whose keys repeated for
+    /// a moment. [`Instance::thaw`] undoes it by hand. (handler-fault) A handler's error
     /// ([`RuntimeError::handler`]) is a value that ended that run only
     /// (spec.md 8.3): nothing is frozen or outlined for it.
     pub fn freeze(&self, err: &RuntimeError) -> bool {
         if err.handler {
             return false;
+        }
+        {
+            let mut standing = self.ctx.standing.borrow_mut();
+            standing.retain(|e| e.source.is_none() || e.source != err.source);
+            standing.push(err.clone());
         }
         let frozen = match err.scope {
             Some(s) if !self.rt.is_suspended(s) => self.rt.suspend(s).is_ok(),
@@ -2878,8 +2949,55 @@ impl Instance {
         nodes
     }
 
+    /// Whether what failed as `err` has a value now; `None` when that
+    /// cannot be asked (a handler's error, a fault only a reload ends).
+    fn computes(&self, err: &RuntimeError) -> Option<bool> {
+        let id = err.source.filter(|_| !err.handler)?;
+        let memo = self.ctx.em.borrow().bindings.get(&id).map(|b| b.memo);
+        if let Some(memo) = memo {
+            return Some(memo.get_untracked(&self.rt).is_ok());
+        }
+        let probe = self.ctx.probes.borrow().get(&id).cloned()?;
+        Some(self.rt.untrack(|rt| probe(rt)))
+    }
+
+    /// Thaw what [`Instance::freeze`] froze for faults that are over, and
+    /// return them. A scope with another fault standing stays frozen. A
+    /// parked bar (its monitor unplugged) waits until it is back, since
+    /// the same scope is held for that, and so does everything while a
+    /// lock is shown: a lock that failed stays with the built-in one.
+    fn thaw_recovered(&self) -> Vec<RuntimeError> {
+        if self.ctx.standing.borrow().is_empty() || self.lock_shown() {
+            return Vec::new();
+        }
+        let standing = std::mem::take(&mut *self.ctx.standing.borrow_mut());
+        let (over, left): (Vec<_>, Vec<_>) = standing.into_iter().partition(|e| {
+            let gone = e.source.is_some_and(|id| !self.rt.exists(id));
+            (gone || self.computes(e) == Some(true)) && !self.is_parked(e)
+        });
+        *self.ctx.standing.borrow_mut() = left;
+        for e in &over {
+            let held = self.ctx.standing.borrow().iter().any(|o| match e.scope {
+                Some(s) => o.scope == Some(s),
+                None => o.scope.is_none() && o.node == e.node,
+            });
+            if !held {
+                self.thaw(e);
+            }
+        }
+        over
+    }
+
+    /// True if `err` happened in a bar parked with its monitor.
+    fn is_parked(&self, err: &RuntimeError) -> bool {
+        let nodes = self.fault_nodes(err);
+        let on_scene = self.ctx.em.borrow().on_scene();
+        !nodes.is_empty() && !nodes.iter().any(|n| on_scene.contains(n))
+    }
+
     /// Resume a scope [`Instance::freeze`] froze and take its outline off.
     pub fn thaw(&self, err: &RuntimeError) {
+        self.ctx.standing.borrow_mut().retain(|e| e != err);
         if let Some(s) = err.scope {
             self.rt.resume(s);
         }

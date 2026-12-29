@@ -23,7 +23,9 @@
 //!   for as long as the connection stays open: `{"event": "reload", …}`
 //!   (files, edit classes, kept and reset cells, notices, timing,
 //!   diagnostics), `{"event": "fault", …}` (a runtime error; its `frozen`
-//!   says whether it froze a component, never for a handler's error), `{"event": "notices", …}` (service and settings
+//!   says whether it froze a component, never for a handler's error),
+//!   `{"event": "recovered", …}` (the value of an earlier fault computes
+//!   again and its component runs on), `{"event": "notices", …}` (service and settings
 //!   notices; right after subscribing, the running config's warnings in
 //!   its `diagnostics`, which a later reload event without them
 //!   resolves).

@@ -70,6 +70,9 @@ pub struct Program {
     /// The `key` of keyed `state` collections (`state pins: [Pin] key
     /// app`), by declaration.
     pub state_keys: BTreeMap<DefId, Vec<String>>,
+    /// The `state`s declared `persist`: what is written to one is stored,
+    /// so its tokens are written as the values they have then.
+    pub persisted: BTreeSet<DefId>,
     /// `let`s whose value is a chain of `.filter`/`.map`/`.take`/`.sort_by`
     /// on a keyed collection (or on another such `let`): each is one
     /// shared incremental view (`let shown = notifications.popups
@@ -1673,6 +1676,9 @@ impl Lowerer<'_> {
                 }
             }
         };
+        if s.persist {
+            self.out.persisted.insert(s.def);
+        }
         State {
             def: s.def,
             init,

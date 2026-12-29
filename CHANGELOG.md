@@ -233,6 +233,30 @@ Tools:
 - An `input` whose placeholder is wider than its box shows the start of
   it, not the end, and long text with the caret at its start is cut at
   the box.
+- A component whose value cannot be computed, such as a ratio over a
+  total that is still 0 at login, runs on once it can be. It stayed
+  outlined in red until the next save.
+- A theme colour or size written to a settings file, a `persist` state or
+  a service's field (`prefs.accent = $accent`) is saved as the value it
+  has. Nothing useful was saved before.
+- An open panel that turns its `keyboard` from `exclusive` to `none`, as
+  a palette does while it closes, plays its `exit` to the end.
+- A `fit: cover` picture in a box over 4096 px on a side, such as a
+  wallpaper on a 5120 px monitor, had its edges smeared.
+- Window and screen thumbnails could stop at an old picture after the
+  window was resized.
+- A tray icon whose name no icon theme has shows the picture the app
+  sends with it.
+- Notifications sent with a stack tag, as volume scripts do, replace the
+  one before, and so do those sent with `notify-send -r` and an id of
+  your own choosing.
+- Notifications and the D-Bus commands come back after the session bus
+  restarts.
+- `pkill strand; strand run &` could leave the new shell without its
+  command socket, so `strand reload` and keys bound to `strand toggle`
+  did nothing.
+- `strand compositor-rules --classic` prints rules Hyprland 0.53 to 0.56
+  reads. It printed the form of older versions.
 
 ### Security
 
@@ -257,6 +281,9 @@ Tools:
   refused.
 - From the first lock or password field shown, Strand leaves no core
   dump, which would hold what was typed.
+- `strand-eval` replays someone else's report in a container with no
+  network and a read-only checkout, and takes no file from it at a path
+  programs are run from.
 - polkit: a command line could draw a second line in the dialog or
   reverse how it reads. A dismissal sent as one dialog closed could
   fall on the next request.

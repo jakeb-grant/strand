@@ -627,6 +627,13 @@ pub enum BinaryOp {
 }
 
 impl BinaryOp {
+    /// `==`, `!=`, `<`, `<=`, `>`, `>=`: its result is a `bool` found from
+    /// the two values as they are now.
+    pub fn compares(self) -> bool {
+        use BinaryOp::*;
+        matches!(self, Eq | Ne | Lt | Le | Gt | Ge)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Coalesce => "??",

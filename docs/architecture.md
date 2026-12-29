@@ -167,7 +167,7 @@ socket (`socket_path()`), newline-delimited JSON. A request `{"v": 1,
 …}`; an unknown `cmd` or newer `v` is refused without closing the
 connection. Commands: `set`, `reload` (answered once committed or held;
 `"deferred": true` while locked), `reset`, `watch` (then one `reload`,
-`notices` or `fault` event per line) and those in "M5 interfaces". A
+`notices`, `fault` or `recovered` event per line) and those in "M5 interfaces". A
 new watcher first gets a `notices` event with the running config's
 check warnings, when it has any. A reload event's `total_ms` runs from
 the watcher's last event behind the save to the send of the diff
@@ -1707,8 +1707,9 @@ by `strand-compiler`, not here. See `crates/strand-core/src/lib.rs`.
 - Reload identity: `rt.reparent(id, new_owner)` moves a node before the
   old owner is disposed. A runtime fault freezes one component with
   `rt.suspend(scope)` (state kept, service events kept up to
-  `MAX_FROZEN_EVENTS` per listener, input dropped); the fixing reload
-  calls `rt.resume(scope)` or reparents and disposes. A closed
+  `MAX_FROZEN_EVENTS` per listener, input dropped); the value computing
+  again (`Instance::thaw_recovered`) or the fixing reload calls
+  `rt.resume(scope)`, or the reload reparents and disposes. A closed
   surface's content is frozen with `rt.suspend_closed(scope)` instead:
   the same, except that a sink marked `rt.keep_up_while_closed(id)`
   (the compiler's `on change` effects; a `persist` or settings tracker
@@ -2159,7 +2160,12 @@ Public interfaces:
   - Runtime errors are located values (`RuntimeError`), the span the
     innermost failing operation's. `Instance::origin(node)` maps a scene
     node to its element. `Instance::freeze(&err)` suspends the faulting
-    component and outlines it in red; `thaw` and reloads clear it. A
+    component and outlines it in red; `thaw` and reloads clear it. Each
+    `flush` also tries the frozen faults' own expressions again
+    (`RuntimeError::source`, the core node that failed) and thaws a
+    component once all of them compute, listed in `Update.recovered`:
+    not while a `lock` is shown, whose built-in field took over, nor a
+    parked bar. A
     top-level fault is outlined and nothing is frozen. A handler's error
     (`RuntimeError::handler`, set by the handler's `reporting` wrapper)
     freezes and outlines nothing (decisions.md handler-fault); the

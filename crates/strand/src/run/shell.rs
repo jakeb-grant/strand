@@ -751,6 +751,13 @@ impl Shell {
         }
     }
 
+    /// Where runtime fault `e` is in the source, `bar.strand:3:5`.
+    fn fault_at(&self, e: &strand_compiler::instantiate::RuntimeError) -> Option<String> {
+        let (file, span) = (self.build.sources.get(e.file?)?, e.span?);
+        let (l, c) = overlay::line_col(&file.text, span.start);
+        Some(format!("{}:{l}:{c}", file.name))
+    }
+
     /// After a step: send the reload events it drew (and answer the
     /// clients waiting for a reload), report runtime faults.
     pub(super) fn after_step(&mut self, update: &strand_compiler::instantiate::Update) {
@@ -763,18 +770,22 @@ impl Shell {
             // A runtime fault freezes its component, outlined red.
             let frozen = self.inst.freeze(e);
             if self.listened() {
-                let at = match (e.file, e.span) {
-                    (Some(f), Some(sp)) => self.build.sources.get(f).map(|file| {
-                        let (l, c) = overlay::line_col(&file.text, sp.start);
-                        format!("{}:{l}:{c}", file.name)
-                    }),
-                    _ => None,
-                };
                 self.broadcast(&json!({
                     "event": "fault",
                     "message": message,
-                    "at": at,
+                    "at": self.fault_at(e),
                     "frozen": frozen,
+                }));
+            }
+        }
+        for e in &update.recovered {
+            let message = self.secrets.redact_fault(e);
+            log::info!("recovered: {message}");
+            if self.listened() {
+                self.broadcast(&json!({
+                    "event": "recovered",
+                    "message": message,
+                    "at": self.fault_at(e),
                 }));
             }
         }

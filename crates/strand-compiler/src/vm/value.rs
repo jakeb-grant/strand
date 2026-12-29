@@ -675,6 +675,18 @@ impl Value {
         }
     }
 
+    /// True if a token sits anywhere inside a value a `state` can hold: a
+    /// list, a record or a dictionary, at any depth.
+    pub fn has_token(&self) -> bool {
+        match self {
+            Value::Token(_) => true,
+            Value::List(v) => v.iter().any(Value::has_token),
+            Value::Record(r) => r.fields.iter().any(Value::has_token),
+            Value::Dict(d) => d.entries().iter().any(|(_, v)| v.has_token()),
+            _ => false,
+        }
+    }
+
     pub fn is_null(&self) -> bool {
         matches!(self, Value::Null)
     }

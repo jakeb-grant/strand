@@ -859,7 +859,8 @@ grammar stays open; editors get everything else from the server.
 
 **2026-10-05 · Tokens stay symbolic in the VM.** `$accent` is a
 `Value::Token`, sent as `PropValue::Token`, so render resolves tokens each
-frame and a palette spring reaches every prop.
+frame and a palette spring reaches every prop. What outlives the session
+keeps the value instead (final-review).
 
 **2026-10-05 · The positional argument's prop.** `text`/`button`/`letters`
 fill `text`; `meter`/`graph`/`merge` `value`; `effect` `style`; `page`
@@ -1297,7 +1298,8 @@ cache keeps last good sources keyed by hashes, `COMPILER_VERSION` and
 until the monitor returns or `forget_screen`.
 
 **2026-10-05 · Runtime faults: frozen and outlined.** `Instance::freeze`
-suspends the scope and forces a 2 px `#e5484d` border; a reload clears it.
+suspends the scope and forces a 2 px `#e5484d` border; a reload clears it,
+and so does its value computing again (final-review).
 
 **2026-10-05 · The error overlay is made of external nodes.** A
 `StrandErrors` panel (`Instance::external_create`), overlay layer, 960 px,
@@ -16611,3 +16613,21 @@ The rule. Ten tests failed one to three runs each in about 240 over the ten nigh
 **2026-12-28 · panel-exit: the launch film is on the home page.** It sits under the opening example as a still of all four shells with one button; the 24 MB are asked for only when it is pressed, and it plays with its sound then. The gallery keeps its own films, which are silent and one shell each. Looked over at the same time, the documentation needed no new design, only three repairs: the list at the side now opens at the page you are on (27 of its 51 pages were below its fold in a 900 px window), a long line of code scrolls beside the Copy button and not under it, and the guide's table links "Level 1" instead of a file name.
 
 **2026-12-28 · panel-exit: the README opens with the gallery's four shells.** Its clip showed the guide's shell over an empty backdrop with no window open, in the 256 colours of a GIF, above four pictures of shells that look finished. `docs/images/shells.webp` takes about three seconds of each gallery film instead, and a click on it opens the site, where the launch film is. It is an animated WebP because GitHub plays one in place like a GIF, in full colour, while a video in the repository shows as a link. It is 7.8 MB against the GIF's 1.1: at 6.4 MB the dark areas broke into blocks. `scripts/site/readme-loop.sh` cuts it from the films in the repository, so a shell filmed again needs only that run. `readme-clip.sh`, its scene and `strand-site clip` have no use now and go with the next change to the code.
+
+## final-review
+
+**2026-12-28 · final-review: a review of the whole repository before 0.2.0, each finding run before it was fixed.** Eight readers took a part of the code each, and what they claimed counted only once a test or a command showed it on the commit under review; the fixes below each keep that test. What follows is where a fix had to choose.
+
+**2026-12-28 · final-review: a component runs on once its value can be computed again.** A fault froze its component until a reload, so a bar whose memory ratio divided by a total still 0 at login stayed outlined for the session, with nothing in the config to mend. The runtime now tries a frozen fault's own expression at the end of each flush and thaws the component when every fault standing in it computes; `strand watch` prints `recovered:`. Only the failed expression is tried, not the component, so a fault costs one evaluation a flush. While a `lock` is shown nothing thaws: the built-in field has taken over and must not be swapped back under a password being typed. A value that never computes still freezes its component, by design: a guess at 0 / 0 would hide the mistake.
+
+**2026-12-28 · final-review: a token kept past the session is kept as the value it has.** Tokens stay symbolic in the VM (wave2-vm), and a settings field, a `persist` state or a service's field took the symbol: the TOML got nothing, or a kept `$accent` came back as null. A write to one of those now stores the token's value at that moment, at any depth of a record, list or dictionary. A state that is not kept holds the symbol as before, so it still springs with the palette, and an unchanged default is not rewritten, so it follows the theme. Comparisons read a token as its present value, or `prefs.accent == $accent` would turn false once saved.
+
+**2026-12-28 · final-review: an open panel's keyboard can change without the panel being made again.** Turning `keyboard: exclusive` on or off made the surface again whenever the click catchers around it came or went, which cut the exit of a palette that drops its keyboard as it closes, and a palette opened again during its exit came up blank. The catchers now stay for as long as the panel and take clicks only while it wants them.
+
+**2026-12-28 · final-review: a glitch report may be a stranger's.** The issue form asks for one, and `run.sh eval replay` mounted its `files/` wherever they said they came from, `/usr/local/sbin` included, in the container that holds the compile cache every build shares. strand-eval is now built before the bundle is mounted and runs with no network, the checkout read-only and no cache; a file goes only where configs and pictures live, and the run names those left out. The replay reads the revision it prints from `.git` as files and no longer runs `git status`, which runs what a repository's own config names.
+
+**2026-12-28 · final-review: the shell that starts while the last one ends waits for its socket.** `pkill strand; strand run &` found the old shell still answering, and the new one ran without a socket until it was started again: no `strand reload`, no key bound to `strand toggle`. An address in use is tried again for about six seconds, then given up with the warning there was.
+
+**2026-12-28 · final-review: a notification's stack tag is taken from `x-canonical-private-synchronous` and `x-dunst-stack-tag`.** Volume scripts run once a key press and never learn the id of the popup before, so each press stacked another. The tag is matched for one app's own open popups. A `replaces_id` nobody has is kept as the new one's id, as the specification says.
+
+**2026-12-28 · final-review: what the review left.** Touch is not read at all (`wl_touch`), which spec 6.7 now says. A length kept as `50%` comes back as `50px`. A picture past 4096 px a side is decoded at 4096 and drawn up from there.

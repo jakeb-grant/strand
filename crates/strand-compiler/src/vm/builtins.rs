@@ -1727,7 +1727,7 @@ fn list_method(
                     .join(&sep),
             )
         }
-        "contains" => Value::Bool(items.iter().any(|v| equal(v, &f))),
+        "contains" => Value::Bool(items.iter().any(|v| super::exec::equal_now(vm, rt, v, &f))),
         // (dictionary) Lowering passes the key path after the key.
         "get" => get_by_key(
             types,

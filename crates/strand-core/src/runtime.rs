@@ -1683,7 +1683,7 @@ impl Runtime {
     }
 
     /// Freeze a subtree (a component whose handler faulted, outlined in red
-    /// until the fixing reload): its effects, watches, timers, listeners
+    /// until its value computes again or the fixing reload): its effects, watches, timers, listeners
     /// and tasks stop running, but its state is kept (cells keep their
     /// latest value; each held sink runs once on release). Memos stay
     /// readable (they are pure). Work that comes due while frozen is held

@@ -80,6 +80,9 @@ pub fn describe(ev: &Json) -> String {
                 out.push_str(&format!("  at {at}\n"));
             }
         }
+        Some("recovered") => {
+            out.push_str(&format!("recovered: {}\n", s(&ev["message"])));
+        }
         _ => out.push_str(&format!("{ev}\n")),
     }
     out

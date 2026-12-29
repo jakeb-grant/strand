@@ -1677,7 +1677,9 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   keyed collections bring their own (a workspace by its `id`, a
   notification by its `id`). For plain data, write `key e`:
   `for p in pins key p.app { … }`. A `for` over plain data without a
-  key is a load error. A key is an identity, not an equality: a number
+  key is a load error. Two items with one key are a runtime fault
+  (section 12), so pick a field no two items share (a player's `id`, not
+  its `name`). A key is an identity, not an equality: a number
   key keeps its unit, so `2px` and `2ch` are two keys although
   `2ch == 2px` (section 7.2). `int` and `float` are not units: `3` and
   `3.0` are one key, so a key computed by arithmetic finds its item
@@ -2190,6 +2192,8 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   its ordinary text; AltGr types, and composes. A held key repeats what its press typed, composed or
   nothing, and is no further key of a sequence. A `type: password` input
   composes as any other. An input method (`text-input-v3`) is not supported.
+- **Touch.** Strand reads no touch events (`wl_touch`): a tap reaches it
+  only where the compositor turns it into a pointer's click.
 - **Copy and paste.** A focused `input` copies its selection with
   Ctrl+C or Ctrl+Insert, cuts it with Ctrl+X or Shift+Delete and pastes
   at the caret, over the selection, with Ctrl+V or Shift+Insert
@@ -3301,7 +3305,11 @@ people can edit by hand.
   the file in `$EDITOR`. A save fixed within those 250 ms (format on
   save, delete then create) never opens it.
 - **Runtime faults** freeze only their own component, outlined in red,
-  until a reload fixes it; the rest of the shell runs on. A handler's
+  until the value that failed can be computed again, or a reload fixes
+  it; the rest of the shell runs on. A component with two faults waits
+  for both. A ratio over a total that is 0 is such a value (`used /
+  total` before the first reading): it runs on at the first total, and
+  where 0 may stay, guard it: `total > 0 ? used / total : 0`. A handler's
   error (section 8.3) is a value, not such a fault: it freezes and
   outlines nothing. A fault inside the `lock` shows the built-in password field
   (section 5.1), a handler's error there included.
