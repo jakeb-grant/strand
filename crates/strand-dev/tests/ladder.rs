@@ -850,14 +850,17 @@ fn each_construct_is_taught_at_its_level() {
 #[test]
 fn the_ladder_is_the_guides_table() {
     let readme = std::fs::read_to_string(guide::root().join("docs/guide/README.md")).unwrap();
-    // Each level's rows, from both tables ("You learn" and "Also taught
-    // here").
+    // Each level's rows, from both tables: "You learn", whose first
+    // column links the level's page, and "Also taught here".
     let row = |level: u32| -> String {
-        readme
-            .lines()
-            .filter(|l| l.starts_with(&format!("| {level} |")))
-            .collect::<Vec<_>>()
-            .join("\n")
+        let linked = format!("| [Level&nbsp;{level}](level-{level}.md) |");
+        let plain = format!("| {level} |");
+        let of = |start: &str| {
+            let rows: Vec<&str> = readme.lines().filter(|l| l.starts_with(start)).collect();
+            assert_eq!(rows.len(), 1, "the README's rows that start {start:?}");
+            rows[0]
+        };
+        [of(&linked), of(&plain)].join("\n")
     };
     for &(name, level, needle) in LADDER {
         assert!(
