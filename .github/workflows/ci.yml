@@ -927,7 +927,7 @@ jobs:
               - 'scripts/container/run.sh'
               - '.cargo/config.toml'
               # package.sh, smoke.sh, test-install.sh, test-publish.sh,
-              # publish.sh, licenses.py, about.toml and the installer.
+              # test-licenses.sh, publish.sh, licenses.py, about.toml and the installer.
               - 'scripts/release/**'
               - 'scripts/install.sh'
               # What the build resolves and what cargo-about reads.
@@ -991,6 +991,8 @@ jobs:
           scripts/container/run.sh bash -c 'PATH=$PWD/target/container/tools/bin:$PATH scripts/release/package.sh "$1" "$2"' bash "$ARCHIVE_ID" "$RUNNER_TEMP/dist"
         if: steps.run.outputs.go == 'true'
       - run: scripts/container/run.sh scripts/release/test-publish.sh
+        if: steps.run.outputs.go == 'true'
+      - run: scripts/container/run.sh scripts/release/test-licenses.sh
         if: steps.run.outputs.go == 'true'
       - run: scripts/release/smoke.sh "$RUNNER_TEMP/dist"
         if: steps.run.outputs.go == 'true'
