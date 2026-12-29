@@ -54,7 +54,7 @@ const MAX_REACH: f64 = 65_536.0;
 const MAX_BITMAP: u32 = 1024;
 
 /// Longest side drawn: what fits an atlas page with its padding.
-const MAX_SIDE: u16 = MAX_PAGE_SIZE - 1;
+pub(crate) const MAX_SIDE: u16 = MAX_PAGE_SIZE - 1;
 
 /// The palette entry that stands for the text's own colour.
 const FOREGROUND: u16 = 0xFFFF;
@@ -629,6 +629,32 @@ fn blend(mode: CompositeMode) -> BlendMode {
 
 // ---------------------------------------------------------------------------
 // Bitmaps
+
+/// (review) Whether the font's plain bitmaps of `glyph` are ones, and at
+/// `size` no larger than is drawn: swash allocates what a picture in one
+/// says it is, and what a tiny strike scales to.
+pub(crate) fn plain_bitmap_fits(data: &[u8], index: u32, glyph: u32, size: f32) -> bool {
+    let fits = || {
+        let font = FontRef::from_index(data, index).ok()?;
+        let read = BitmapStrikes::with_format(&font, BitmapFormat::Ebdt)?;
+        let id = u16::try_from(glyph).ok()?;
+        let mut drawn = swash::FontRef::from_index(data, index as usize)?
+            .alpha_strikes()
+            .enumerate();
+        // Each that swash may take the glyph from has one read here.
+        Some(drawn.all(|(i, s)| {
+            !s.contains(id)
+                || read
+                    .get(i)
+                    .and_then(|r| r.get(GlyphId::new(glyph)))
+                    .is_some_and(|g| {
+                        let side = g.width.max(g.height) as f32 * size / f32::from(s.ppem());
+                        matches!(g.data, BitmapData::Mask(_)) && side <= f32::from(MAX_SIDE)
+                    })
+        }))
+    };
+    std::panic::catch_unwind(fits).ok().flatten() == Some(true)
+}
 
 /// The strike nearest above `size` (else the largest), scaled to it.
 fn bitmap(font: &FontRef, id: GlyphId, size: f32, dx: f32) -> Option<Drawn> {

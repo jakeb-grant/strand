@@ -445,8 +445,12 @@ impl TextEngine {
                                 .then(|| color::draw(data, font.index, g.id, font_size, coords, dx))
                                 .flatten()
                                 .or_else(|| {
+                                    let bitmap = || {
+                                        color::plain_bitmap_fits(data, font.index, g.id, font_size)
+                                    };
                                     rasterise(
                                         &mut scaler,
+                                        bitmap,
                                         &mut self.image,
                                         g.id,
                                         dx,
@@ -699,10 +703,29 @@ pub(crate) struct Drawn {
     pub pixels: GlyphPixels,
 }
 
+/// (review) How far from the pen an outline may reach, in pixels: zeno
+/// counts in 1/65536ths in 32 bits, and a line of 32,768 px never ended.
+const MAX_REACH: f32 = 8192.0;
+
+/// Whether an outline is one that may be drawn: no larger than what fits a
+/// page of the atlas, and near the pen.
+fn drawable(outline: &swash::scale::outline::Outline) -> bool {
+    let b = outline.bounds();
+    let side = f32::from(color::MAX_SIDE);
+    // Said so that a bound that is no number is refused.
+    outline.points().is_empty()
+        || b.width() <= side
+            && b.height() <= side
+            && [b.min.x, b.min.y, b.max.x, b.max.y]
+                .iter()
+                .all(|v| v.abs() <= MAX_REACH)
+}
+
 /// The glyph's mask, `dx` pixels right of the pen; `None` when it has no
-/// ink.
+/// ink, or is far larger than a letter. `bitmap`: its bitmap may be drawn.
 fn rasterise(
     scaler: &mut swash::scale::Scaler<'_>,
+    bitmap: impl FnOnce() -> bool,
     image: &mut Image,
     glyph: u32,
     dx: f32,
@@ -710,7 +733,12 @@ fn rasterise(
     skew: f32,
 ) -> Option<Drawn> {
     let glyph = u16::try_from(glyph).ok()?;
-    let mut render = Render::new(&[Source::Outline, Source::Bitmap(StrikeWith::BestFit)]);
+    let source = match scaler.scale_outline(glyph) {
+        Some(outline) => drawable(&outline).then_some(Source::Outline)?,
+        None => bitmap().then_some(Source::Bitmap(StrikeWith::BestFit))?,
+    };
+    let sources = [source];
+    let mut render = Render::new(&sources);
     render.format(Format::Alpha).offset(Vector::new(dx, 0.0));
     if embolden {
         render.embolden(0.5);

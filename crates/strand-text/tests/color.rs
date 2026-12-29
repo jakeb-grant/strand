@@ -214,3 +214,22 @@ fn a_glyph_past_a_bound_is_left_out_quickly() {
         assert!(!l.is_incomplete(), "{name}");
     }
 }
+
+/// (review) A glyph far larger than its letter is left out before it is
+/// drawn, and its neighbour stays: a line 57,000 px long never ended, a
+/// square that large took 3 GB, and so did a bitmap that says it is.
+#[test]
+fn a_glyph_far_larger_than_its_letter_is_left_out() {
+    for (name, text) in [
+        ("wide.ttf", "AC"),
+        ("wide.ttf", "BC"),
+        ("wide-ebdt.ttf", "AC"),
+    ] {
+        let mut e = TextEngine::new(FontConfig::isolated(vec![Arc::new(fixture(name))]));
+        let from = Instant::now();
+        let l = layout(&mut e, text, 14.0);
+        assert!(from.elapsed() < Duration::from_secs(5), "{name}");
+        assert_eq!(l.uploads.len(), 1, "{name} {text}: the letter");
+        assert!(!l.is_incomplete(), "{name} {text}");
+    }
+}
