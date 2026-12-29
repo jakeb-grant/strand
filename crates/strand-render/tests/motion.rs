@@ -2751,6 +2751,172 @@ fn a_lone_toast_enters_with_its_panel_and_leaves_before_it_closes() {
     assert_eq!(*alphas.last().unwrap(), 255);
 }
 
+/// (panel-exit) A 100 px panel, open, over a `col` that holds red cards
+/// 30 px high, each with the given props: `(host, panel, cards)`. Its
+/// opening has played out.
+fn cards(
+    panel: Vec<(Prop, PropValue)>,
+    held: Vec<Vec<(Prop, PropValue)>>,
+) -> (Host, NodeId, Vec<NodeId>) {
+    let mut b = Builder::default();
+    let mut props = vec![
+        (Prop::Open, PropValue::Bool(true)),
+        (Prop::Keyboard, PropValue::Keyword("exclusive".into())),
+        (Prop::Anchor, PropValue::Keyword("top_right".into())),
+    ];
+    props.extend(panel);
+    let root = b.node(NodeKind::Panel, None, props);
+    let col = b.node(NodeKind::Col, Some(root), vec![(Prop::Width, num(100.0))]);
+    let ids = held
+        .into_iter()
+        .map(|own| {
+            let mut props = vec![(Prop::Height, num(30.0)), (Prop::Bg, color("#ff0000"))];
+            props.extend(own);
+            b.node(NodeKind::Col, Some(col), props)
+        })
+        .collect();
+    let mut h = Host::new(b.diff, root);
+    h.run();
+    assert_eq!(h.px(50, 15).unwrap()[2], 255, "open, and drawn");
+    (h, root, ids)
+}
+
+/// Where the red on row `y` starts (`None`: there is none).
+fn red_from(h: &Host, y: u32) -> Option<u32> {
+    (0..100).find(|x| h.px(*x, y).is_some_and(|p| p[2] > 128))
+}
+
+fn open(h: &mut Host, root: NodeId, on: bool) {
+    let mut d = SceneDiff::new();
+    d.set(root, Prop::Open, PropValue::Bool(on));
+    h.apply(d);
+}
+
+/// (panel-exit) A panel's content stays mounted as the panel closes,
+/// frozen as it was, so the diff that closes it removes nothing: a card
+/// it shows plays its `exit` all the same (its mirrored `enter` when it
+/// has none), and the panel closes once it has. Opened again, it is
+/// there.
+#[test]
+fn what_a_closing_panel_holds_leaves_before_it_closes() {
+    let away = || pose(vec![(Prop::X, num(110.0))]);
+    for (name, prop) in [("exit", Prop::Exit), ("enter", Prop::Enter)] {
+        let (mut h, root, _) = cards(vec![], vec![vec![(prop, away())]]);
+        open(&mut h, root, false);
+        assert!(h.surface.is_some(), "{name}: stays while the card leaves");
+        let spec = h.r.surface_spec(root).unwrap();
+        assert!(spec.open, "{name}");
+        assert_eq!(
+            spec.keyboard,
+            strand_scene::Keyboard::None,
+            "{name}: it holds the keyboard no longer"
+        );
+        let mut edges = Vec::new();
+        while h.surface.is_some() && h.frame() {
+            edges.push(red_from(&h, 15));
+            assert!(edges.len() < 400, "{name}: never settled");
+        }
+        assert!(h.surface.is_none(), "{name}: closed once it had left");
+        assert!(!h.r.surface_spec(root).unwrap().open, "{name}");
+        let seen: Vec<u32> = edges.iter().flatten().copied().collect();
+        assert!(seen.len() >= 3, "{name}: over several frames: {edges:?}");
+        assert!(seen[0] < 40, "{name}: from where it was: {edges:?}");
+        assert!(seen.windows(2).all(|w| w[1] >= w[0]), "{name}: {edges:?}");
+        assert!(h.r.next_wake().is_none(), "{name}: nothing left waiting");
+        open(&mut h, root, true);
+        h.run();
+        assert_eq!(red_from(&h, 15), Some(0), "{name}: opened again, there");
+        let spec = h.r.surface_spec(root).unwrap();
+        assert_eq!(spec.keyboard, strand_scene::Keyboard::Exclusive, "{name}");
+    }
+}
+
+/// (panel-exit) Cards that leave at different speeds: the first one away
+/// stays away until the last has gone, and the panel closes then.
+#[test]
+fn what_left_first_stays_away_until_the_panel_closes() {
+    let (mut h, root, ids) = cards(
+        vec![],
+        vec![
+            vec![(Prop::Exit, pose(vec![(Prop::X, num(110.0))]))],
+            vec![
+                (Prop::X, num(0.0)),
+                (Prop::Exit, pose(vec![(Prop::X, num(110.0))])),
+            ],
+        ],
+    );
+    let mut d = SceneDiff::new();
+    d.push(SceneOp::SetProp {
+        id: ids[1],
+        prop: Prop::X,
+        value: num(0.0),
+        transition: Transition::Duration {
+            duration: Duration::from_millis(900),
+            easing: Easing::Linear,
+        },
+    });
+    h.apply(d);
+    open(&mut h, root, false);
+    let mut both = Vec::new();
+    while h.surface.is_some() && h.frame() {
+        both.push((red_from(&h, 15), red_from(&h, 45)));
+        assert!(both.len() < 400, "never settled");
+    }
+    let gone = both.iter().position(|b| b.0.is_none()).expect("it left");
+    assert!(both[gone..].len() > 10, "the other takes longer: {both:?}");
+    assert!(both[gone..].iter().all(|b| b.0.is_none()), "{both:?}");
+    assert!(h.surface.is_none(), "closed once both had left");
+}
+
+/// (panel-exit) Opened again halfway, the card turns back from where it
+/// is, and nothing of the exit is left.
+#[test]
+fn a_panel_opened_again_halfway_keeps_what_was_leaving() {
+    let (mut h, root, ids) = cards(
+        vec![],
+        vec![vec![(Prop::Exit, pose(vec![(Prop::X, num(110.0))]))]],
+    );
+    open(&mut h, root, false);
+    let mut at = 0;
+    for _ in 0..200 {
+        assert!(h.frame());
+        at = red_from(&h, 15).unwrap_or(100);
+        if at > 40 {
+            break;
+        }
+    }
+    assert!((41..100).contains(&at), "partway: {at}");
+    let (id, ..) = *h.surface.as_ref().unwrap();
+    let point = LogicalPoint::new(95.0, 15.0);
+    assert!(!h.r.hit(id, point).contains(&ids[0]), "leaving: never hit");
+    open(&mut h, root, true);
+    let mut edges = Vec::new();
+    while h.frame() {
+        edges.push(red_from(&h, 15).unwrap_or(100));
+        assert!(edges.len() < 400, "never settled");
+    }
+    assert_eq!(h.made, 1, "the same surface");
+    assert!(edges[0] > 10, "from where it was: {edges:?}");
+    assert_eq!(edges.last(), Some(&0), "and back: {edges:?}");
+    assert!(h.r.hit(id, point).contains(&ids[0]), "and hit again");
+}
+
+/// (panel-exit) A panel that draws a background of its own goes as one:
+/// its rows' poses are for rows that come and go, and an emptied panel
+/// is not left standing while they play.
+#[test]
+fn a_panel_with_a_background_does_not_wait_for_its_rows() {
+    let rows = || vec![vec![(Prop::Enter, pose(vec![(Prop::Opacity, num(0.0))]))]];
+    let (mut h, root, _) = cards(vec![(Prop::Bg, color("#1e1e2e"))], rows());
+    open(&mut h, root, false);
+    assert!(h.surface.is_none(), "closed at once");
+    // With reduced motion so does one that draws nothing.
+    let (mut h, root, _) = cards(vec![], rows());
+    h.r.set_reduced_motion(true);
+    open(&mut h, root, false);
+    assert!(h.surface.is_none(), "closed at once");
+}
+
 /// `radius: full` and a percentage offset spring like any length: the
 /// pill's corner fills in over several frames, and `x: 50%` (of the
 /// parent) slides there.

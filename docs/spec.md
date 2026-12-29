@@ -1752,7 +1752,15 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   starts at those values and springs to its own. **`exit { props }`** is
   where it animates to before it unmounts; without one, `exit` mirrors
   `enter`. Poses apply to surfaces, `if` branches, `for` copies, list
-  items and pages. Siblings of a node that is added, removed or moved
+  items and pages. A surface that closes plays its own `exit`, which
+  carries all it shows. A `bar`, `panel`, `osd` or `window` with neither
+  pose stays up while what it shows leaves: each node at the top of its
+  content plays its `exit`, and so does one inside containers that only
+  lay out (no `bg`, `border`, `shadow` or other paint of their own). It
+  takes no clicks meanwhile and gives the keyboard back as it starts to
+  leave. One with a `bg` of its own and no pose closes at once, as its
+  rows' poses are for rows that come and go (decisions.md panel-exit).
+  Siblings of a node that is added, removed or moved
   glide to their new places. Each glides on the `$motion.spatial` in
   effect where it is, so `set { $motion.spatial: spring(520, 0.78) }` in
   a row (section 9.4) gives its children's glides that spring; a

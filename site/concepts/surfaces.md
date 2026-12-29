@@ -36,7 +36,9 @@ can match it: `strand-Top` for `bar Top`.
   `on_demand` (when you click it) or `exclusive` (while it is shown, as
   a launcher needs).
 - **`on show`** and **`on hide`** run as it opens and closes, and
-  `enter { … }` and `exit { … }` are where it animates from and to.
+  `enter { … }` and `exit { … }` are where it animates from and to. A
+  panel with neither stays up until what is in it has played its own
+  `exit`, unless the panel has a `bg`: then it closes at once.
 - **`inhibit_idle: true`** keeps the screen from dimming or locking
   while the surface is shown.
 - **`hit: none`** on the surface lets the pointer through to what is

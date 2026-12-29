@@ -351,7 +351,10 @@ impl<'a> Flattener<'a> {
             let offset = !self.extras.compositor_pose_offset_off;
             self.out.pose = crate::pose::delegate(node.kind, &mut props, laid, scale, offset);
         }
-        let inert = inh.inert || self.tree.is_ghost(node.id);
+        let inert = inh.inert
+            || self.tree.is_ghost(node.id)
+            // (panel-exit) Mounted still, and leaving all the same.
+            || self.anim.exiting(node.id) == Some(crate::anim::ExitKind::Content);
         let get = |p: Prop| props.iter().find(|(q, _)| *q == p).map(|(_, v)| v.as_ref());
 
         // Inherited props, as the children see them.

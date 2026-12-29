@@ -6,10 +6,11 @@ use std::collections::HashSet;
 use std::time::Duration;
 use strand_scene::time::Instant;
 
-use strand_scene::{NodeId, SurfaceId};
+use strand_scene::{NodeId, NodeKind, Prop, PropValue, SurfaceId};
 
 use super::Renderer;
 use crate::anim::{ExitKind, exit_pose, is_pose};
+use crate::tree::Node;
 
 impl Renderer {
     /// (M4) The compositor applies surface poses (it offers
@@ -94,6 +95,73 @@ impl Renderer {
             && !self.closed.contains(&root)
             && self.tree.get(root).is_some_and(|n| is_pose(exit_pose(n)));
         (exiting || closes) && self.shown(Some(root))
+    }
+
+    /// (panel-exit) Surface node `root` closes with no pose of its own:
+    /// true while it stays up for what it holds. Logic keeps a closed
+    /// `bar`'s, `panel`'s, `osd`'s or `window`'s content mounted, as it
+    /// was when it closed, so nothing of it is removed and becomes a
+    /// ghost, as a popup's and a lock's does: each node it shows that has
+    /// an `exit` (its mirrored `enter` included) plays it here
+    /// ([`Renderer::exits_shown`]), and rests at its pose until the last
+    /// of them has.
+    pub(super) fn leave_by_content(&mut self, root: NodeId) -> bool {
+        if self.leaving.insert(root) {
+            for id in self.exits_shown(root) {
+                self.anim.exit(id, ExitKind::Content);
+            }
+            self.mark_layout_of(root);
+        }
+        self.anim
+            .exits()
+            .any(|(id, k)| k == ExitKind::Content && self.tree.root_of(id) == Some(root))
+    }
+
+    /// (panel-exit) Surface node `root` opened again before what it holds
+    /// had left: all of it springs back from where it is drawn.
+    pub(super) fn stay(&mut self, root: NodeId) {
+        if !self.leaving.remove(&root) {
+            return;
+        }
+        let tree = &self.tree;
+        for id in self.anim.content_exits(|n| tree.root_of(n) == Some(root)) {
+            self.anim.cancel_exit(id);
+        }
+        self.mark_layout_of(root);
+    }
+
+    /// (panel-exit) The nodes closing surface `root` leaves by: the
+    /// outermost ones with an exit pose that nothing drawn holds. A node
+    /// under one that draws (a panel's own `bg`, a card) goes with it, as
+    /// any removed subtree goes as one; a `row` or `col` that only lays
+    /// out shows nothing of its own to go with.
+    fn exits_shown(&self, root: NodeId) -> Vec<NodeId> {
+        let laid = |n: NodeId| {
+            self.surfaces.values().any(|s| {
+                s.root == root && s.boxes.as_ref().is_some_and(|b| b.rects.contains_key(&n))
+            })
+        };
+        let mut out = Vec::new();
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.tree.get(id).filter(|n| !draws(n)) else {
+                continue;
+            };
+            for c in &node.children {
+                let Some(child) = self.tree.get(*c).filter(|_| self.tree.contains_live(*c)) else {
+                    continue;
+                };
+                if child.kind.is_surface() {
+                    continue;
+                }
+                if !is_pose(exit_pose(child)) {
+                    stack.push(*c);
+                } else if laid(*c) {
+                    out.push(*c);
+                }
+            }
+        }
+        out
     }
 
     /// (lock-polish) True if lock node `root` is shown and leaving: the
@@ -203,6 +271,8 @@ impl Renderer {
                     }
                     self.spec_dirty.extend(root);
                 }
+                // (panel-exit) Its surface closes once the others have.
+                ExitKind::Content => self.spec_dirty.extend(self.tree.root_of(id)),
                 ExitKind::Close => {
                     self.closed.insert(id);
                     self.spec_dirty.insert(id);
@@ -263,4 +333,42 @@ impl Renderer {
             .finish_undrawn(|id| tree.root_of(id).is_none_or(|r| !shown.contains(&r)));
         self.process_finished();
     }
+}
+
+/// (panel-exit) True if `node` shows something of its own, or is no plain
+/// container: a surface or box that only lays out what it holds does not.
+fn draws(node: &Node) -> bool {
+    use NodeKind as K;
+    let lays_out = matches!(
+        node.kind,
+        K::Panel
+            | K::Osd
+            | K::Window
+            | K::Row
+            | K::Col
+            | K::Stack
+            | K::Grid
+            | K::Box
+            | K::Split
+            | K::Start
+            | K::Center
+            | K::End
+    );
+    let paint = [
+        Prop::Bg,
+        Prop::Border,
+        Prop::Shadow,
+        Prop::InnerShadow,
+        Prop::Glow,
+        Prop::Rim,
+        Prop::Grain,
+        Prop::Blur,
+        Prop::Backdrop,
+        Prop::Shader,
+        Prop::Text,
+    ];
+    !lays_out
+        || paint
+            .iter()
+            .any(|p| !matches!(node.get(*p), None | Some(PropValue::Unset)))
 }

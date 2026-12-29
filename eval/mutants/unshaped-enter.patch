@@ -1,6 +1,6 @@
 --- a/crates/strand-render/src/anim/mod.rs
 +++ b/crates/strand-render/src/anim/mod.rs
-@@ -281,10 +281,6 @@ pub(crate) struct Animator {
+@@ -285,10 +285,6 @@
      /// and laid out (sizes).
      enter: HashSet<NodeId>,
      enter_size: HashSet<NodeId>,
@@ -11,15 +11,15 @@
      /// (cross-surface-morph) Surface roots opening: their next painted
      /// frame is the first that shows what they hold, and a node with a
      /// `morph` name in it comes on screen there as an entering node
-@@ -1060,7 +1056,6 @@ impl Animator {
+@@ -1122,7 +1118,6 @@
      pub fn exit(&mut self, id: NodeId, kind: ExitKind) {
          self.enter.remove(&id);
          self.enter_size.remove(&id);
 -        self.size_held.remove(&id);
          self.exits.insert(id, kind);
+         self.rested.remove(&id);
          self.exit_started.insert(id, Instant::now());
-         let na = self.nodes.entry(id).or_default();
-@@ -1150,7 +1145,6 @@ impl Animator {
+@@ -1233,7 +1228,6 @@
          self.entered.remove(&id);
          self.enter.remove(&id);
          self.enter_size.remove(&id);
@@ -27,7 +27,7 @@
          self.opened.remove(&id);
          self.morph_took_enter.remove(&id);
          self.text_holds.remove(&id);
-@@ -1299,7 +1293,6 @@ impl Animator {
+@@ -1394,7 +1388,6 @@
          self.nodes.retain(|id, _| keep(*id));
          self.enter.retain(|id| keep(*id));
          self.enter_size.retain(|id| keep(*id));
@@ -37,7 +37,7 @@
          let exits = &self.exits;
 --- a/crates/strand-render/src/anim/sizes.rs
 +++ b/crates/strand-render/src/anim/sizes.rs
-@@ -23,7 +23,6 @@ impl Animator {
+@@ -23,7 +23,6 @@
          self.nodes
              .get(&node.id)
              .is_some_and(|n| n.size.iter().chain(&n.step).any(Option::is_some))
@@ -45,7 +45,7 @@
              || self.step_fills.values().any(|f| f.contains(&node.id))
              || (self.exits.contains_key(&node.id)
                  && exit_pose(node)
-@@ -171,9 +170,7 @@ impl Animator {
+@@ -171,9 +170,7 @@
  
      /// Starts or retargets size springs of nodes under `root`, given
      /// their sizes laid out at rest (`targets`) and in the frame before
@@ -56,7 +56,7 @@
      pub fn start_sizes(
          &mut self,
          tree: &SceneTree,
-@@ -181,7 +178,6 @@ impl Animator {
+@@ -181,7 +178,6 @@
          targets: &HashMap<NodeId, LogicalRect>,
          old: Option<&HashMap<NodeId, LogicalRect>>,
          partial: bool,
@@ -64,7 +64,7 @@
      ) {
          let snapping = self.snapping();
          if snapping && !self.commit && !self.reduced {
-@@ -209,27 +205,6 @@ impl Animator {
+@@ -209,27 +205,6 @@
              .collect();
          let last = self.prev;
          for id in ids {
@@ -92,7 +92,7 @@
              let entering = self.enter_size.remove(&id);
              let Some(node) = tree.get(id) else {
                  self.nodes.remove(&id);
-@@ -393,19 +368,6 @@ impl Animator {
+@@ -393,19 +368,6 @@
              }
          }
          self.nodes.retain(|_, n| !n.is_empty());
@@ -112,7 +112,7 @@
          if commit {
              // A line box is kept while its pose's width moves, or its node
              // exits (laid out at its exit pose until it unmounts).
-@@ -423,10 +385,6 @@ impl Animator {
+@@ -423,10 +385,6 @@
          self.nodes.iter().any(|(id, n)| {
              n.size.iter().chain(&n.step).any(Option::is_some) && tree.root_of(*id) == Some(root)
          })
@@ -123,7 +123,7 @@
      }
  
      /// Nodes with a size spring under `root`, or whose size logic just
-@@ -450,7 +408,6 @@ impl Animator {
+@@ -450,7 +408,6 @@
      pub fn sizes_entering(&self, tree: &SceneTree, root: NodeId) -> bool {
          self.enter_size
              .iter()
@@ -131,7 +131,7 @@
              .any(|id| tree.root_of(*id) == Some(root))
      }
  
-@@ -477,7 +434,6 @@ impl Animator {
+@@ -477,7 +434,6 @@
          }
          any && !self.enter.iter().any(under)
              && !self.enter_size.iter().any(under)
@@ -141,7 +141,7 @@
              && !self.lifted.keys().any(under)
 --- a/crates/strand-render/src/flatten/mod.rs
 +++ b/crates/strand-render/src/flatten/mod.rs
-@@ -35,7 +35,6 @@ pub(crate) use hash::{Shift, hash_item, hash_item_from};
+@@ -35,7 +35,6 @@
  pub use paint::BLUR_TINT;
  use paint::{cover, kurbo_rect};
  // `attach:` fillets resolve their target's radius like a fill does.
@@ -151,7 +151,7 @@
  pub use text::{Shaped, TextSpec, natural_texts};
 --- a/crates/strand-render/src/flatten/node.rs
 +++ b/crates/strand-render/src/flatten/node.rs
-@@ -2366,16 +2366,35 @@ impl<'a> Flattener<'a> {
+@@ -2583,16 +2583,35 @@
          )
      }
  
@@ -196,7 +196,7 @@
      }
  
      /// (owner-testing.md bug 25) The texts under `node`, which is drawn
-@@ -2646,35 +2665,3 @@ pub(crate) fn drawn_span(start: f32, len: f32, lo: f32, hi: f32, flight: f32) ->
+@@ -2954,35 +2973,3 @@
      let b = start + len + snap(hi + flight);
      (a, (b - a).max(0.0))
  }
@@ -234,7 +234,7 @@
 -}
 --- a/crates/strand-render/src/renderer/layout_pass.rs
 +++ b/crates/strand-render/src/renderer/layout_pass.rs
-@@ -744,11 +744,8 @@ impl Renderer {
+@@ -752,11 +752,8 @@
                  at_rest.overhang,
              ));
              let old_rects = old.as_ref().map(|b| &b.rects);
@@ -247,7 +247,7 @@
              sizes = self.anim.size_overrides(&self.tree, root, &rest);
              if sizes == rest && step.is_none() {
                  at_rest
-@@ -1001,9 +998,7 @@ impl Renderer {
+@@ -1017,9 +1014,7 @@
                  targets.extend(b.rects);
              }
              self.anim

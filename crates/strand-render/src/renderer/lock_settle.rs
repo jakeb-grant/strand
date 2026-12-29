@@ -73,9 +73,14 @@ impl Renderer {
             .collect();
         for (id, kind) in &exits {
             self.anim.finish_now(*id);
-            if *kind == ExitKind::Close {
-                out.closed.push(*id);
-            }
+            // (panel-exit) What a surface leaves by ends with it closed.
+            let closes = match kind {
+                ExitKind::Close => Some(*id),
+                ExitKind::Content => self.tree.root_of(*id),
+                ExitKind::Ghost => None,
+            };
+            out.closed
+                .extend(closes.filter(|c| !out.closed.contains(c)));
         }
         out.exits = exits.len();
         if !exits.is_empty() {

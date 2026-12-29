@@ -1,6 +1,6 @@
 --- a/crates/strand-render/src/anim/mod.rs
 +++ b/crates/strand-render/src/anim/mod.rs
-@@ -243,14 +243,6 @@
+@@ -289,14 +289,6 @@
      /// text ([`Animator::start_sizes`]): laid out at those sizes until
      /// it is shaped, as their paint is held at the pose.
      size_held: HashMap<NodeId, [Option<f32>; 2]>,
@@ -13,9 +13,9 @@
 -    /// frame that misses the morph gives them their enter pose back.
 -    morph_took_enter: HashSet<NodeId>,
      exits: HashMap<NodeId, ExitKind>,
-     /// When each exit started (wall clock): an exit no frame samples
-     /// (its output asleep) is ended by `Renderer` after a while.
-@@ -684,10 +676,7 @@
+     /// (panel-exit) The [`ExitKind::Content`] exits that have settled:
+     /// still in `exits`, which holds each at its pose while the others of
+@@ -858,10 +850,7 @@
              });
          }
          let frame = self.frame();
@@ -27,7 +27,7 @@
          let (v, moving, started) = self.shared.morph(
              node.id,
              &key,
-@@ -697,7 +686,7 @@
+@@ -871,7 +860,7 @@
              curve,
              frame,
          );
@@ -36,7 +36,7 @@
              // (shared-morph-on) A preview took its enter pose for a morph
              // the painted frame cannot start: it plays the pose after all.
              self.enter.insert(node.id);
-@@ -708,11 +697,7 @@
+@@ -882,11 +871,7 @@
              // values, as [`Animator::paint`] shows an entering node's,
              // never springing from unset under the flight (its `x: 101`
              // from 0, moving where the morph starts: morph-cross-surface).
@@ -49,7 +49,7 @@
              self.staggers.forget(node.id);
              if let Some(na) = self.nodes.get_mut(&node.id) {
                  na.touched.clear();
-@@ -1029,8 +1014,6 @@
+@@ -1234,8 +1219,6 @@
          self.enter.remove(&id);
          self.enter_size.remove(&id);
          self.size_held.remove(&id);
@@ -57,8 +57,8 @@
 -        self.morph_took_enter.remove(&id);
          self.text_holds.remove(&id);
          self.line_holds.remove(&id);
-         self.exits.remove(&id);
-@@ -1059,7 +1042,6 @@
+         self.rested.remove(&id);
+@@ -1265,7 +1248,6 @@
          // A morph a preview saw start whose painted frame did not draw
          // the node: it shows at rest, as an unseen enter pose does.
          self.shared.drop_pending(&mut under);
@@ -66,7 +66,7 @@
          // (roll-preview) Rolls and shapes a preview left to the painted
          // frame that it did not draw (a frame drawing them clears its
          // own): remembered when one draws them.
-@@ -1125,26 +1107,6 @@
+@@ -1336,26 +1318,6 @@
      /// from its pose, as the first time; its nodes show at rest
      /// otherwise, and nothing left over keeps its root busy. Size springs
      /// belong to layout and stay.
@@ -95,7 +95,7 @@
          // at: opened again, it shows at its content's size.
 --- a/crates/strand-render/src/anim/morph.rs
 +++ b/crates/strand-render/src/anim/morph.rs
-@@ -203,9 +203,7 @@
+@@ -204,9 +204,7 @@
  /// Where each `morph` name was last drawn, and the morphs in flight.
  #[derive(Debug, Default)]
  pub(crate) struct SharedMorphs {
@@ -106,7 +106,7 @@
      /// The latest painted frame's time per surface root: a box off
      /// screen for longer than [`STALE`] by its own surface's clock can
      /// start no morph and is dropped ([`SharedMorphs::prune`]).
-@@ -252,29 +250,12 @@
+@@ -253,29 +251,12 @@
              started = Start::Missed;
          }
          let entering = pending || entering;
@@ -140,7 +140,7 @@
              && let Some(rect) = rest(view, morphs, rect)
              && rect.w > 0.0
              && rect.h > 0.0
-@@ -332,27 +313,25 @@
+@@ -333,27 +314,25 @@
      pub(crate) fn painted(&mut self, root: NodeId, at: Duration, drawn: &[MorphBox]) {
          let latest = self.latest.entry(root).or_default();
          *latest = (*latest).max(at);
@@ -181,7 +181,7 @@
          }
          // Computed names (`morph: "note-" + n.id`) come and go: drop the
          // stale ones whenever the map has doubled since the last prune,
-@@ -367,7 +346,7 @@
+@@ -368,7 +347,7 @@
      /// frame was painted, they were shown until now), (integration-r7)
      /// where it lay then (`place`, its last origin on its output).
      pub(crate) fn hidden(&mut self, root: NodeId, place: Option<SurfaceOrigin>, now: Instant) {
@@ -190,7 +190,7 @@
              if s.root == root {
                  if s.shown {
                      s.left = Some(now);
-@@ -384,7 +363,7 @@
+@@ -385,7 +364,7 @@
      /// moment `now`: the boxes whose surface went at a moment before
      /// left the screen that long before `time`.
      pub(crate) fn date_left(&mut self, time: Duration, now: Instant) {
@@ -199,7 +199,7 @@
              if let Some(left) = s.left.take() {
                  s.at =
                      s.at.max(time.saturating_sub(now.saturating_duration_since(left)));
-@@ -431,9 +410,7 @@
+@@ -432,9 +411,7 @@
          self.pending.retain(|id| keep(*id));
          self.latest.retain(|root, _| keep(*root));
          let latest = &self.latest;
@@ -210,7 +210,7 @@
          self.prune();
      }
  
-@@ -441,14 +418,11 @@
+@@ -442,14 +419,11 @@
      /// than [`STALE`] by their surface's latest frame.
      fn prune(&mut self) {
          let latest = &self.latest;
@@ -230,7 +230,7 @@
          self.kept = self.seen.len();
      }
  }
-@@ -539,81 +513,6 @@
+@@ -540,81 +514,6 @@
          assert!(starts(&mut m, root, NodeId::new(21, 0), "m", 1032));
      }
  
@@ -314,7 +314,7 @@
      /// from the card's box where the panel lay, the place it had as it
 --- a/crates/strand-render/src/renderer/frame.rs
 +++ b/crates/strand-render/src/renderer/frame.rs
-@@ -560,9 +560,8 @@
+@@ -715,9 +715,8 @@
          // A scene flattened by `update` is drawn at rest: not while
          // anything moves, nor while a motion waits to start (an `enter`
          // pose a time-zero preview could not play: a surface just
@@ -326,7 +326,7 @@
          // A node reading time repaints every frame of its clock.
          let ticking = self.clocks.running(surface);
          // (growth) Nor while a step it may take waits for this frame.
-@@ -598,7 +597,6 @@
+@@ -769,7 +768,6 @@
          // scene flattened for this frame or reused: a node at rest on a
          // surface that only reuses scenes is still a morph's start.
          self.anim.shared_painted(root, target.time, &f.morphs);
@@ -336,7 +336,7 @@
              flatten: flatten_start.elapsed(),
 --- a/crates/strand-render/src/renderer/specs.rs
 +++ b/crates/strand-render/src/renderer/specs.rs
-@@ -467,10 +467,6 @@
+@@ -784,10 +784,6 @@
                  if reported == Some(false) && !reduced {
                      if !self.shown(Some(id)) {
                          self.opening.insert(id);

@@ -350,7 +350,7 @@ component Rest {
     on click { for n in notifications.popups { n.dismiss() } } }
 }
 component Toast(n: Notification) {
-  row { id: it; width: 100%; bg: $fg; color: $surface; align: stretch; cursor: pointer; x: 0 ~ snap
+  row { id: it; width: 100%; bg: $fg; color: $surface; align: stretch; cursor: pointer; x: 0 ~ snap; height: auto ~ snap
     enter { x: 420 }
     exit { x: 420; height: 0 }
     after n.timeout ?? 6s while !it.hover && n.urgency != critical { n.expire() }

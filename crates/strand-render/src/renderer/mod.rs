@@ -537,6 +537,10 @@ pub struct Renderer {
     /// popup unmounts its content when it closes), by surface node: kept
     /// as ghosts, drawn at rest, until the surface closes or opens again.
     closing_content: BTreeMap<NodeId, Vec<NodeId>>,
+    /// (panel-exit) Surface nodes with no closing pose of their own that
+    /// stay up while what they hold leaves ([`Renderer::leave_by_content`]),
+    /// until they close or open again.
+    leaving: BTreeSet<NodeId>,
     /// (lock-int) Lock nodes that closed after their exit played and have
     /// not opened since, each with the surfaces that have drawn its
     /// settled frame since: the exit's end, what has an `exit` pose gone
@@ -720,6 +724,7 @@ impl Renderer {
             reserved: HashMap::new(),
             exit_stall: EXIT_STALL,
             closing_content: BTreeMap::new(),
+            leaving: BTreeSet::new(),
             lock_settled: BTreeMap::new(),
             lock_settle: BTreeSet::new(),
             closing_now: BTreeSet::new(),

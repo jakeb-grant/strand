@@ -3438,6 +3438,12 @@ proof  = "crates/strand/tests/kept_sizes.rs::a_panel_maps_next_session_at_the_si
 
 [[claim]]
 page   = "site/concepts/surfaces.md"
+text   = "stays up until what is in it has played its own `exit`, unless the panel has a `bg`: then it closes at once"
+source = ['docs/spec.md "lay out (no `bg`, `border`, `shadow` or other paint of their own)"']
+proof  = "crates/strand-render/tests/motion.rs::what_a_closing_panel_holds_leaves_before_it_closes and ::a_panel_with_a_background_does_not_wait_for_its_rows"
+
+[[claim]]
+page   = "site/concepts/surfaces.md"
 text   = "lets the pointer through to what is behind it wherever none of its nodes takes input"
 source = ['crates/strand-compiler/src/schema/builtin.schema "/// the pointer through to what is behind a surface wherever none of its"', '''crates/strand-compiler/src/schema/builtin.schema "/// nodes takes input, write `hit: none` among the surface's own props and"''']
 proof  = "crates/strand-render/tests/boxes.rs::hit_none_takes_no_input_in_its_own_box"

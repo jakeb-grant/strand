@@ -185,6 +185,10 @@ Tools:
 
 ### Fixed
 
+- A panel, OSD, bar or window with no `enter` or `exit` of its own
+  closed without playing the `exit` of what it held, so the last
+  notification in a stack vanished where the others slid away. It stays
+  up until they have played. One with a `bg` still closes at once.
 - Hyprland: a surface on the GPU could freeze for good, and an animated
   panel on an idle monitor ran at one frame a second.
 - Hyprland: most panels and OSDs no longer resize or move once shown, so

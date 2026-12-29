@@ -1182,7 +1182,13 @@ is being saved, so the idle-wakeup windows hold.
   at the next `apply`/`update`. (lock-polish) A `lock` closing keeps the
   content logic removes with it that has no pose drawn as it was
   (`Renderer::lock_closing`) while what has one plays it, and while it
-  is held open for that its spec says `closing: true`. `Renderer::next_wake()` is the earliest
+  is held open for that its spec says `closing: true`. (panel-exit) A
+  `bar`, `panel`, `osd` or `window` closing with no pose of its own keeps
+  its content mounted, frozen, so nothing in it becomes a ghost: the
+  nodes it shows that have an `exit` play it as `ExitKind::Content`
+  (`Renderer::leave_by_content`), each resting at its pose until the last
+  has, the spec open and its `keyboard` `None` until then.
+  `Renderer::next_wake()` is the earliest
   such instant; the renderer arms its own timer and wakes the loop
   through the text worker's waker, so a surface whose output stopped
   sending frame callbacks still closes.

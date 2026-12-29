@@ -769,11 +769,13 @@ impl Renderer {
                 self.closed.remove(&id);
                 // (lock-int) Opened again: a lock that settled draws anew.
                 self.lock_settled.remove(&id);
+                let enters = is_pose(node.get(Prop::Enter));
+                self.stay(id);
                 if self.anim.exiting(id) == Some(ExitKind::Close) {
                     self.anim.cancel_exit(id);
                     // Its pose may have sized it: the next layout lets go.
                     self.mark_layout_of(id);
-                } else if reported != Some(true) && !reduced && is_pose(node.get(Prop::Enter)) {
+                } else if reported != Some(true) && !reduced && enters {
                     self.anim.enter(id);
                 }
                 // Opened by the diff that created these nodes: they
@@ -831,10 +833,18 @@ impl Renderer {
                     self.anim.exit(id, ExitKind::Close);
                     self.mark_layout_of(id);
                     spec.open = true;
-                } else if !reduced && self.ghosts_under(id) && self.shown(Some(id)) {
-                    // Rows still leaving keep it open; it closes when the
-                    // last ghost unmounts (which refreshes the specs).
-                    spec.open = true;
+                } else if !reduced && self.shown(Some(id)) {
+                    // (panel-exit) What it holds leaves, and rows still
+                    // leaving keep it open: it closes when the last has
+                    // gone (which refreshes the specs).
+                    let kept = !matches!(spec.kind, NodeKind::Popup | NodeKind::Lock);
+                    let leaves = kept && self.leave_by_content(id);
+                    spec.open = leaves || self.ghosts_under(id);
+                    // It has closed for whoever types: the keyboard goes
+                    // back at once, not once it is out of sight.
+                    if kept && spec.open {
+                        spec.keyboard = strand_scene::Keyboard::None;
+                    }
                 }
                 // (lock-polish) A lock held open for its exit says so:
                 // strand-surface unlocks when it closes, and tells a lock
@@ -863,6 +873,7 @@ impl Renderer {
                 // opening would show at rest at once.
                 let tree = &self.tree;
                 self.anim.surface_closed(|n| tree.root_of(n) == Some(id));
+                self.leaving.remove(&id);
             }
             if !spec.open || self.shown(Some(id)) {
                 self.opening.remove(&id);
@@ -1119,6 +1130,7 @@ impl Renderer {
         self.held_reach.retain(|id, _| live.contains(id));
         self.opening.retain(|id| live.contains(id));
         self.closing_content.retain(|id, _| live.contains(id));
+        self.leaving.retain(|id| live.contains(id));
         self.lock_settled.retain(|id, _| live.contains(id));
         self.spec_wanted.retain(|id, _| live.contains(id));
         if !requests.is_empty() && self.request_text(&requests) {

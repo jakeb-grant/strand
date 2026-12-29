@@ -261,6 +261,10 @@ pub(crate) enum ExitKind {
     Ghost,
     /// A surface whose `open` went false: it closes once the pose settles.
     Close,
+    /// (panel-exit) What a closing surface with no pose of its own holds
+    /// and leaves by: logic keeps it mounted, so it rests at its pose
+    /// until the surface closes or opens again.
+    Content,
 }
 
 /// Every spring the render thread owns.
@@ -294,6 +298,10 @@ pub(crate) struct Animator {
     /// frame that misses the morph gives them their enter pose back.
     morph_took_enter: HashSet<NodeId>,
     exits: HashMap<NodeId, ExitKind>,
+    /// (panel-exit) The [`ExitKind::Content`] exits that have settled:
+    /// still in `exits`, which holds each at its pose while the others of
+    /// its surface play, but no longer in flight.
+    rested: HashSet<NodeId>,
     /// When each exit started (wall clock): an exit no frame samples
     /// (its output asleep) is ended by `Renderer` after a while.
     exit_started: HashMap<NodeId, Instant>,
@@ -1116,6 +1124,7 @@ impl Animator {
         self.enter_size.remove(&id);
         self.size_held.remove(&id);
         self.exits.insert(id, kind);
+        self.rested.remove(&id);
         self.exit_started.insert(id, Instant::now());
         let na = self.nodes.entry(id).or_default();
         na.respring = true;
@@ -1126,6 +1135,7 @@ impl Animator {
     /// A closing surface opened again: it springs back to its props.
     pub fn cancel_exit(&mut self, id: NodeId) {
         self.exits_due.remove(&id);
+        self.rested.remove(&id);
         if self.exits.remove(&id).is_some() {
             let na = self.nodes.entry(id).or_default();
             na.respring = true;
@@ -1141,7 +1151,20 @@ impl Animator {
 
     /// Every exit in flight.
     pub fn exits(&self) -> impl Iterator<Item = (NodeId, ExitKind)> + '_ {
-        self.exits.iter().map(|(id, k)| (*id, *k))
+        self.exits
+            .iter()
+            .filter(|(id, _)| !self.rested.contains(id))
+            .map(|(id, k)| (*id, *k))
+    }
+
+    /// (panel-exit) The nodes `under` a surface that leave as it closes
+    /// ([`ExitKind::Content`]), those that have settled included.
+    pub fn content_exits(&self, mut under: impl FnMut(NodeId) -> bool) -> Vec<NodeId> {
+        self.exits
+            .iter()
+            .filter(|(id, k)| **k == ExitKind::Content && under(**id))
+            .map(|(id, _)| *id)
+            .collect()
     }
 
     pub fn exiting(&self, id: NodeId) -> Option<ExitKind> {
@@ -1152,7 +1175,11 @@ impl Animator {
     pub fn exit_times(&mut self) -> Vec<(NodeId, Instant)> {
         let exits = &self.exits;
         self.exit_started.retain(|id, _| exits.contains_key(id));
-        self.exit_started.iter().map(|(id, t)| (*id, *t)).collect()
+        self.exit_started
+            .iter()
+            .filter(|(id, _)| !self.rested.contains(id))
+            .map(|(id, t)| (*id, *t))
+            .collect()
     }
 
     /// When the exit of `id` started, if it is exiting.
@@ -1179,6 +1206,7 @@ impl Animator {
     fn end_exit(&mut self, id: NodeId) {
         self.exits_due.remove(&id);
         if let Some(k) = self.exits.get(&id).copied()
+            && !self.rested.contains(&id)
             && !self.finished.iter().any(|(f, _)| *f == id)
         {
             self.finished.push((id, k));
@@ -1210,6 +1238,7 @@ impl Animator {
         self.morph_took_enter.remove(&id);
         self.text_holds.remove(&id);
         self.line_holds.remove(&id);
+        self.rested.remove(&id);
         self.exits.remove(&id);
         self.exit_started.remove(&id);
         self.exits_due.remove(&id);
@@ -1246,7 +1275,12 @@ impl Animator {
 
     /// Exits that finished in the frames painted since the last call.
     pub fn take_finished(&mut self) -> Vec<(NodeId, ExitKind)> {
-        for (id, _) in &self.finished {
+        for (id, kind) in &self.finished {
+            // (panel-exit) Mounted still: its exit holds it at its pose.
+            if *kind == ExitKind::Content && self.exits.contains_key(id) {
+                self.rested.insert(*id);
+                continue;
+            }
             self.poses.remove(id);
             self.line_holds.remove(id);
             self.exits.remove(id);
@@ -1331,6 +1365,11 @@ impl Animator {
             }
         }
         self.step_fills.retain(|id, _| !under(*id));
+        // (panel-exit) What it left by is let go of with it.
+        for id in self.content_exits(&mut under) {
+            self.exits.remove(&id);
+            self.rested.remove(&id);
+        }
         drop_paint_state(&mut self.nodes, &mut under);
         self.jellies.retain(|id| !under(id));
         self.shared.stop(&mut under);
@@ -1359,6 +1398,7 @@ impl Animator {
         self.text_holds.retain(|id, _| keep(*id));
         self.exits.retain(|id, _| keep(*id));
         let exits = &self.exits;
+        self.rested.retain(|id| exits.contains_key(id));
         self.exit_started.retain(|id, _| exits.contains_key(id));
         self.exits_due.retain(|id| exits.contains_key(id));
     }
