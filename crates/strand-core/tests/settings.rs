@@ -2005,6 +2005,23 @@ fn the_last_section_removed_leaves_an_empty_one() {
     assert!(out.starts_with("compact = true\n"), "{out}");
 }
 
+/// (final-review) The same for entries written with dotted keys.
+#[test]
+fn the_last_dotted_key_removed_leaves_an_empty_one() {
+    for (i, pins) in ["pins.A = 1", "pins.A.n = 1", "pins.A.n = 1\npins.A.m = 2"]
+        .iter()
+        .enumerate()
+    {
+        let file = format!("compact = true\n{pins}\nlast = 1\n");
+        let out = write_toml(&format!("last-dotted-{i}"), &file, "pins", "[x]\n");
+        let doc: toml_edit::DocumentMut = out.parse().unwrap();
+        let pins = doc.get("pins").and_then(|p| p.as_table_like());
+        assert!(pins.is_some_and(|p| p.is_empty()), "{out}");
+        assert_eq!(doc["last"].as_integer(), Some(1), "{out}");
+        assert!(out.starts_with("compact = true\n"), "{out}");
+    }
+}
+
 #[test]
 fn a_new_record_of_records_is_written_as_sections() {
     let save = "[x]\n\"A + B\" = { mons = [{ id = \"A\", x = 0 }, { id = \"B\", x = 1920 }] }\n";

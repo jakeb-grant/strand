@@ -140,15 +140,22 @@ struct Own {
 const AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Ask logind what is allowed, and which session is ours; and whether it
-/// answered it all.
-async fn read(conn: &zbus::Connection) -> (Session, Option<Own>, bool) {
+/// answered it all. What it did not answer stays as `was` and `known`, its
+/// answers before: a session it named is still there to lock.
+async fn read(
+    conn: &zbus::Connection,
+    was: &Session,
+    known: Option<Own>,
+) -> (Session, Option<Own>, bool) {
     let answered = &std::sync::atomic::AtomicBool::new(true);
     let late = move |e: &zbus::Error| {
-        if dbus::is_timeout(e) {
+        let late = dbus::is_timeout(e);
+        if late {
             answered.store(false, std::sync::atomic::Ordering::Relaxed);
         }
+        late
     };
-    let can = |method: &'static str| async move {
+    let can = |method: &'static str, was: bool| async move {
         let r =
             dbus::timed(conn.call_method(Some(LOGIND), MANAGER, Some(MANAGER_IFACE), method, &()))
                 .await
@@ -156,9 +163,8 @@ async fn read(conn: &zbus::Connection) -> (Session, Option<Own>, bool) {
         match r {
             Ok(answer) => allowed(&answer),
             Err(e) => {
-                late(&e);
                 log::debug!("session: {method}: {e}");
-                false
+                late(&e) && was
             }
         }
     };
@@ -171,25 +177,27 @@ async fn read(conn: &zbus::Connection) -> (Session, Option<Own>, bool) {
             &("auto",),
         ))
         .await
-        .and_then(|m| m.body().deserialize())
-        .inspect_err(|e| {
-            late(e);
-            log::info!("session: no login session ({e}): lock and log out fail");
-        })
-        .ok()?;
+        .and_then(|m| m.body().deserialize())?;
         let path = path.to_string();
-        let id = dbus::timed(dbus::get(conn, LOGIND, &path, SESSION_IFACE, "Id"))
-            .await
-            .inspect_err(late)
-            .ok()
-            .and_then(|v| v.downcast_ref::<&str>().ok().map(str::to_string))?;
-        Some(Own { path, id })
+        let id = dbus::timed(dbus::get(conn, LOGIND, &path, SESSION_IFACE, "Id")).await?;
+        let id = id.downcast_ref::<&str>()?.to_string();
+        Ok(Own { path, id })
+    };
+    let own = async move {
+        match own.await {
+            Ok(own) => Some(own),
+            Err(e) if late(&e) && known.is_some() => known,
+            Err(e) => {
+                log::info!("session: no login session ({e}): lock and log out fail");
+                None
+            }
+        }
     };
     let (can_suspend, can_hibernate, can_reboot, can_power_off, own) = tokio::join!(
-        can("CanSuspend"),
-        can("CanHibernate"),
-        can("CanReboot"),
-        can("CanPowerOff"),
+        can("CanSuspend", was.can_suspend),
+        can("CanHibernate", was.can_hibernate),
+        can("CanReboot", was.can_reboot),
+        can("CanPowerOff", was.can_power_off),
         own
     );
     let state = Session {
@@ -262,9 +270,10 @@ impl Session {
         };
         let mut daemon = Daemon::new(&conn, LOGIND).await?;
         let mut acting: JoinSet<Option<(String, String)>> = JoinSet::new();
+        let (mut was, mut known) = (Session::default(), None);
         loop {
             let (state, own, answered) = if daemon.owner().is_some() {
-                read(&conn).await
+                read(&conn, &was, known).await
             } else {
                 (Session::default(), None, true)
             };
@@ -278,6 +287,8 @@ impl Session {
                 }
                 _ => daemon.unsubscribe("session"),
             }
+            was = state.clone();
+            known = own.clone();
             if !cx.update(|s| *s = state) {
                 return Ok(());
             }

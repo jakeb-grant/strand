@@ -36,26 +36,24 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
-/// The Desktop example, its first file saved with `note` in it.
-fn compile(prev: Option<&Build>, note: usize) -> Build {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/desktop");
+/// `files`, the first saved with `note` in it.
+fn compile(files: &[(String, String)], prev: Option<&Build>, note: usize) -> Build {
     let mut map = SourceMap::new();
-    for (i, p) in find_files(&dir).unwrap().files.iter().enumerate() {
-        let mut text = std::fs::read_to_string(p).unwrap();
-        if i == 0 {
-            text.push_str(&format!("\n// {note}\n"));
-        }
-        map.add(p.strip_prefix(&dir).unwrap().display().to_string(), text);
+    for (i, (name, text)) in files.iter().enumerate() {
+        let note = if i == 0 {
+            format!("\n// {note}\n")
+        } else {
+            String::new()
+        };
+        map.add(name.clone(), format!("{text}{note}"));
     }
     Build::compile_with(prev, map, &strand_dev::server::schema())
         .unwrap_or_else(|d| panic!("{d:#?}"))
 }
 
-/// Every state kept over a reload had one more cleanup from it, and each of
-/// those the whole instance before: 6 kB a save here.
-#[test]
-fn a_shell_saved_all_day_does_not_grow() {
-    let mut build = compile(None, 0);
+/// The bytes each save of `files` leaves behind.
+fn left_by_a_save(files: &[(String, String)], storage: Storage) -> isize {
+    let mut build = compile(files, None, 0);
     let rt = Runtime::new();
     let host = Rc::new(SchemaHost::mock(&rt, &build.program.types));
     let screen = host.record(
@@ -69,12 +67,12 @@ fn a_shell_saved_all_day_does_not_grow() {
     );
     host.set(&rt, "screens.all", Value::list(vec![screen]))
         .unwrap();
-    let mut inst = Instance::from_build(&rt, &build, host.clone(), Storage::none());
+    let mut inst = Instance::from_build(&rt, &build, host.clone(), storage);
     let mut scene = SceneMirror::new();
     scene.apply(&inst.flush().diff).unwrap();
     let mut save = |times: usize| {
         for i in 0..times {
-            let next = compile(Some(&build), i % 2 + 1);
+            let next = compile(files, Some(&build), i % 2 + 1);
             inst.reload(&next);
             build = next;
             scene.apply(&inst.flush().diff).unwrap();
@@ -83,7 +81,37 @@ fn a_shell_saved_all_day_does_not_grow() {
     };
     // The first ones fill what later ones use again.
     let before = save(20);
-    let each = (save(40) - before) / 40;
-    println!("{each} bytes a save");
+    (save(40) - before) / 40
+}
+
+/// Every state kept over a reload had one more cleanup from it, and each of
+/// those the whole instance before: 6 kB a save of the Desktop example. So
+/// had every saved one (`persist`), 3.8 kB a save for these 20. One test, as the
+/// allocator counts for the whole process.
+#[test]
+fn a_shell_saved_all_day_does_not_grow() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/desktop");
+    let desktop: Vec<(String, String)> = (find_files(&dir).unwrap().files.iter())
+        .map(|p| {
+            let name = p.strip_prefix(&dir).unwrap().display().to_string();
+            (name, std::fs::read_to_string(p).unwrap())
+        })
+        .collect();
+    let each = left_by_a_save(&desktop, Storage::none());
+    println!("desktop: {each} bytes a save");
     assert!(each < 4_000, "{each} bytes held for each save");
+
+    let states: String = (0..20)
+        .map(|i| format!("state s{i}: int = {i} persist\n"))
+        .collect();
+    let saved = [(
+        "bar.strand".to_string(),
+        format!("{states}bar Top {{ text num(s0) }}\n"),
+    )];
+    let dir = std::env::temp_dir().join(format!("strand-reload-memory-{}", std::process::id()));
+    let storage = Storage::in_dirs(dir.join("state"), dir.join("config"));
+    let each = left_by_a_save(&saved, storage);
+    println!("saved states: {each} bytes a save");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(each < 1_000, "{each} bytes held for each save");
 }

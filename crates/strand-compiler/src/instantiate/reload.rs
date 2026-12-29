@@ -72,11 +72,13 @@ pub(crate) enum CellRec {
     },
 }
 
-/// (final-review) The instance each cell is noted in and its key there, by
+/// (final-review) The instance each cell is noted in and its key there (and
+/// its signal, when it is saved: [`Ctx::persisted`]'s key), by
 /// the cell's holder, whose one cleanup reads it. A cleanup of its own for
 /// each instance a kept cell was in held that instance's memory for as long
 /// as the cell lived: a few kilobytes at each save of a config.
-pub(crate) type CellEnds = RefCell<HashMap<CoreId, (Weak<Ctx>, Rc<str>)>>;
+pub(crate) type CellEnds = RefCell<HashMap<CoreId, CellEnd>>;
+type CellEnd = (Weak<Ctx>, Rc<str>, Option<CoreId>);
 
 impl CellRec {
     /// (report review) Its core ids: the signal or keyed collection, or
@@ -462,21 +464,32 @@ impl Ctx {
                     .retain(|id| ids.contains_key(id));
             }
         }
+        let saved = match &rec {
+            CellRec::Plain {
+                sig,
+                persisted: Some(_),
+                ..
+            } => Some(sig.id()),
+            _ => None,
+        };
         self.registry.borrow_mut().cells.insert(key.clone(), rec);
         let ends = self.cell_ends.borrow().clone();
         let known = ends
             .borrow_mut()
-            .insert(holder, (Rc::downgrade(self), key))
+            .insert(holder, (Rc::downgrade(self), key, saved))
             .is_some();
         if known {
             return;
         }
         let _ = rt.with_owner(holder, |rt| {
             rt.on_cleanup(move || {
-                let Some((ctx, key)) = ends.borrow_mut().remove(&holder) else {
+                let Some((ctx, key, saved)) = ends.borrow_mut().remove(&holder) else {
                     return;
                 };
                 if let Some(ctx) = ctx.upgrade() {
+                    if let Some(id) = saved {
+                        ctx.persisted.borrow_mut().remove(&id);
+                    }
                     let mut reg = ctx.registry.borrow_mut();
                     if reg
                         .cells

@@ -684,9 +684,11 @@ fn merge_table(old: &mut toml_edit::Table, new: &toml_edit::Table, orphans: &mut
     }
     // (final-review) `[name.key]` sections stand for `name` too: with the
     // last gone, `name` missing would read as its default, whose entries
-    // came back at the next start.
+    // came back at the next start. So do dotted keys (`name.key = …`), and a
+    // table of those prints as nothing once it is empty.
     if old.is_empty() {
         old.set_implicit(false);
+        old.set_dotted(false);
     }
 }
 
@@ -2532,6 +2534,7 @@ impl<V: Clone + PartialEq + 'static> Settings<V> {
         let old = inner.fields();
         let mut next: Vec<Rc<Field<V>>> = Vec::with_capacity(fields.len());
         let mut reset = Vec::new();
+        let mut now = None;
         for s in fields {
             let Some(f) = old.iter().find(|f| f.name == s.name) else {
                 next.push(Rc::new(inner.new_field(rt, s)));
@@ -2549,13 +2552,22 @@ impl<V: Clone + PartialEq + 'static> Settings<V> {
                     },
                 );
             }
+            // (final-review) The file's value was bad to the program before
+            // and is not to this one (a type changed and changed back): the
+            // field is read again, or it kept showing what stood in for it.
+            let back = !changed && f.bad.get() && {
+                let read = now.get_or_insert_with(|| inner.sources().read());
+                let item = read.file.as_ref().ok().and_then(|d| d.get(&f.name));
+                item.is_some_and(|i| (s.decode)(i).is_ok())
+            };
             // (dictionary) The same type in the new program: each layer
             // and the cell carried into it; one that no longer fits reads
             // the field again from its files.
-            let carried = changed
-                || s.carry
-                    .as_ref()
-                    .is_none_or(|c| inner.carry(rt, f, c.as_ref()));
+            let carried = !back
+                && (changed
+                    || s.carry
+                        .as_ref()
+                        .is_none_or(|c| inner.carry(rt, f, c.as_ref())));
             if changed || !carried {
                 f.file.replace(None);
                 f.seen.replace(None);
@@ -2799,6 +2811,35 @@ mod tests {
         assert!(after().starts_with("other = "), "{}", after());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temp left");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// (final-review) A file another program writes without a pause is never
+    /// left alone long enough to be read, and holds up what is saved after it
+    /// for no longer than the shell waits for its saves as it ends.
+    #[test]
+    fn a_file_written_without_a_pause_holds_nothing_up() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = std::env::temp_dir().join(format!("strand-busy-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prefs.toml");
+        fs::write(&path, "other = 0\n").unwrap();
+        let (p, stop) = (path.clone(), Arc::new(AtomicBool::new(false)));
+        let ended = stop.clone();
+        let writer = std::thread::spawn(move || {
+            let mut n = 0;
+            while !ended.load(Ordering::Relaxed) {
+                n += 1;
+                fs::write(&p, format!("other = {n}\n")).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        });
+        let began = std::time::Instant::now();
+        let _ = save_beside(&path, || ());
+        let took = began.elapsed();
+        stop.store(true, Ordering::Relaxed);
+        writer.join().unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(took < crate::persist::PERSIST_SHUTDOWN_WAIT, "{took:?}");
     }
 
     #[test]

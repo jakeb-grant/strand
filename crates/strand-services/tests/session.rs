@@ -5,6 +5,7 @@
 
 mod support;
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -201,7 +202,6 @@ fn session_reads_logind_and_acts_through_it() {
     s.shutdown();
 }
 
-/// Records `session`'s events as (name, texts).
 /// (review) logind too busy to say which session this is (a start under
 /// load) is asked again: else its `Lock` was never heard, and `loginctl
 /// lock-session` or an idle daemon locked nothing, without a word.
@@ -240,6 +240,109 @@ fn a_logind_that_is_slow_at_first_still_locks() {
     s.shutdown();
 }
 
+/// A logind whose first `CanSuspend` and second `GetSession` take longer than
+/// a call is waited for.
+#[derive(Default)]
+struct Slow {
+    suspend: AtomicU32,
+    session: Arc<AtomicU32>,
+    locked: Arc<Mutex<Vec<String>>>,
+}
+
+const SLOW: Duration = Duration::from_secs(3);
+
+#[zbus::interface(name = "org.freedesktop.login1.Manager")]
+impl Slow {
+    async fn can_suspend(&self) -> &str {
+        if self.suspend.fetch_add(1, Ordering::SeqCst) == 0 {
+            tokio::time::sleep(SLOW).await;
+        }
+        "yes"
+    }
+    fn can_hibernate(&self) -> &str {
+        "yes"
+    }
+    fn can_reboot(&self) -> &str {
+        "yes"
+    }
+    fn can_power_off(&self) -> &str {
+        "yes"
+    }
+    async fn get_session(&self, _id: String) -> zbus::zvariant::ObjectPath<'static> {
+        if self.session.fetch_add(1, Ordering::SeqCst) == 1 {
+            tokio::time::sleep(SLOW).await;
+        }
+        zbus::zvariant::ObjectPath::from_static_str_unchecked(SESSION)
+    }
+    fn lock_session(&self, id: String) {
+        self.locked.lock().unwrap().push(id);
+    }
+}
+
+const SESSION: &str = "/org/freedesktop/login1/session/c2";
+
+struct SlowSession;
+
+#[zbus::interface(name = "org.freedesktop.login1.Session")]
+impl SlowSession {
+    #[zbus(property)]
+    fn id(&self) -> &str {
+        "c2"
+    }
+}
+
+/// (final-review) logind asked again that does not answer in time says
+/// nothing about the session it named before: its `Lock` is still heard,
+/// `session.lock()` still locks it, and what it allowed still is. Each was
+/// gone until the next answer, 5 seconds or more later.
+#[test]
+fn a_logind_slow_to_answer_again_forgets_nothing() {
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let conn = connect(&tokio, &bus.address);
+    let logind = Slow::default();
+    let (asked, locked) = (logind.session.clone(), logind.locked.clone());
+    tokio.block_on(async {
+        let at = conn.object_server();
+        at.at(MANAGER, logind).await.unwrap();
+        at.at(SESSION, SlowSession).await.unwrap();
+        conn.request_name(LOGIND).await.unwrap();
+    });
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    let cells = b.session.cells();
+    let seen = record(&b);
+    b.session.acquire(&rt);
+    until(&rt, &s, "asked again", || asked.load(Ordering::SeqCst) == 2);
+    // `CanSuspend` answered this time: the second answer is in, without the
+    // session.
+    until(&rt, &s, "the second answer", || {
+        cells.can_suspend.get_untracked(&rt) == Ok(true)
+    });
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
+    assert_eq!(cells.can_reboot.get_untracked(&rt), Ok(true));
+    let iface = "org.freedesktop.login1.Session";
+    tokio
+        .block_on(conn.emit_signal(None::<&str>, SESSION, iface, "Lock", &()))
+        .unwrap();
+    until(&rt, &s, "the `Lock` signal", || {
+        (seen.lock().unwrap().iter()).any(|(n, _)| n == "lock_requested")
+    });
+    b.session
+        .dynamic()
+        .action(&rt, "lock", None, &[], Default::default())
+        .unwrap();
+    rt.flush();
+    until(&rt, &s, "the session locked", || {
+        *locked.lock().unwrap() == ["c2"]
+    });
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "before it is asked again");
+    s.shutdown();
+}
+
+/// Records `session`'s events as (name, texts).
 fn record(b: &strand_services::Builtin) -> Arc<Mutex<Events>> {
     let seen: Arc<Mutex<Events>> = Arc::default();
     let log = seen.clone();

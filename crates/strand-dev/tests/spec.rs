@@ -187,6 +187,92 @@ fn a_percentage_beside_a_float_is_its_fraction() {
     drop(shell.rt);
 }
 
+/// spec.md 7.2 (final-review): so it is wherever a value goes on its way to a
+/// `float`: a declared `let`, an argument, a default, a result, a field, a
+/// list's item, and a branch whose other one is a `float`.
+#[test]
+fn a_percentage_is_its_fraction_wherever_a_float_takes_it() {
+    let v = "0.050";
+    for (decls, shown) in [
+        ("let step: float = 5%", "step"),
+        ("let p = 5%\nlet step: float = p", "step"),
+        ("fn f(x: float) -> float { x }", "f(5%)"),
+        ("fn f() -> float { 5% }", "f()"),
+        ("fn f() -> float { let p = 5%; p }", "f()"),
+        ("type D { n: float }\nlet d = D(n: 5%)", "d.n"),
+        ("let xs: [float] = [5%]", "xs[0] ?? 9"),
+        ("state on = true\nlet xs = [half, 5%]", "xs[1] ?? 9"),
+        ("let d = [\"a\": 5%, \"b\": half]", "d[\"a\"] ?? 9"),
+        ("state on = true", "on ? 5% : half"),
+        ("state on = false", "on ? half : 5%"),
+        ("state on = true", "match on { true => 5%, false => half }"),
+        ("state p: percent? = 5%", "p ?? half"),
+        ("state p: percent? = 5%\nlet q: float? = p", "q ?? 9"),
+        ("state p: percent? = null\nlet q: float? = p", "q ?? 0.05"),
+        ("state p: percent? = null", "p ?? 0.05"),
+        ("state x: float? = null", "x ?? 5%"),
+        ("", "min(half + 5%, 5%)"),
+        ("", "clamp(half + 60%, 0%, 5%)"),
+        ("", "[half].map(x => 5%).sum() + 0 * half"),
+        ("", "-(half - 55%)"),
+    ] {
+        let shell = Shell::boot(
+            &[(
+                "bar.strand",
+                &format!("state half = 0.5\n{decls}\nbar Top {{ text num({shown}, 3) }}\n"),
+            )],
+            Storage::none(),
+        );
+        assert_eq!(shell.scene.texts(), [v], "{decls}: {shown}");
+        drop(shell.rt);
+    }
+    let shell = Shell::boot(
+        &[(
+            "bar.strand",
+            "component Gauge(at: float = 5%) { text num(at, 3) }\n\
+             bar Top { Gauge {}\n Gauge { at: 50% } }\n",
+        )],
+        Storage::none(),
+    );
+    assert_eq!(shell.scene.texts(), [v, "0.500"]);
+    drop(shell.rt);
+}
+
+/// spec.md 7.2 (final-review): a whole number beside a percentage is no
+/// `float`: compared, it is read in percent, and `100% - 20` is a load error
+/// as `100% - 20px` is. Taken for a `float`, it made that -19.
+#[test]
+fn a_whole_number_beside_a_percentage_is_no_fraction() {
+    let shell = Shell::boot(
+        &[(
+            "bar.strand",
+            "state p = 40%\nbar Top {\n  text p > 30 ? \"over\" : \"under\"\n  \
+             text 50 > p ? \"below\" : \"above\"\n  text p == 40 ? \"is\" : \"is not\"\n  \
+             text p < 20 * 2 + 1 ? \"less\" : \"more\"\n  \
+             text p < 0.5 ? \"less\" : \"more\"\n}\n",
+        )],
+        Storage::none(),
+    );
+    assert_eq!(shell.scene.texts(), ["over", "below", "is", "less", "less"]);
+    drop(shell.rt);
+    for body in [
+        "width: 100% - 20",
+        "width: 100% - (20)",
+        "width: 100% - 10 * 2",
+        "width: 20 + 50%",
+        "width: -20 + 50%",
+        "opacity: 1 - 5%",
+        "opacity: (50%) + 10",
+    ] {
+        let file = format!("bar Top {{\n  box {{ {body} }}\n}}\n");
+        assert_eq!(codes(&file), ["check::type_mismatch"], "{body}");
+    }
+    for body in ["opacity: 1.0 - 5%", "width: 100% / 2", "width: 100% * 2"] {
+        let file = format!("bar Top {{\n  box {{ {body} }}\n}}\n");
+        assert_eq!(codes(&file), Vec::<String>::new(), "{body}");
+    }
+}
+
 /// spec.md 7.2 (review): a percentage is not added to a length, whose share
 /// it is of not being known (`100% - 20px` was 80%), nor to an `int`.
 #[test]

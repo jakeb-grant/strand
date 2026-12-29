@@ -46,7 +46,11 @@ Numbers:
 - A percentage beside a `float` is its fraction: `audio.sink.volume +=
   5%` is a step of 0.05, and `audio.sink.volume > 50%` compares with 0.5.
   `5%` was read as 5 there, so the first set a volume of 50% to 5.5% and
-  the second was never true.
+  the second was never true. A `float` state with a percentage as its
+  default (`state level: float = 50%`) starts at 0.5, not 50: one that was
+  saved keeps its old number until it is set again.
+- A whole number is not added to a percentage: write `100% - 20%`, not
+  `100% - 20`.
 
 Keys and focus:
 

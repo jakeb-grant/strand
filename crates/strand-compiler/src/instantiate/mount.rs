@@ -890,15 +890,6 @@ impl Ctx {
                     self.persisted
                         .borrow_mut()
                         .insert(sig.id(), (path.clone(), p.clone()));
-                    let weak = Rc::downgrade(self);
-                    let id = sig.id();
-                    let _ = rt.with_owner(holder.id(), |rt| {
-                        rt.on_cleanup(move || {
-                            if let Some(ctx) = weak.upgrade() {
-                                ctx.persisted.borrow_mut().remove(&id);
-                            }
-                        })
-                    });
                 } else if let Some(v) = &start {
                     // A reload write: `on change` takes it as its
                     // baseline instead of firing.
@@ -998,16 +989,11 @@ impl Ctx {
                 }
 
                 let sig = cell.signal;
-                // Kept for `@reset` (and the reconciler's `redeclare`).
+                // Kept for `@reset` (and the reconciler's `redeclare`), until
+                // the cell ends ([`super::reload::CellEnds`]).
                 self.persisted
                     .borrow_mut()
                     .insert(sig.id(), (path.clone(), cell.clone()));
-                let weak = Rc::downgrade(self);
-                rt.on_cleanup(move || {
-                    if let Some(ctx) = weak.upgrade() {
-                        ctx.persisted.borrow_mut().remove(&sig.id());
-                    }
-                });
                 (sig, Some(cell))
             }
             _ => (

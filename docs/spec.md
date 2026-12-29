@@ -2398,7 +2398,8 @@ units). `1min` is `60s` and `1h` is `60min`.
 A whole-number literal with no unit is an `int` (an `int` widens to
 `float` where one is expected); beside another operand of an arithmetic
 operator it takes that operand's type, so with `n: int`, `2500 + n` and `n + 2500`
-are both `int`s (and with `x: float`, `2500 + x` a `float`). Arithmetic
+are both `int`s (and with `x: float`, `2500 + x` a `float`), but for a
+percentage, which it is not added to (section 7.2). Arithmetic
 on such literals alone is an `int` like the literal it comes to (`let
 minutes = 24 * 60`, `[1 + 1, 2]` is `[int]`), but for `/`, whose result
 is a `float`. A fractional literal (`0.5`) is always a `float`. A `float` where an `int`
@@ -2412,10 +2413,14 @@ is expected is a load error whose help suggests rounding it (`.round()`,
   angles, durations, percentages, dates). `&&` and `||` short-circuit.
 - A percentage beside a `float`, or where a `float` is expected, is its
   fraction: `5%` is 0.05, so `audio.sink.volume += 5%` is a step of 0.05
-  and `audio.sink.volume > 50%` compares with 0.5. `+`, `-` and `%`
-  between a percentage and a length or an `int` are a load error: what
-  the percentage in `100% - 20px` is of is not known there (decisions.md
-  final-review).
+  and `audio.sink.volume > 50%` compares with 0.5. So it is wherever a
+  `float` takes it: a declared `let`, a parameter and its default, a
+  function's result, a field, a list's item, and in `?:`, `??` and
+  `match` beside a branch that is a `float`. `+`, `-` and `%`
+  between a percentage and a length, an `int` or a whole-number literal
+  are a load error: what the percentage in `100% - 20px` is of is not
+  known there, and the 20 in `100% - 20` is no fraction (`100% - 20%`
+  is; decisions.md final-review).
 - An ordering comparison takes two plain numbers, or two values of the
   same kind (`10px < 20px`, `1s < 500ms`), or a length, angle or
   percentage beside a plain number, which is read in the other side's

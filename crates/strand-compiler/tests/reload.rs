@@ -2754,6 +2754,36 @@ fn a_fields_changed_type_resets_the_list_that_holds_it() {
     assert_eq!(len(&shell), 0, "{report:?}");
 }
 
+/// (final-review) A list in a settings file whose items' type is changed and
+/// changed back is read from the file again: it stayed empty until a restart.
+#[test]
+fn a_settings_list_comes_back_with_its_type() {
+    let config = |ty: &str| {
+        format!(
+            "type D {{ t: text; n: {ty} }}\nstate prefs from \"prefs.toml\" {{ l: [D] = [] }}\nbar T {{ text \"has \" + num(prefs.l.len) }}\n"
+        )
+    };
+    let dir = std::env::temp_dir().join(format!("strand-reload-back-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("config")).unwrap();
+    let file = dir.join("config/prefs.toml");
+    let saved = "[[l]]\nt = \"x\"\nn = 1\n";
+    std::fs::write(&file, saved).unwrap();
+    let storage = Storage::in_dirs(dir.join("state"), dir.join("config"));
+    let mut shell = boot_with(&[("shell.strand", &config("int"))], storage, &["DP-1"]);
+    shell.flush();
+    assert_eq!(shell.scene.texts(), ["has 1"]);
+    shell.reload(&[("shell.strand", &config("text"))]);
+    shell.flush();
+    assert_eq!(shell.scene.texts(), ["has 0"]);
+    shell.reload(&[("shell.strand", &config("int"))]);
+    shell.flush();
+    assert_eq!(shell.scene.texts(), ["has 1"]);
+    drop(shell);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// (review) The same for a state in a popup that was closed at the reload,
 /// whose cell waits for it to open: what is set then is saved, and the cell
 /// that waited does not hold its file until the next reload.

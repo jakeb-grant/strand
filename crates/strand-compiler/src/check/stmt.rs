@@ -1,7 +1,7 @@
 //! Handler and fn bodies: statements, assignment, handlers and timers.
 
 use super::Checker;
-use super::expr::{arith_prim, fitted, percent_help};
+use super::expr::{arith_prim, percent_help};
 use crate::hir::{self, Event, LocalKind, StmtKind, Target};
 use crate::syntax::Span;
 use crate::syntax::ast::{self, AssignOp, BinaryOp};
@@ -234,7 +234,7 @@ impl<'a> Checker<'a> {
         let entry = self.dict_entry(&t, target);
         let v = match op {
             AssignOp::Set => {
-                let v = fitted(self.expr(value, Some(&t.ty)), &t.ty);
+                let v = self.expr(value, Some(&t.ty));
                 self.record_flow(&t, &v);
                 // `xs = [0.5]`: the items' own type, not the target's.
                 let written = self.written_ty(&v);
@@ -265,7 +265,7 @@ impl<'a> Checker<'a> {
                 v
             }
             _ => {
-                let v = fitted(self.expr(value, Some(&t.ty)), &t.ty);
+                let v = self.expr(value, Some(&t.ty));
                 self.record_flow(&t, &v);
                 // `i += 0.5`, `i *= 0.5`, `i /= 2` make a whole-number
                 // state fractional.
