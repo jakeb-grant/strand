@@ -919,3 +919,80 @@ fn a_cover_image_fills_a_box_longer_than_its_decode() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// A key for the file `name` holding `data`, in a 300 px box.
+fn stranger(name: &str, data: &[u8]) -> ImageKey {
+    let dir = std::env::temp_dir().join(format!("strand-stranger-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, data).unwrap();
+    ImageKey {
+        source: path.to_str().unwrap().into(),
+        icon: false,
+        w: 300,
+        h: 300,
+        fit: Fit::Cover,
+        scale: 1,
+        frame: 0,
+    }
+}
+
+/// [`load`] on a thread like the image worker's, within `limit`.
+fn load_within(key: ImageKey, limit: std::time::Duration) -> Option<Result<(), String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let r = load(&key, &IconTheme::system());
+        let _ = tx.send(r.map(drop).map_err(|e| e.to_string()));
+    });
+    rx.recv_timeout(limit).ok()
+}
+
+/// (review) 128 bytes that say they are a progressive JPEG of 32768 by
+/// 32768. The decoder keeps every coefficient of one, 6 GiB here, and only
+/// the size it is scaled to was held to a bound.
+#[test]
+fn a_huge_progressive_jpeg_is_refused_before_it_is_decoded() {
+    let mut j = vec![0xff, 0xd8, 0xff, 0xdb, 0, 0x43, 0];
+    j.extend([1; 64]);
+    j.extend([0xff, 0xc2, 0, 0x11, 8, 0x80, 0, 0x80, 0, 3]);
+    j.extend([1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+    j.extend([0xff, 0xc4, 0, 0x14, 0, 1]);
+    j.extend([0; 16]);
+    j.extend([0xff, 0xda, 0, 0x0c, 3, 1, 0, 2, 0, 3, 0, 0, 0, 0]);
+    j.extend([0xff, 0xd9]);
+    assert_eq!(j.len(), 128);
+    let r = load(&stranger("bomb.jpg", &j), &IconTheme::system());
+    assert!(
+        matches!(r, Err(strand_render::image::ImageError::TooLarge)),
+        "{:?}",
+        r.map(drop)
+    );
+}
+
+/// (review) An SVG nested deeper than a thread's stack holds: parsing it
+/// ended the whole process.
+#[test]
+fn a_deeply_nested_svg_is_refused() {
+    let deep = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">{}{}</svg>",
+        "<g>".repeat(200_000),
+        "</g>".repeat(200_000)
+    );
+    let r = load_within(
+        stranger("deep.svg", deep.as_bytes()),
+        std::time::Duration::from_secs(20),
+    );
+    assert!(matches!(r, Some(Err(_))), "{r:?}");
+}
+
+/// (review) An SVG filter asked for four billion octaves of noise: the one
+/// thread that decodes pictures never came back.
+#[test]
+fn an_endless_svg_filter_is_refused() {
+    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"><filter id=\"f\"><feTurbulence baseFrequency=\"0.1\" numOctaves=\"4294967295\"/></filter><rect width=\"100\" height=\"100\" filter=\"url(#f)\"/></svg>";
+    let r = load_within(
+        stranger("noise.svg", svg.as_bytes()),
+        std::time::Duration::from_secs(20),
+    );
+    assert!(r.is_some(), "still drawing after 20 s");
+}

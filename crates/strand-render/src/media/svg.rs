@@ -31,6 +31,7 @@ use strand_scene::{Color, Length, Prop, PropValue, TimeContext};
 use vello_cpu::color::PremulRgba8;
 
 use super::graph::{flat, number};
+use super::svg_guard;
 use crate::clock::Rate;
 use crate::image::Fit;
 use crate::offscreen::{RasterProps, RasterSource};
@@ -149,6 +150,8 @@ fn assemble(pieces: &[Piece], mut attrs: impl FnMut(usize, &mut String)) -> Stri
 /// Wraps each named element of `text` in a group of its own; `None` if
 /// the text is no XML.
 fn wrap(text: &str, names: &[String]) -> Option<Vec<Piece>> {
+    // (review) As every SVG is scanned before roxmltree reads it.
+    strand_icons::xml::scan(text.as_bytes(), MAX_SVG_BYTES as usize).ok()?;
     let doc = usvg::roxmltree::Document::parse(text).ok()?;
     // (byte offset, closing, part): closings before openings at one
     // offset (adjacent siblings), so nested parts nest.
@@ -189,10 +192,13 @@ fn wrap(text: &str, names: &[String]) -> Option<Vec<Piece>> {
 /// the image worker; `read_local`'s limits only covered the outer file.
 /// Raster images inside an SVG are not drawn anyway (resvg is built
 /// without `raster-images`), so only a nested SVG file is lost; a `data:`
-/// URL, bounded by the outer file's size, still resolves.
+/// URL still resolves, (review) held to the outer file's bounds
+/// ([`svg_guard::nested`]).
 pub(crate) fn options() -> usvg::Options<'static> {
     let mut o = usvg::Options::default();
     o.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    o.image_href_resolver.resolve_data =
+        Box::new(|_, data, _| svg_guard::nested(&data).map(usvg::ImageKind::SVG));
     o
 }
 
@@ -200,10 +206,19 @@ impl Doc {
     fn new(text: &str, names: &[String]) -> Option<Doc> {
         let pieces = wrap(text, names)?;
         let plain = assemble(&pieces, |_, out| out.push('>'));
-        let tree = usvg::Tree::from_str(&plain, &options()).ok()?;
+        let frames = svg_guard::with_tree(&plain, |tree| Doc::frames(tree, names.len())).ok()?;
+        Some(Doc {
+            names: names.to_vec(),
+            pieces,
+            frames,
+        })
+    }
+
+    /// Where each of `parts` parts' transforms are written.
+    fn frames(tree: &usvg::Tree, parts: usize) -> Vec<Frame> {
         let size = tree.size();
         let c = tiny_skia::Point::from_xy(size.width() / 2.0, size.height() / 2.0);
-        let frames = (0..names.len())
+        (0..parts)
             .map(|n| {
                 let Some(node) = tree.node_by_id(&format!("__strand_part_{n}")) else {
                     return Frame::default();
@@ -218,12 +233,7 @@ impl Doc {
                     inv: [inv.sx, inv.ky, inv.kx, inv.sy].map(f64::from),
                 }
             })
-            .collect();
-        Some(Doc {
-            names: names.to_vec(),
-            pieces,
-            frames,
-        })
+            .collect()
     }
 
     /// Part `n`'s attributes (and its fill filter), closing its tag.
@@ -370,7 +380,16 @@ impl SvgSource {
 
 /// Draws `text` into a `w × h` RGBA buffer by `fit`.
 fn render(text: &str, w: u32, h: u32, scale: f32, fit: Fit) -> Option<tiny_skia::Pixmap> {
-    let tree = usvg::Tree::from_str(text, &options()).ok()?;
+    svg_guard::with_tree(text, |tree| render_tree(tree, w, h, scale, fit)).ok()?
+}
+
+fn render_tree(
+    tree: &usvg::Tree,
+    w: u32,
+    h: u32,
+    scale: f32,
+    fit: Fit,
+) -> Option<tiny_skia::Pixmap> {
     let size = tree.size();
     let (sw, sh) = (size.width() as f64, size.height() as f64);
     if !(sw > 0.0 && sh > 0.0) {
@@ -394,7 +413,7 @@ fn render(text: &str, w: u32, h: u32, scale: f32, fit: Fit) -> Option<tiny_skia:
         ox as f32,
         oy as f32,
     );
-    resvg::render(&tree, t, &mut pm.as_mut());
+    svg_guard::draw(tree, t, &mut pm.as_mut()).ok()?;
     Some(pm)
 }
 

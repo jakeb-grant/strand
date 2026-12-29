@@ -480,6 +480,9 @@ renderer and the `apps` service. It has no dependencies, so `strand
 run` names the config's `icons/` folder (`set_config_icons`, tried
 before the theme) and watches it (`live::config_icons_source`);
 `strand_services::icon_theme::spawn` follows the portal's icon theme.
+`xml::scan` is the one bounded pass over XML from outside (its size, its
+depth, its entities): the services read `from file` and `from exec` XML
+through it, and the renderer an SVG before `usvg` parses it.
 
 **`strand-introspect`** reads properties and methods from D-Bus
 introspection (`properties_on`, `members_on`; blocking `properties`

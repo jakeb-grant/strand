@@ -31,6 +31,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use strand_scene::time::Instant;
 
+use crate::media::svg_guard;
 use strand_scene::SurfaceId;
 use strand_text::HookGate;
 
@@ -71,6 +72,10 @@ pub const MAX_DECODE_BYTES: usize = 64 << 20;
 /// Largest source decoded at full resolution (an interlaced PNG, a JPEG
 /// drawn near its own size), in pixels.
 const MAX_SOURCE_PIXELS: usize = MAX_DECODE_BYTES / 4;
+
+/// (review) What a progressive or lossless JPEG may hold while it is
+/// decoded: about 89 million pixels of a progressive one in colour.
+const MAX_WHOLE_JPEG: u64 = 512 << 20;
 
 /// Largest source reduced as it is decoded (a non-interlaced PNG), in
 /// pixels: only one row is held at full resolution, and the reduced
@@ -752,6 +757,21 @@ fn decode_jpeg(data: &[u8], want: (u32, u32), fit: Fit) -> Result<Raster, ImageE
         .unwrap_or_else(|_| Err(ImageError::Decode("JPEG decoder panicked".into())))
 }
 
+/// (review) What decoding a progressive or lossless JPEG holds at its
+/// peak, at most (0 for a baseline one, decoded a row at a time): an `i16`
+/// coefficient a sample, or a 16-bit sample and its output byte, each
+/// component at full resolution and padded to whole 32 px blocks.
+fn whole_jpeg_bytes(info: &jpeg_decoder::ImageInfo) -> u64 {
+    use jpeg_decoder::CodingProcess;
+    let pad = |n: u16| u64::from(n).div_ceil(32) * 32;
+    let per_sample = match info.coding_process {
+        CodingProcess::DctSequential => 0,
+        CodingProcess::DctProgressive => 2,
+        CodingProcess::Lossless => 3,
+    };
+    pad(info.width) * pad(info.height) * info.pixel_format.pixel_bytes() as u64 * per_sample
+}
+
 fn decode_jpeg_inner(data: &[u8], want: (u32, u32), fit: Fit) -> Result<Raster, ImageError> {
     use jpeg_decoder::{Decoder, PixelFormat};
     let err = |e: jpeg_decoder::Error| ImageError::Decode(e.to_string());
@@ -762,6 +782,12 @@ fn decode_jpeg_inner(data: &[u8], want: (u32, u32), fit: Fit) -> Result<Raster, 
         .info()
         .ok_or_else(|| ImageError::Decode("no JPEG size".into()))?;
     let (sw, sh) = (info.width as u32, info.height as u32);
+    // (review) One that is not baseline is held whole, at its own size,
+    // whatever size it is drawn at, and its header alone says how large it
+    // is: 128 bytes could ask for 6 GiB.
+    if whole_jpeg_bytes(&info) > MAX_WHOLE_JPEG {
+        return Err(ImageError::TooLarge);
+    }
     let k = needed_scale(sw, sh, want, fit);
     let req = |v: u32| ((v as f64 * k).ceil() as u32).clamp(1, u16::MAX as u32) as u16;
     let (w, h) = dec.scale(req(sw), req(sh)).map_err(err)?;
@@ -927,12 +953,19 @@ fn fit_raster(src: &Raster, w: u32, h: u32, fit: Fit) -> Raster {
     Raster::new(w, h, out)
 }
 
-/// Renders an SVG into a `w × h` box by `fit`.
 /// Renders an SVG into a `w × h` box by `fit`, with its own size.
 fn render_svg(data: &[u8], w: u32, h: u32, fit: Fit) -> Result<(Raster, (f64, f64)), ImageError> {
-    use resvg::{tiny_skia, usvg};
-    let tree = usvg::Tree::from_data(data, &crate::media::svg::options())
-        .map_err(|e| ImageError::Decode(e.to_string()))?;
+    let text = std::str::from_utf8(data).map_err(|e| ImageError::Decode(e.to_string()))?;
+    svg_guard::with_tree(text, |tree| render_tree(tree, w, h, fit)).map_err(ImageError::Decode)?
+}
+
+fn render_tree(
+    tree: &resvg::usvg::Tree,
+    w: u32,
+    h: u32,
+    fit: Fit,
+) -> Result<(Raster, (f64, f64)), ImageError> {
+    use resvg::tiny_skia;
     let size = tree.size();
     let (sw, sh) = (size.width() as f64, size.height() as f64);
     if !(sw > 0.0 && sh > 0.0) {
@@ -949,7 +982,7 @@ fn render_svg(data: &[u8], w: u32, h: u32, fit: Fit) -> Result<(Raster, (f64, f6
         ox as f32,
         oy as f32,
     );
-    resvg::render(&tree, t, &mut pm.as_mut());
+    svg_guard::draw(tree, t, &mut pm.as_mut()).map_err(ImageError::Decode)?;
     Ok((Raster::new(w, h, pm.take()), (sw, sh)))
 }
 

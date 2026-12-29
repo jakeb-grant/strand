@@ -24,6 +24,8 @@
 //! lookups see them as files on disk, and the renderer reads an icon's
 //! bytes from them ([`file`]) before the disk.
 
+pub mod xml;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

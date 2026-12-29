@@ -9,6 +9,7 @@ pub mod graph;
 pub mod lottie;
 pub mod spectrum;
 pub mod svg;
+pub(crate) mod svg_guard;
 pub mod thumbnail;
 
 use std::collections::HashMap;
