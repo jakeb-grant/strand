@@ -730,58 +730,6 @@ pub fn render(root: &Path, name: &str, light: &Path, dark: &Path) -> Result<(), 
     render_into(root, name, light, dark, &root.join(example::MEDIA)).map(|_| ())
 }
 
-/// (public-release) A run as whole pictures for a video encoder: each
-/// distinct frame over `backdrop` as `out/<n>.png`, and `out/frames.txt`,
-/// which gives ffmpeg's concat demuxer their order and how long each
-/// shows (scripts/site/readme-clip.sh).
-pub fn clip(run: &Path, backdrop: &Path, out: &Path) -> Result<(), String> {
-    let run = read_run(run)?;
-    let hz = run.trace["scenario"]["hz"].as_f64().unwrap_or(60.0);
-    let ticks = painted(&run)?;
-    let (at, images, _) = composed(&run)?;
-    let back = decode(backdrop)?;
-    let io = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
-    std::fs::create_dir_all(out).map_err(|e| io(out, e))?;
-    for (n, i) in images.iter().enumerate() {
-        // The backdrop is the screen: a surface placed at half a pixel
-        // rounds up to one past its edge.
-        if i.w.abs_diff(back.w) > 1 || i.h.abs_diff(back.h) > 1 {
-            return Err(format!(
-                "the backdrop is {}x{} and the frames {}x{}",
-                back.w, back.h, i.w, i.h
-            ));
-        }
-        let mut pic = back.crop(0, 0, back.w, back.h);
-        over(
-            &mut pic,
-            &i.crop(0, 0, i.w.min(back.w), i.h.min(back.h)),
-            0,
-            0,
-        );
-        write_strip(&out.join(format!("{n}.png")), &[pic])?;
-    }
-    let path = out.join("frames.txt");
-    std::fs::write(&path, concat_list(&ticks, &at, hz)).map_err(|e| io(&path, e))
-}
-
-/// How long the last frame of a clip shows before it starts again.
-const LAST: f64 = 1.0;
-
-/// ffmpeg's concat list: picture `at[i]` from tick `ticks[i]` to the
-/// next. The last file is named again, since the demuxer drops the last
-/// entry's duration.
-fn concat_list(ticks: &[u64], at: &[usize], hz: f64) -> String {
-    let mut text = String::from("ffconcat version 1.0\n");
-    for (i, (k, n)) in ticks.iter().zip(at).enumerate() {
-        let secs = ticks.get(i + 1).map_or(LAST, |next| (next - k) as f64 / hz);
-        text.push_str(&format!("file {n}.png\nduration {secs:.6}\n"));
-    }
-    if let Some(n) = at.last() {
-        text.push_str(&format!("file {n}.png\n"));
-    }
-    text
-}
-
 /// Renders example `name`'s media again from fresh runs, elsewhere, and
 /// says how they differ from the committed ones: a renderer that now
 /// draws other pixels, or other ticks, fails here.
@@ -912,11 +860,10 @@ mod tests {
     }
 
     /// (public-release) A wallpaper made after the bar is composed under
-    /// it, and a clip's list shows each picture until the next tick
-    /// painted.
+    /// it.
     #[test]
-    fn a_clip_stacks_surfaces_by_layer_and_keeps_their_times() {
-        let dir = std::env::temp_dir().join(format!("strand-site-clip-{}", std::process::id()));
+    fn surfaces_stack_by_layer() {
+        let dir = std::env::temp_dir().join(format!("strand-site-layers-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("frames")).unwrap();
         let bar = image(4, 1, |_, _| [200, 0, 0, 255]);
         let wall = image(4, 3, |_, _| [0, 0, 200, 255]);
@@ -944,11 +891,6 @@ mod tests {
             "the wallpaper under it"
         );
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(
-            concat_list(&[10, 13, 73], &[0, 1, 0], 60.0),
-            "ffconcat version 1.0\nfile 0.png\nduration 0.050000\nfile 1.png\n\
-             duration 1.000000\nfile 0.png\nduration 1.000000\nfile 0.png\n"
-        );
     }
 
     #[test]
