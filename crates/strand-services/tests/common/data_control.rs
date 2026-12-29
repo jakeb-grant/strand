@@ -60,6 +60,7 @@ type Offers = Vec<(String, Vec<u8>)>;
 enum Cmd {
     Copy(Offers),
     Read(String, mpsc::Sender<Option<Vec<u8>>>),
+    Hoard(String, usize, mpsc::Sender<std::io::PipeReader>),
     Stop,
 }
 
@@ -128,6 +129,27 @@ impl DataControl {
                                 let ok = r.read_to_end(&mut out).is_ok();
                                 let _ = reply.send(ok.then_some(out));
                             });
+                        }
+                        Ok(Cmd::Hoard(mime, n, reply)) => {
+                            let Some(offer) = state.current.clone() else {
+                                continue;
+                            };
+                            let Ok((r, w)) = std::io::pipe() else {
+                                continue;
+                            };
+                            let mut w = OwnedFd::from(w);
+                            rustix::io::ioctl_fionbio(&w, true).unwrap();
+                            let mut full = std::fs::File::from(w);
+                            while std::io::Write::write(&mut full, &[0; 4096]).is_ok() {}
+                            w = full.into();
+                            for i in 0..n {
+                                offer.receive(mime.clone(), w.as_fd());
+                                if i % 20 == 19 {
+                                    let _ = conn.flush();
+                                    std::thread::sleep(std::time::Duration::from_millis(1));
+                                }
+                            }
+                            let _ = reply.send(r);
                         }
                         Ok(Cmd::Stop) | Err(mpsc::TryRecvError::Disconnected) => return,
                         Err(mpsc::TryRecvError::Empty) => break,
@@ -208,6 +230,14 @@ impl DataControl {
     pub fn read(&self, mime: &str) -> mpsc::Receiver<Option<Vec<u8>>> {
         let (tx, rx) = mpsc::channel();
         let _ = self.tx.send(Cmd::Read(mime.to_string(), tx));
+        rx
+    }
+
+    /// Asks for the selection as `mime` `n` times into one full pipe, and
+    /// reads none of it. The pipe's other end, once all are asked.
+    pub fn hoard(&self, mime: &str, n: usize) -> mpsc::Receiver<std::io::PipeReader> {
+        let (tx, rx) = mpsc::channel();
+        let _ = self.tx.send(Cmd::Hoard(mime.to_string(), n, tx));
         rx
     }
 

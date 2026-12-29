@@ -30,4 +30,9 @@ if grep -q 'skipping ' "$out/faillock.log"; then
   echo "the faillock test skipped inside the VM"
   exit 1
 fi
+# A filter that matched nothing passes with "running 0 tests".
+if grep -q 'running 0 tests' "$out/faillock.log"; then
+  echo "the faillock filter matched no test"
+  exit 1
+fi
 exit "$status"

@@ -155,6 +155,66 @@ fn mixed_unit_comparisons() {
     assert_eq!(codes(&prop("stagger: 2ms")), Vec::<String>::new());
 }
 
+/// spec.md 7.2 (review): beside a `float`, and where one is wanted, a
+/// percentage is its fraction: `5%` is 0.05. It was 5, so `level += 5%` made
+/// 0.5 into 5.5% and `level > 50%` was never true, with nothing said.
+#[test]
+fn a_percentage_beside_a_float_is_its_fraction() {
+    let shell = Shell::boot(
+        &[(
+            "bar.strand",
+            "state level = 0.5\nstate step: float = 5%\nlet w = 10%\nbar Top {\n  \
+             text num(level, 3) { on click { level += 5%; level -= step; level = level + w } }\n  \
+             text level > 40% ? \"over\" : \"under\"\n  \
+             text 15% < level ? \"above\" : \"below\"\n  \
+             text level == 50% ? \"half\" : \"changed\"\n  \
+             text num(0.5 - w, 3)\n}\n",
+        )],
+        Storage::none(),
+    );
+    assert_eq!(
+        shell.scene.texts(),
+        ["0.500", "over", "above", "half", "0.400"]
+    );
+    let n = shell.scene.find_text("0.500").unwrap();
+    let mut shell = shell;
+    shell.inst.event(n, "click", Vec::new());
+    shell.flush();
+    assert_eq!(
+        shell.scene.texts(),
+        ["0.600", "over", "above", "changed", "0.400"]
+    );
+    drop(shell.rt);
+}
+
+/// spec.md 7.2 (review): a percentage is not added to a length, whose share
+/// it is of not being known (`100% - 20px` was 80%), nor to an `int`.
+#[test]
+fn a_percentage_is_not_added_to_a_length() {
+    let file = |body: &str| {
+        format!("state w = 4px\nstate n: int = 1\nbar Top {{\n  box {{ {body} }}\n}}\n")
+    };
+    for body in [
+        "width: 100% - 20px",
+        "width: 20px + 100%",
+        "width: 100% - w",
+        "on click { w += 5% }",
+        "on click { n += 5% }",
+        "text num(n + 5%, 0)",
+        "text num(20px % 3%, 0)",
+    ] {
+        assert_eq!(codes(&file(body)), ["check::type_mismatch"], "{body}");
+    }
+    for body in [
+        "width: 100% - 20%",
+        "width: 50% * 2",
+        "width: 50% / 2",
+        "width: n > 1 ? 20px : 50%",
+    ] {
+        assert_eq!(codes(&file(body)), Vec::<String>::new(), "{body}");
+    }
+}
+
 /// The code `stagger: 2` is refused with.
 const STAGGER_BARE: &str = "check::type_mismatch";
 

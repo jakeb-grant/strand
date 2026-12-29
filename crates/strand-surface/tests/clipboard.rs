@@ -274,6 +274,48 @@ fn copy_sets_the_selection_other_programs_read() {
     assert!(ok, "our copy was cancelled");
 }
 
+/// (review) A program that asks for our copy again and again and reads none
+/// of it: each ask brings an open file, and past the limit on them (1024 for a
+/// program started by systemd) the connection broke and the shell went with
+/// it. Few are held, and the copy is still there for the others.
+#[test]
+fn a_copy_asked_for_without_end_does_not_end_the_shell() {
+    let Some((_sway, mut mgr, _, mut keys, other)) =
+        desk("a_copy_asked_for_without_end_does_not_end_the_shell")
+    else {
+        return;
+    };
+    mgr.state_mut().host_mut().copy = "strand".into();
+    keys.ctrl("c");
+    let ok = mgr
+        .dispatch_until(WAIT, |_| {
+            other.seen().mimes.iter().any(|m| m == "UTF8_STRING")
+        })
+        .unwrap();
+    assert!(ok, "the copy became the selection");
+    let text = "text/plain;charset=utf-8";
+    // Fewer than the limit: the other program shares it in this test.
+    let files = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+    let before = files();
+    let asked = other.hoard(text, 400);
+    let mut held = None;
+    let ok = mgr.dispatch_until(WAIT, |_| {
+        held = held.take().or_else(|| asked.try_recv().ok());
+        held.is_some()
+    });
+    assert!(ok.unwrap(), "all were asked");
+    pump(&mut mgr, Duration::from_millis(500));
+    // (Tests beside this one open and close a few.)
+    let after = files();
+    assert!(after < before + 150, "{before} files, then {after}");
+    // Those it holds are given up after their time limit, and it answers.
+    pump(&mut mgr, Duration::from_secs(6));
+    assert_eq!(
+        read_back(&mut mgr, &other, text).as_deref(),
+        Some(&b"strand"[..])
+    );
+}
+
 /// Ctrl+V reads another program's selection: it reaches the host as a
 /// `Paste` on the focused surface.
 #[test]

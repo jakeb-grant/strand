@@ -331,7 +331,11 @@ pub fn main() -> ExitCode {
             }
         };
     }
-    match dispatch(&args) {
+    let action = dispatch(&args);
+    if matches!(action, Ok(Action::Demo | Action::Run(_))) {
+        strand_services::child::more_files();
+    }
+    match action {
         Ok(Action::Print(out)) => print_out(&out),
         Ok(Action::Demo) => {
             let log = cli::LogConfig::from_env();

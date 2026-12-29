@@ -2408,10 +2408,17 @@ is expected is a load error whose help suggests rounding it (`.round()`,
 - Precedence and associativity are grammar.md's. `==` and `!=` compare
   values; `<`, `<=`, `>`, `>=` compare ordered values (numbers, lengths,
   angles, durations, percentages, dates). `&&` and `||` short-circuit.
+- A percentage beside a `float`, or where a `float` is expected, is its
+  fraction: `5%` is 0.05, so `audio.sink.volume += 5%` is a step of 0.05
+  and `audio.sink.volume > 50%` compares with 0.5. `+`, `-` and `%`
+  between a percentage and a length or an `int` are a load error: what
+  the percentage in `100% - 20px` is of is not known there (decisions.md
+  final-review).
 - An ordering comparison takes two plain numbers, or two values of the
   same kind (`10px < 20px`, `1s < 500ms`), or a length, angle or
   percentage beside a plain number, which is read in the other side's
-  unit (`10px < 20`, `90deg > 45`, `40% < 50`), or two lengths in
+  unit (`10px < 20`, `90deg > 45`, `40% < 50`; a `float` beside a
+  percentage as above), or two lengths in
   different units (`px`, `ch`, a percentage), whose numbers are compared
   as written: a comparison resolves neither a `ch` against a font nor a
   percentage against a size, so `2ch < 10px` is true. A duration

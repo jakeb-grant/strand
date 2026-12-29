@@ -37,6 +37,17 @@ A config that checked on 0.1.0 can now fail `strand check`:
   `check::unknown_name`. It checked on 0.1.0 and failed when the shell
   ran. Declare the `let` before the call.
 
+- `+`, `-` and `%` between a percentage and a length (`100% - 20px`) or
+  an `int` are refused. They added the bare numbers, so `100% - 20px` was
+  80%. To fill what is left, use `grow: 1`.
+
+Numbers:
+
+- A percentage beside a `float` is its fraction: `audio.sink.volume +=
+  5%` is a step of 0.05, and `audio.sink.volume > 50%` compares with 0.5.
+  `5%` was read as 5 there, so the first set a volume of 50% to 5.5% and
+  the second was never true.
+
 Keys and focus:
 
 - `on key(k)` only observes, and no longer keeps Tab from moving focus.
@@ -273,7 +284,10 @@ Tools:
   Most stayed open, tray menus among them.
 - Editing an `enum` or a `type` while Strand runs no longer loses values
   saved with `persist`: a variant or field you had just added was saved
-  as nothing until a restart.
+  as nothing until a restart, and a value in a popup that was closed at
+  the time was not saved at all.
+- `loginctl lock-session` and an idle daemon lock the screen also when
+  the login service was slow to answer as Strand started.
 - A Wi-Fi password joins the secured network when an open one of the same
   name is nearer (NetworkManager).
 - On the login screen, a password typed while a fingerprint is awaited is
@@ -364,6 +378,10 @@ Tools:
   fills its memory. `notifications.popups` holds at most 100, and
   `notifications.all` the rest. A notification's `body` holds at most
   8 KB, down from 64 KB.
+- A program that asks for text you copied in Strand more than a thousand
+  times and reads none of it no longer ends the shell. Strand also holds
+  as many open files as the system allows it, where a session's usual
+  limit is 1,024; the programs it starts keep the usual one.
 - On the login screen, a click on an error of the greeter's config no
   longer opens an editor.
 - A PipeWire node with malformed volume properties, or an error message

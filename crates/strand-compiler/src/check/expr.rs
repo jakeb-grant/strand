@@ -315,7 +315,7 @@ impl<'a> Checker<'a> {
     pub fn expect(&mut self, e: &'a ast::Expr, ty: &Ty, what: &str) -> hir::Expr {
         let h = self.expr(e, Some(ty));
         self.require(&h, ty, what);
-        h
+        fitted(h, ty)
     }
 
     /// Reports `h` not fitting `ty`; true if it fits.
@@ -3317,6 +3317,7 @@ impl<'a> Checker<'a> {
             let r = self.expr(rhs, Some(&l.ty.non_null().clone()));
             (l, r)
         };
+        let (l, r) = fractions(l, r);
         // Numbers with units are equal-comparable exactly when they are
         // ordering-comparable (spec.md 7.2): `90deg == 90px` and
         // `1s == 1000` are load errors, as `90deg < 10px` and `1s < 2` are.
@@ -3346,6 +3347,7 @@ impl<'a> Checker<'a> {
     ) -> (hir::Expr, hir::Expr, Ty) {
         let l = self.expr(lhs, None);
         let r = self.expr(rhs, Some(&l.ty.clone()));
+        let (l, r) = fractions(l, r);
         if self.operand_ok(&l, lhs) && self.operand_ok(&r, rhs) && !self.both_dates(&l, &r) {
             self.arith(op, &l, &r, span);
         }
@@ -3383,6 +3385,10 @@ impl<'a> Checker<'a> {
             let hint = expected.cloned().unwrap_or_else(|| l.ty.clone());
             let r = self.expr(rhs, Some(&hint));
             (l, r)
+        };
+        let (l, r) = match op {
+            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Rem => fractions(l, r),
+            _ => (l, r),
         };
         let ty = if self.operand_ok(&l, lhs) && self.operand_ok(&r, rhs) {
             self.arith(op, &l, &r, span)
@@ -3426,7 +3432,8 @@ impl<'a> Checker<'a> {
             Some(p) => Ty::Prim(p),
             None => {
                 let help = (a == Duration || b == Duration)
-                    .then(|| "durations need units: `1s + 200ms`".to_string());
+                    .then(|| "durations need units: `1s + 200ms`".to_string())
+                    .or_else(|| percent_help(a, b));
                 self.error(
                     "check::type_mismatch",
                     format!(
@@ -4557,11 +4564,55 @@ fn join_labels(quoted: &[String]) -> String {
     }
 }
 
-/// The unit two numbers are added, subtracted or compared in, or `None`
-/// when their units never mix (spec.md 7.2): plain numbers are pixels and
-/// degrees beside a length, angle or percentage, a length and a
-/// percentage compare as written, and a duration goes only with a
-/// duration.
+/// (review) `h`, when it is a percentage, as the fraction it is where a
+/// `float` is wanted or beside one: `5%` is 0.05 (spec.md 7.2).
+fn fraction(h: hir::Expr) -> hir::Expr {
+    if h.ty != Ty::PERCENT {
+        return h;
+    }
+    let span = h.span;
+    let number = |value, unit| ExprKind::Number { value, unit };
+    let kind = match h.kind {
+        ExprKind::Number {
+            value,
+            unit: Some(ast::Unit::Percent),
+        } => number(value / 100.0, None),
+        _ => ExprKind::Binary {
+            op: BinaryOp::Div,
+            lhs: Box::new(h),
+            rhs: Box::new(hir::Expr {
+                kind: number(100.0, Some(ast::Unit::Percent)),
+                ty: Ty::PERCENT,
+                span,
+            }),
+        },
+    };
+    hir::Expr {
+        kind,
+        ty: Ty::FLOAT,
+        span,
+    }
+}
+
+/// `h` as a value of `ty`, which it fits: a percentage as its [`fraction`]
+/// where `ty` is a `float`.
+pub(super) fn fitted(h: hir::Expr, ty: &Ty) -> hir::Expr {
+    match ty.non_null() {
+        Ty::Prim(Prim::Float) => fraction(h),
+        _ => h,
+    }
+}
+
+/// Two operands, a percentage beside a `float` as its [`fraction`].
+fn fractions(l: hir::Expr, r: hir::Expr) -> (hir::Expr, hir::Expr) {
+    let float = |e: &hir::Expr| *e.ty.non_null() == Ty::FLOAT;
+    match (float(&l), float(&r)) {
+        (true, _) => (l, fraction(r)),
+        (_, true) => (fraction(l), r),
+        _ => (l, r),
+    }
+}
+
 /// The type of `a op b` on two numbers, or `None` when their units do not
 /// combine: `arith`'s table, which a compound assignment (`x op= e`, that
 /// is `x = x op e`) checks its result against too.
@@ -4581,10 +4632,34 @@ pub(super) fn arith_prim(op: BinaryOp, a: Prim, b: Prim) -> Option<Prim> {
             (x, y) if x == y => Some(Float),
             _ => None,
         },
+        // (review) What a percentage is of is not known here, so `100% - 20px`
+        // has no value, and `n + 5%` on an `int` could mean 5 or 0.05 (beside
+        // a `float` it is a [`fraction`] by now).
+        BinaryOp::Add | BinaryOp::Sub | BinaryOp::Rem if (a == Percent) != (b == Percent) => None,
         _ => common_unit(a, b),
     }
 }
 
+/// What to write in place of a percentage added to something else.
+pub(super) fn percent_help(a: Prim, b: Prim) -> Option<String> {
+    let help = match (a, b) {
+        (Prim::Int, Prim::Percent) | (Prim::Percent, Prim::Int) => {
+            "make the whole number a percentage too: `n * 1%`"
+        }
+        (Prim::Length, Prim::Percent) | (Prim::Percent, Prim::Length) => {
+            "what the percentage is of is not known here: to fill what is left, use `grow: 1`, \
+             or `pad` on the parent"
+        }
+        _ => return None,
+    };
+    Some(help.into())
+}
+
+/// The unit two numbers are added, subtracted or compared in, or `None`
+/// when their units never mix (spec.md 7.2): plain numbers are pixels and
+/// degrees beside a length, angle or percentage, a length and a
+/// percentage compare as written, and a duration goes only with a
+/// duration.
 fn common_unit(a: Prim, b: Prim) -> Option<Prim> {
     use Prim::*;
     match (a, b) {

@@ -26,6 +26,11 @@ use super::protocol::{self, Ev, NO_DATA_CONTROL, Source};
 /// How long a write may make no progress before it is dropped.
 pub const WRITE_STALL: Duration = Duration::from_secs(5);
 
+/// (review) The most programs given the copy at once: each brings an open
+/// file, held while that program does not read (see `pipes.rs` in
+/// strand-surface).
+const MOST_WRITES: usize = 64;
+
 /// How long [`copy`] waits for the keeper to take a copy.
 const ANSWER_WAIT: Duration = Duration::from_secs(5);
 
@@ -245,7 +250,7 @@ fn serve(
                             done: 0,
                             progress: Instant::now(),
                         };
-                        if !w.write() {
+                        if !w.write() && writes.len() < MOST_WRITES {
                             writes.push(w);
                         }
                     }

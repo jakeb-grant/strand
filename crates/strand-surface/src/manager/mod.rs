@@ -3,6 +3,7 @@
 //! (render + surface) thread.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -1047,6 +1048,8 @@ pub struct State<H: SurfaceHost + 'static> {
     dnd: dnd::Dnd,
     /// (M6) Copy and paste for an `input` (`src/selection.rs`).
     selection: selection::Selection,
+    /// (review) One for each copy or drag being given (`pipes.rs`), and this.
+    writes: Rc<()>,
     /// (M5) xdg-activation tokens (`src/activation.rs`).
     activation: activation::Activation,
     /// (services-round) `zwp_idle_inhibit_manager_v1`, and the inhibitor
@@ -1291,6 +1294,7 @@ impl<H: SurfaceHost + 'static> SurfaceManager<H> {
             gpu: gpu_handoff::HandOffs::default(),
             dnd,
             selection: selection::Selection::new(),
+            writes: Rc::default(),
             activation,
             idle_inhibit,
             inhibitors: HashMap::new(),

@@ -647,13 +647,19 @@ pub fn lookup(name: &str, size: u16, scale: u16, theme: Option<&str>) -> Option<
     found
 }
 
+/// The names one is looked for as, with its generic fallbacks (icon themes
+/// have names of four or five segments).
+const FALLBACKS: usize = 10;
+
 /// The names an icon lookup tries, in order: the name, then its other
 /// variant (`-symbolic` added, or removed for a symbolic name), then the
 /// same for each generic fallback with a trailing `-segment` stripped
 /// (the freedesktop icon naming spec: `network-wireless-signal-good`,
 /// `network-wireless-signal`, `network-wireless`, `network`). GTK 4 does
 /// both; current themes (Adwaita) ship mostly symbolic icons, so a tray
-/// item's `network-wireless` finds `network-wireless-symbolic`.
+/// item's `network-wireless` finds `network-wireless-symbolic`. (review) At
+/// most [`FALLBACKS`] names are tried so: each is looked for in every folder
+/// of the theme, and another program may choose the name.
 pub fn candidates(name: &str) -> Vec<String> {
     let (base, symbolic) = match name.strip_suffix("-symbolic") {
         Some(b) if !b.is_empty() => (b, true),
@@ -661,7 +667,7 @@ pub fn candidates(name: &str) -> Vec<String> {
     };
     let mut out = Vec::new();
     let mut g = base;
-    loop {
+    for _ in 0..FALLBACKS {
         let sym = format!("{g}-symbolic");
         if symbolic {
             out.push(sym);
@@ -1057,6 +1063,17 @@ mod tests {
         assert!(threshold.matches(22, 1) && threshold.matches(26, 1) && !threshold.matches(27, 1));
         assert_eq!(threshold.distance(30, 1), 4);
         assert!(parse_index("[Other]\nx=1").is_none());
+    }
+
+    /// (review) A name of dashes only, which a notification may have, is
+    /// looked for a few times and not once for each.
+    #[test]
+    fn a_names_fallbacks_are_few() {
+        assert_eq!(
+            candidates("a-b"),
+            ["a-b", "a-b-symbolic", "a", "a-symbolic"]
+        );
+        assert_eq!(candidates(&"a-".repeat(120)).len(), 2 * FALLBACKS);
     }
 
     /// Sizes an odd `index.theme` declares at the edge of `u32` saturate

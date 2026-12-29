@@ -13,6 +13,11 @@ run() {
     echo "the PAM test skipped inside the VM"
     return 1
   fi
+  # A filter that matched nothing passes with "running 0 tests".
+  if grep -q 'running 0 tests' "$out/pam.log"; then
+    echo "the PAM filter matched no test"
+    return 1
+  fi
   return "$status"
 }
 : >"$out/pam.log"

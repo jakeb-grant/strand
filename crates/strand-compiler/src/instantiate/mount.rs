@@ -696,6 +696,14 @@ impl Ctx {
 
         let from = carried.as_ref().map(|c| c.1.clone());
         let carried = carried.map(|c| c.0);
+        // (review) A cell that waited since a reload for its popup to open (or
+        // its bar's monitor to come back) and is not taken over ends here:
+        // the reload that ends the others has passed, and it held the path,
+        // so nothing set in the new one was saved.
+        let waited = carried
+            .as_ref()
+            .filter(|_| !self.reloading())
+            .map(super::rec_holder);
         // As a reload compares it (`CellTy`).
         let ty = super::reload::CellTy::of(&prog.types, &info.ty);
         if let StateInit::Settings {
@@ -799,6 +807,9 @@ impl Ctx {
         {
             let key_path = prog.state_keys.get(&s.def).cloned();
             let items_of = start.clone().unwrap_or_else(|| default.clone());
+            if let Some(old) = waited {
+                rt.dispose(old);
+            }
             let (holder, (k, list)) = rt.scope(|rt| {
                 let mut kv = crate::vm::value::keyed_vec(prog.clone(), |p| &p.types, key_path);
                 let items = items_of
@@ -925,6 +936,11 @@ impl Ctx {
                     moved_live = true;
                 }
             }
+        }
+        if let Some(old) = waited {
+            rt.dispose(old);
+            // The value it had, as of a cell whose path changed.
+            moved_live = start.is_some();
         }
         let (holder, (sig, persisted)) = rt.scope(|rt| match (&self.storage.persist, s.persist) {
             (Some(store), true) => {

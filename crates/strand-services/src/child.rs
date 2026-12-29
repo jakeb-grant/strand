@@ -24,6 +24,10 @@
 //! a dump would hold what was typed. A limit is inherited too, so
 //! [`restore_in_child`] gives a program the one strand itself inherited.
 //!
+//! (review) The run may hold many more open files than it starts with
+//! ([`more_files`]); a program it starts gets the old limit back, as one that
+//! uses `select` fails on a file past 1024.
+//!
 //! Variables strand sets for its own process before `main`
 //! ([`set_own_var`]: the Vulkan loader's driver filter, decisions.md
 //! gpu-first) are given back as strand inherited them the same way.
@@ -67,10 +71,41 @@ fn give_back(cmd: &mut std::process::Command, own: &[(&'static str, Option<OsStr
 }
 
 /// The soft `RLIMIT_CORE` strand inherited, once [`core_off`] has run;
-/// [`CORE_AS_INHERITED`] before (no limit a kernel gives: `RLIM_INFINITY`
-/// is one more).
-static CORE_SOFT: AtomicU64 = AtomicU64::new(CORE_AS_INHERITED);
-const CORE_AS_INHERITED: u64 = u64::MAX - 1;
+/// [`AS_INHERITED`] before (no limit a kernel gives: `RLIM_INFINITY` is one
+/// more).
+static CORE_SOFT: AtomicU64 = AtomicU64::new(AS_INHERITED);
+const AS_INHERITED: u64 = u64::MAX - 1;
+
+/// The same of `RLIMIT_NOFILE`, once [`more_files`] has run.
+static FILES_SOFT: AtomicU64 = AtomicU64::new(AS_INHERITED);
+
+/// (review) Lets this process hold as many open files as it is allowed. A
+/// session starts programs with 1024 and allows far more. Other programs'
+/// messages bring open files (a D-Bus call can carry hundreds, each ask for
+/// what was copied carries one), and one that comes when no more may be held
+/// is dropped by the kernel: from the compositor, that ends the connection,
+/// and the shell with it. The kernel also refuses to send one while the
+/// user's programs have more than this limit on their way. For the run, once;
+/// a failure leaves the limit.
+pub fn more_files() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: `getrlimit` writes one `rlimit`.
+        if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+            return;
+        }
+        let was = lim.rlim_cur;
+        lim.rlim_cur = lim.rlim_max;
+        // SAFETY: `setrlimit` reads one `rlimit`.
+        if lim.rlim_cur > was && unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lim) } == 0 {
+            FILES_SOFT.store(was, Ordering::Relaxed);
+        }
+    });
+}
 
 /// (public-release review) Turns core dumps off for strand's own process
 /// (the soft `RLIMIT_CORE` at 0, the hard one left, so a program it
@@ -186,20 +221,27 @@ fn clean_signals() {
 /// `getrlimit` and `setrlimit` system calls). A failure is ignored: the
 /// program still runs. (public-release review) It also gets back the
 /// core dump limit strand inherited, once [`core_off`] has lowered
-/// strand's own.
+/// strand's own, and its limit on open files, once [`more_files`] has raised
+/// it.
 pub fn restore_in_child() {
     clean_signals();
-    let soft = CORE_SOFT.load(Ordering::Relaxed);
-    if soft != CORE_AS_INHERITED {
+    for (soft, limit) in [
+        (&CORE_SOFT, libc::RLIMIT_CORE),
+        (&FILES_SOFT, libc::RLIMIT_NOFILE),
+    ] {
+        let soft = soft.load(Ordering::Relaxed);
+        if soft == AS_INHERITED {
+            continue;
+        }
         let mut lim = libc::rlimit {
             rlim_cur: 0,
             rlim_max: 0,
         };
         // SAFETY: each call reads or writes one `rlimit`.
         unsafe {
-            if libc::getrlimit(libc::RLIMIT_CORE, &mut lim) == 0 {
+            if libc::getrlimit(limit, &mut lim) == 0 {
                 lim.rlim_cur = soft.min(lim.rlim_max);
-                libc::setrlimit(libc::RLIMIT_CORE, &lim);
+                libc::setrlimit(limit, &lim);
             }
         }
     }
@@ -442,6 +484,58 @@ mod tests {
         let out = cmd.output().expect("cat runs");
         assert_eq!(soft(&String::from_utf8_lossy(&out.stdout)), inherited);
         assert_eq!(own(), "0", "strand's own stays off");
+    }
+
+    /// (review) The run may hold many open files; a program it starts gets
+    /// the limit strand inherited. In a process of its own (this test runs
+    /// itself again): the others here share one limit.
+    #[test]
+    fn a_program_gets_the_file_limit_strand_inherited() {
+        use std::os::unix::process::CommandExt as _;
+        let soft = |limits: &str| -> u64 {
+            limits
+                .lines()
+                .find_map(|l| l.strip_prefix("Max open files"))
+                .and_then(|l| l.split_whitespace().next()?.parse().ok())
+                .expect("an open files line")
+        };
+        if std::env::var_os("STRAND_FILES_CASE").is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "child::tests::a_program_gets_the_file_limit_strand_inherited",
+                ])
+                .env("STRAND_FILES_CASE", "1")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"));
+            return;
+        }
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: each call reads or writes one `rlimit`.
+        unsafe {
+            assert_eq!(libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim), 0);
+            lim.rlim_cur = 200;
+            assert_eq!(libc::setrlimit(libc::RLIMIT_NOFILE, &lim), 0);
+        }
+        more_files();
+        let own = std::fs::read_to_string("/proc/self/limits").unwrap();
+        assert_eq!(soft(&own), lim.rlim_max);
+        let mut cmd = std::process::Command::new("cat");
+        cmd.arg("/proc/self/limits");
+        // SAFETY: only async-signal-safe calls, as `pre_exec` requires.
+        unsafe {
+            cmd.pre_exec(|| {
+                restore_in_child();
+                Ok(())
+            });
+        }
+        let out = cmd.output().expect("cat runs");
+        assert_eq!(soft(&String::from_utf8_lossy(&out.stdout)), 200);
     }
 
     /// The lines of `source`'s `Command::new`s with no [`restore_in_child`]

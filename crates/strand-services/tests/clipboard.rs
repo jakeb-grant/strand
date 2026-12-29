@@ -516,6 +516,20 @@ fn a_copy_outlives_the_service() {
         Some(b"kept".to_vec()),
         "the copy is still served"
     );
+    // (review) To one that asks again and again and reads none of it, few
+    // times at once: each ask holds an open file.
+    let open = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+    let before = open();
+    let hoard = other.hoard(TEXT, 400).recv().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let after = open();
+    assert!(after < before + 150, "{before} files, then {after}");
+    drop(hoard);
+    assert_eq!(
+        other.read_now(TEXT, Duration::from_secs(5)),
+        Some(b"kept".to_vec()),
+        "and still served"
+    );
     // Another program takes the selection: the keeper ends.
     other.copy_text("mine");
     let deadline = Instant::now() + Duration::from_secs(10);

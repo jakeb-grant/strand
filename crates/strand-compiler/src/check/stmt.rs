@@ -1,7 +1,7 @@
 //! Handler and fn bodies: statements, assignment, handlers and timers.
 
 use super::Checker;
-use super::expr::arith_prim;
+use super::expr::{arith_prim, fitted, percent_help};
 use crate::hir::{self, Event, LocalKind, StmtKind, Target};
 use crate::syntax::Span;
 use crate::syntax::ast::{self, AssignOp, BinaryOp};
@@ -234,7 +234,7 @@ impl<'a> Checker<'a> {
         let entry = self.dict_entry(&t, target);
         let v = match op {
             AssignOp::Set => {
-                let v = self.expr(value, Some(&t.ty));
+                let v = fitted(self.expr(value, Some(&t.ty)), &t.ty);
                 self.record_flow(&t, &v);
                 // `xs = [0.5]`: the items' own type, not the target's.
                 let written = self.written_ty(&v);
@@ -265,7 +265,7 @@ impl<'a> Checker<'a> {
                 v
             }
             _ => {
-                let v = self.expr(value, Some(&t.ty));
+                let v = fitted(self.expr(value, Some(&t.ty)), &t.ty);
                 self.record_flow(&t, &v);
                 // `i += 0.5`, `i *= 0.5`, `i /= 2` make a whole-number
                 // state fractional.
@@ -300,7 +300,9 @@ impl<'a> Checker<'a> {
                 };
                 if !ok {
                     let (a, b) = (self.show(&t.ty), self.show(&v.ty));
-                    let help = fraction_in_int.then(|| self.int_help(&v));
+                    let help = fraction_in_int
+                        .then(|| self.int_help(&v))
+                        .or_else(|| percent_help(t.ty.prim()?, v.ty.prim()?));
                     self.error(
                         "check::type_mismatch",
                         format!("cannot apply `{}` to `{a}` and `{b}`", op.as_str()),

@@ -19,6 +19,12 @@ use super::*;
 /// read whole.
 type Done<H> = Box<dyn FnOnce(&mut State<H>, Option<Vec<u8>>)>;
 
+/// (review) The most copies and drags given at once. Each ask of another
+/// program brings an open file, which is held while that program does not
+/// read, and past the limit on them (1024, mostly) libwayland gives up the
+/// connection.
+const MOST_WRITES: usize = 64;
+
 impl<H: SurfaceHost + 'static> State<H> {
     /// Reads `pipe` to its end without blocking the loop, then calls
     /// `done` with what it held. `None` when it cannot be read (a read
@@ -121,6 +127,12 @@ impl<H: SurfaceHost + 'static> State<H> {
         timeout: Duration,
         what: String,
     ) {
+        // Each write's source holds one of these.
+        if Rc::strong_count(&self.writes) > MOST_WRITES {
+            log::warn!("{what} is not given: {MOST_WRITES} others wait to be read");
+            return;
+        }
+        let held = self.writes.clone();
         // When the write last made progress, and the time limit's source:
         // whichever ends first, the write or the limit, removes the other.
         let progress = Rc::new(Cell::new(Instant::now()));
@@ -129,6 +141,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             let (progress, limit, what) = (progress.clone(), limit.clone(), what.clone());
             let mut done = 0;
             move |_, file, state| {
+                let _held = &held;
                 let end = |state: &mut Self| {
                     if let Some(t) = limit.take() {
                         state.handle.remove(t);

@@ -1495,13 +1495,15 @@ const SETTLED: std::time::Duration = std::time::Duration::from_millis(100);
 /// [`SETTLED`] of a file with nothing in it, which is what such a save looks
 /// like on the way (one the user keeps empty is older than this).
 const SETTLED_EMPTY: std::time::Duration = std::time::Duration::from_secs(1);
-/// How often a file that others write meanwhile is read again.
-const TRIES: usize = 20;
+/// How long a file that others keep writing holds up what is saved after it,
+/// as every saved value goes through one thread, and the end of the shell
+/// waits [`crate::persist::PERSIST_SHUTDOWN_WAIT`] for it. Then it is written,
+/// or given up.
+const WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Waits until `target` was left alone for [`SETTLED`]. A file with a time
-/// in the future (another machine's clock) counts as left alone.
-fn settle(target: &Path) {
-    let end = crate::time::Instant::now() + 2 * SETTLED_EMPTY;
+/// Waits until `target` was left alone for [`SETTLED`], or `end`. A file with
+/// a time in the future (another machine's clock) counts as left alone.
+fn settle(target: &Path, end: crate::time::Instant) {
     while let Ok(m) = fs::metadata(target)
         && let Some(age) = m.modified().ok().and_then(|t| t.elapsed().ok())
         && crate::time::Instant::now() < end
@@ -1529,13 +1531,13 @@ fn edit_toml(
     mode: Mode,
     observe: &Observers<'_>,
 ) -> Result<Option<Quarantined>, EditError> {
-    for _ in 1..TRIES {
-        match edit_once(path, edits, mode, observe) {
-            Err(EditError::Changed) => {}
+    let end = crate::time::Instant::now() + WITHIN;
+    loop {
+        match edit_once(path, edits, mode, observe, end) {
+            Err(EditError::Changed) if crate::time::Instant::now() < end => {}
             r => return r,
         }
     }
-    edit_once(path, edits, mode, observe)
 }
 
 /// Read-modify-write `path` with `edits` through `toml_edit`: follows
@@ -1548,13 +1550,14 @@ fn edit_once(
     edits: &[Edit],
     mode: Mode,
     observe: &Observers<'_>,
+    end: crate::time::Instant,
 ) -> Result<Option<Quarantined>, EditError> {
     let target = resolve_links(path);
     if mode == Mode::File {
         if probe_read_only(&target) {
             return Err(EditError::ReadOnly);
         }
-        settle(&target);
+        settle(&target, end);
     }
     let text = match fs::read_to_string(&target) {
         Ok(t) => t,
@@ -2778,14 +2781,16 @@ mod tests {
         editor.join().unwrap();
         assert_eq!(after(), "# by hand\nsize = 224\nname = \"a\"\n");
 
-        // Written again each time: said, and left as it is.
+        // Written again each time: said soon, and left as it is.
         let (p, mut n) = (path.clone(), 0);
+        let began = std::time::Instant::now();
         let r = save_beside(&path, move || {
             n += 1;
-            fs::write(&p, format!("size = {n}\n")).unwrap();
+            fs::write(&p, format!("other = {n}\n")).unwrap();
         });
         assert!(matches!(r, Err(EditError::Changed)));
-        assert_eq!(after(), format!("size = {TRIES}\n"));
+        assert!(began.elapsed() < crate::persist::PERSIST_SHUTDOWN_WAIT);
+        assert!(after().starts_with("other = "), "{}", after());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temp left");
         fs::remove_dir_all(&dir).unwrap();
     }

@@ -2729,3 +2729,42 @@ fn a_kept_value_is_saved_as_the_reloads_type() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// (review) The same for a state in a popup that was closed at the reload,
+/// whose cell waits for it to open: what is set then is saved, and the cell
+/// that waited does not hold its file until the next reload.
+#[test]
+fn a_closed_popups_value_is_saved_as_the_reloads_type() {
+    let config = |types: &str, set: &str| {
+        format!(
+            "export state p = false\n{types}\ncomponent C {{\n  state l: V? = null persist\n  text l == grid ? \"new\" : \"old\" {{ on click {{ l = {set} }} }}\n}}\nbar T {{ popup {{ open: <-> p; C }} }}\n"
+        )
+    };
+    let first = config("enum V { list, grid }", "list");
+    let next = config("enum S { small, large }\nenum V { list, grid }", "grid");
+    let dir = std::env::temp_dir().join(format!("strand-reload-closed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let storage = Storage::in_dirs(dir.join("state"), dir.join("config"));
+    let show = |shell: &mut Shell, on: bool| {
+        shell.inst.set("cal.p", Value::Bool(on)).unwrap();
+        shell.flush();
+    };
+    let mut shell = boot_with(&[("cal.strand", &first)], storage.clone(), &["DP-1"]);
+    show(&mut shell, true);
+    show(&mut shell, false);
+    shell.reload(&[("cal.strand", &next)]);
+    show(&mut shell, true);
+    click_text(&mut shell, "old");
+    assert!(shell.scene.find_text("new").is_some());
+    // Past the persist debounce.
+    shell.at(1.0);
+    drop(shell);
+    let mut shell = boot_with(&[("cal.strand", &next)], storage, &["DP-1"]);
+    show(&mut shell, true);
+    assert!(
+        shell.scene.find_text("new").is_some(),
+        "{:?}",
+        shell.scene.texts()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

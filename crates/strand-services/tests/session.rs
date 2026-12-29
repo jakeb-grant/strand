@@ -202,6 +202,44 @@ fn session_reads_logind_and_acts_through_it() {
 }
 
 /// Records `session`'s events as (name, texts).
+/// (review) logind too busy to say which session this is (a start under
+/// load) is asked again: else its `Lock` was never heard, and `loginctl
+/// lock-session` or an idle daemon locked nothing, without a word.
+#[test]
+fn a_logind_that_is_slow_at_first_still_locks() {
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let conn = connect(&tokio, &bus.address);
+    let Some(_logind) = DbusMock::start(&bus, "logind", true, Some("{}"), LOGIND) else {
+        return;
+    };
+    let user = ("c2", "seat0", 1000u32, "user", true);
+    let added = mock(&tokio, &conn, LOGIND, MANAGER, "AddSession", &user);
+    let session: String = added.body().deserialize().unwrap();
+    // The first call takes longer than a call is waited for.
+    let slow = "import time\nif not hasattr(self, 'asked'):\n  self.asked = 1\n  time.sleep(3)\n\
+                ret = '/org/freedesktop/login1/session/c2'";
+    let get = (MANAGER_IFACE, "GetSession", "s", "o", slow);
+    mock(&tokio, &conn, LOGIND, MANAGER, "AddMethod", &get);
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    let seen = record(&b);
+    b.session.acquire(&rt);
+    let locked = |seen: &Events| seen.iter().any(|(n, _)| n == "lock_requested");
+    let began = std::time::Instant::now();
+    while !locked(&seen.lock().unwrap()) {
+        assert!(began.elapsed() < Duration::from_secs(30), "never heard");
+        let iface = "org.freedesktop.login1.Session";
+        call(&tokio, &conn, LOGIND, &session, iface, "Lock", &());
+        s.pump(&rt);
+        rt.flush();
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    s.shutdown();
+}
+
 fn record(b: &strand_services::Builtin) -> Arc<Mutex<Events>> {
     let seen: Arc<Mutex<Events>> = Arc::default();
     let log = seen.clone();

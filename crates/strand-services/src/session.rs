@@ -134,8 +134,20 @@ struct Own {
     id: String,
 }
 
-/// Ask logind what is allowed, and which session is ours.
-async fn read(conn: &zbus::Connection) -> (Session, Option<Own>) {
+/// (review) How long after logind did not answer in time (a busy start) it is
+/// asked again. Without its answer nothing hears that the session is to be
+/// locked, and nothing else would say so.
+const AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Ask logind what is allowed, and which session is ours; and whether it
+/// answered it all.
+async fn read(conn: &zbus::Connection) -> (Session, Option<Own>, bool) {
+    let answered = &std::sync::atomic::AtomicBool::new(true);
+    let late = move |e: &zbus::Error| {
+        if dbus::is_timeout(e) {
+            answered.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+    };
     let can = |method: &'static str| async move {
         let r =
             dbus::timed(conn.call_method(Some(LOGIND), MANAGER, Some(MANAGER_IFACE), method, &()))
@@ -144,6 +156,7 @@ async fn read(conn: &zbus::Connection) -> (Session, Option<Own>) {
         match r {
             Ok(answer) => allowed(&answer),
             Err(e) => {
+                late(&e);
                 log::debug!("session: {method}: {e}");
                 false
             }
@@ -159,11 +172,15 @@ async fn read(conn: &zbus::Connection) -> (Session, Option<Own>) {
         ))
         .await
         .and_then(|m| m.body().deserialize())
-        .inspect_err(|e| log::info!("session: no login session ({e}): lock and log out fail"))
+        .inspect_err(|e| {
+            late(e);
+            log::info!("session: no login session ({e}): lock and log out fail");
+        })
         .ok()?;
         let path = path.to_string();
         let id = dbus::timed(dbus::get(conn, LOGIND, &path, SESSION_IFACE, "Id"))
             .await
+            .inspect_err(late)
             .ok()
             .and_then(|v| v.downcast_ref::<&str>().ok().map(str::to_string))?;
         Some(Own { path, id })
@@ -183,7 +200,8 @@ async fn read(conn: &zbus::Connection) -> (Session, Option<Own>) {
         available: true,
         ..Session::default()
     };
-    (state, own)
+    let answered = answered.load(std::sync::atomic::Ordering::Relaxed);
+    (state, own, answered)
 }
 
 /// What a failed call says.
@@ -245,11 +263,12 @@ impl Session {
         let mut daemon = Daemon::new(&conn, LOGIND).await?;
         let mut acting: JoinSet<Option<(String, String)>> = JoinSet::new();
         loop {
-            let (state, own) = if daemon.owner().is_some() {
+            let (state, own, answered) = if daemon.owner().is_some() {
                 read(&conn).await
             } else {
-                (Session::default(), None)
+                (Session::default(), None, true)
             };
+            let again = tokio::time::Instant::now() + AGAIN;
             // Its `Lock` signal (sent to the session's locker).
             match own.as_ref().map(|o| dbus::path_rule(&o.path)) {
                 Some(Ok(rule)) => {
@@ -265,6 +284,7 @@ impl Session {
             cx.ready();
             loop {
                 tokio::select! {
+                    () = tokio::time::sleep_until(again), if !answered => break,
                     ev = daemon.next() => match ev {
                         None => return Err(ServiceError("the system bus connection ended".into())),
                         // logind restarted (or went): ask again.
