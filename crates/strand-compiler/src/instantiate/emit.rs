@@ -124,6 +124,20 @@ pub(crate) struct NodeEntry {
     pub key: Option<Rc<str>>,
 }
 
+impl NodeEntry {
+    /// (review) A click in it does something without a handler: an `input`'s
+    /// caret, a `slider`'s or a `segmented`'s value where it is written back.
+    pub fn takes_clicks(&self) -> bool {
+        match self.kind {
+            NodeKind::Input => true,
+            NodeKind::Slider | NodeKind::Segmented => {
+                self.two_way.iter().any(|(p, ..)| *p == Prop::Value)
+            }
+            _ => false,
+        }
+    }
+}
+
 /// See the module docs.
 #[derive(Default)]
 pub(crate) struct Emitter {

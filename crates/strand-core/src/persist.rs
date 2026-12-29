@@ -273,7 +273,7 @@ pub(crate) struct Observers<'a> {
 }
 
 impl<'a> Observers<'a> {
-    fn new(f: Option<&'a WriteObserver>) -> Self {
+    pub(crate) fn new(f: Option<&'a WriteObserver>) -> Self {
         Self {
             f,
             panicked: Cell::new(false),

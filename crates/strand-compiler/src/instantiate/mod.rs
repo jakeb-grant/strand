@@ -804,7 +804,7 @@ impl Ctx {
         };
         let mut cur = Some(node);
         while let Some(n) = cur {
-            let (queues, state, parent) = {
+            let (queues, state, parent, own) = {
                 let em = self.em.borrow();
                 let Some(entry) = em.nodes.get(&n) else {
                     return false;
@@ -815,6 +815,7 @@ impl Ctx {
                     // A surface is the top of its own event tree: a click in
                     // a popup does not reach the element it is anchored to.
                     entry.parent.filter(|_| !entry.surface),
+                    entry.takes_clicks(),
                 )
             };
             // (keyboard) A handler whose `when` is false is not there.
@@ -830,6 +831,11 @@ impl Ctx {
                     ok |= l.queue.emit(rt, ctx.clone()).is_ok();
                 }
                 return ok;
+            }
+            // (review) A click a control took (a caret placed, a value
+            // chosen) is its own: a reply field in a card is not the card.
+            if event == "click" && own {
+                return false;
             }
             cur = parent;
         }

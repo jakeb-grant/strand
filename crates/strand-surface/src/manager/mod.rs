@@ -713,10 +713,10 @@ enum Role {
         popup: Popup,
         parent: SurfaceId,
         config: PopupConfig,
-        /// It was made with an `xdg_popup.grab` (asked for, and a press
-        /// came within [`GRAB_WINDOW`]); only these take the keyboard
-        /// and obey xdg-shell's topmost-grab rule.
-        grabbed: bool,
+        /// The seat and the press of the `xdg_popup.grab` it was made with
+        /// (asked for, and a press came within [`GRAB_WINDOW`]); only
+        /// these take the keyboard and obey xdg-shell's topmost-grab rule.
+        grab: Option<(wl_seat::WlSeat, u32)>,
         /// (M6) Where its last configure put its box, relative to its
         /// parent's window geometry: it is placed again from it when the
         /// parent moves (`origin.rs`).
@@ -752,7 +752,7 @@ impl Role {
 
     /// A popup made with an `xdg_popup.grab`.
     fn grabbed(&self) -> bool {
-        matches!(self, Role::Popup { grabbed: true, .. })
+        matches!(self, Role::Popup { grab: Some(_), .. })
     }
 
     /// The surface is being destroyed: a lock surface's or a popup's role
@@ -1012,6 +1012,12 @@ pub struct State<H: SurfaceHost + 'static> {
     /// (M6) The press each popup node was opened by
     /// ([`State::set_popup_cause`]): only such a popup grabs.
     popup_cause: HashMap<NodeId, u32>,
+    /// (review) The grabs of popups that are being made again, for lack of
+    /// `xdg_popup.reposition` ([`State::make_popup_again`]): they grab again.
+    regrab: HashMap<NodeId, (wl_seat::WlSeat, u32)>,
+    /// (review) A popup is on its way out to be made again: the keyboard
+    /// stays where it is ([`State::sync_popup_keyboard`]).
+    remaking: bool,
     /// Set by [`State::set_focused_monitor`]; `None` lets the compositor
     /// place `screens: focused` surfaces.
     focused: Option<MonitorId>,
@@ -1269,6 +1275,8 @@ impl<H: SurfaceHost + 'static> SurfaceManager<H> {
             grab_focus: None,
             dismissed: BTreeSet::new(),
             popup_cause: HashMap::new(),
+            regrab: HashMap::new(),
+            remaking: false,
             modifiers: Modifiers::default(),
             focused: None,
             input: None,
@@ -1539,6 +1547,7 @@ impl<H: SurfaceHost + 'static> State<H> {
     /// (decisions.md m6-w2-surface). Call it before applying the surface
     /// changes the diff causes.
     pub fn set_popup_cause(&mut self, node: NodeId, press: Option<u32>) {
+        self.regrab.remove(&node);
         match press {
             Some(serial) => {
                 self.popup_cause.insert(node, serial);
@@ -1587,6 +1596,7 @@ impl<H: SurfaceHost + 'static> State<H> {
                 self.destroy_node_surfaces(node);
                 self.specs.remove(&node);
                 self.dismissed.remove(&node);
+                self.regrab.remove(&node);
                 self.window_asks.remove(&node);
                 self.ids.retain(|(n, _), _| *n != node);
             }

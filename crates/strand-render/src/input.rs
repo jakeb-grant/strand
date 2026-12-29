@@ -2864,7 +2864,7 @@ impl Router {
         let Some(&node) = under.iter().find(|n| down.contains(n)) else {
             return;
         };
-        let activate = if event == NodeEvent::Click && !slid {
+        let activate = if event == NodeEvent::Click && !slid && !taken(scene.tree(), &under) {
             list_row(scene.tree(), &under)
         } else {
             None
@@ -4080,6 +4080,17 @@ fn is_window(tree: Option<&SceneTree>, root: NodeId) -> bool {
 fn value_two_way(tree: Option<&SceneTree>, node: NodeId) -> bool {
     tree.and_then(|t| t.get(node))
         .is_some_and(|n| strand_scene::is_two_way(n.get(Prop::TwoWay), Prop::Value))
+}
+
+/// (review) A control on a hit chain (innermost first) takes a click on it,
+/// so the list row that holds it does not: an `input` its caret, a
+/// `segmented` its option (a `slider`'s press is a drag).
+fn taken(tree: Option<&SceneTree>, chain: &[NodeId]) -> bool {
+    chain
+        .iter()
+        .filter_map(|n| Some((*n, tree?.get(*n)?.kind)))
+        .take_while(|(_, k)| *k != NodeKind::List)
+        .any(|(n, k)| k == NodeKind::Input || (k == NodeKind::Segmented && value_two_way(tree, n)))
 }
 
 /// The `list` and its row on a hit chain (innermost first).

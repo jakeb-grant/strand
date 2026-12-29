@@ -1185,6 +1185,51 @@ fn events_bubble_and_propagate() {
     assert_eq!(shell.inst.value_of("t", "a").unwrap(), Value::int(2));
 }
 
+/// (review) A click a control took goes no further out: a reply `input` in a
+/// notification's card opened the notification, a seek `slider` the player.
+/// Its own `on click` runs, and may pass it on; other buttons do go out; and a
+/// `slider` that only shows a value takes nothing.
+#[test]
+fn a_click_a_control_took_is_its_own() {
+    let src = r#"
+state card = 0
+state right = 0
+state own = 0
+state words = ""
+state v: float = 0.5
+state pick = "a"
+bar B {
+  row {
+    on click { card += 1 }
+    on secondary { right += 1 }
+    input { text: <-> words }
+    slider { value: <-> v }
+    segmented { options: ["a", "b"]; value: <-> pick }
+    slider { value: v }
+    input { text: <-> words; on click { own += 1; propagate() } }
+  }
+}
+"#;
+    let mut shell = boot(&[("t.strand", src)], |rt, host| {
+        screens(rt, host, &["DP-1"])
+    });
+    let of = |k| shell.scene.of_kind(k);
+    let (inputs, sliders) = (of(NodeKind::Input), of(NodeKind::Slider));
+    let segmented = of(NodeKind::Segmented)[0];
+    let mut after = |node, event: &str| {
+        shell.inst.event(node, event, Vec::new());
+        shell.flush();
+        ["card", "right", "own"].map(|n| shell.inst.value_of("t", n).unwrap())
+    };
+    let is = |a: i64, b: i64, c: i64| [a, b, c].map(Value::int);
+    for control in [inputs[0], sliders[0], segmented] {
+        assert_eq!(after(control, "click"), is(0, 0, 0), "{control:?}");
+    }
+    assert_eq!(after(inputs[0], "secondary"), is(0, 1, 0));
+    assert_eq!(after(sliders[1], "click"), is(1, 1, 0));
+    assert_eq!(after(inputs[1], "click"), is(2, 1, 1));
+}
+
 /// Scroll arguments reach the handler's parameters: the bar's volume row
 /// (`on scroll(dy) { audio.sink.volume -= dy * 0.05 }`).
 #[test]

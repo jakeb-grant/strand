@@ -3367,7 +3367,7 @@ proof  = "crates/strand-compiler/tests/focus.rs::a_display_slider_ignores_its_ke
 [[claim]]
 page   = "site/how-to/keys.md"
 text   = "A pointer's click runs `on activate` only on a `list`'s row"
-source = ['crates/strand-render/src/input.rs "let activate = if event == NodeEvent::Click && !slid {"', '''crates/strand-compiler/src/schema/builtin.schema "/// `input` and pages a `scroll` or `list`. A pointer's click runs it only on a"''']
+source = ['crates/strand-render/src/input.rs "let activate = if event == NodeEvent::Click && !slid && !taken(scene.tree(), &under) {"', '''crates/strand-compiler/src/schema/builtin.schema "/// `input` and pages a `scroll` or `list`. A pointer's click runs it only on a"''']
 proof  = "crates/strand-compiler/tests/focus.rs::a_pointers_click_runs_no_activate_off_a_list_row"
 
 [[claim]]

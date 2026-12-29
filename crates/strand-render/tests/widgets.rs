@@ -650,6 +650,53 @@ fn a_slider_dragged_in_a_list_row_does_not_activate_the_row() {
     assert!(activated(&out), "{out:?}");
 }
 
+/// (review) A click in an `input` or on a `segmented` in a list's row is
+/// theirs too: a reply field in a row of notifications did what the row does.
+#[test]
+fn a_control_clicked_in_a_list_row_does_not_activate_the_row() {
+    let mut r = renderer();
+    let mut b = Builder::default();
+    let col = panel(&mut b, 220.0, 160.0);
+    let list = b.node(NodeKind::List, Some(col), vec![(Prop::Width, num(200.0))]);
+    let row = b.node(
+        NodeKind::Col,
+        Some(list),
+        vec![(Prop::Width, num(200.0)), (Prop::Height, num(120.0))],
+    );
+    let of = |b: &mut Builder, kind, two_way: &str, more: Vec<(Prop, PropValue)>| {
+        let mut all = vec![
+            (Prop::Width, num(200.0)),
+            (Prop::Height, num(30.0)),
+            (Prop::TwoWay, PropValue::List(vec![kw(two_way)])),
+        ];
+        all.extend(more);
+        b.node(kind, Some(row), all)
+    };
+    let field = of(&mut b, NodeKind::Input, "text", vec![]);
+    let options = PropValue::List(vec![text("a"), text("b")]);
+    let more = vec![(Prop::Options, options), (Prop::Value, text("a"))];
+    let choice = of(&mut b, NodeKind::Segmented, "value", more);
+    let (root, _buf) = show(&mut r, b.diff);
+    let mut router = Router::new();
+    let s = SurfaceId(1);
+    router.attached(s, root);
+    let rects = r.boxes(s).unwrap().rects.clone();
+    let mut activated = |x: f32, y: f32| {
+        let mut out = router.handle(&press(s, x, y, ButtonState::Pressed), &mut r);
+        out.extend(router.handle(&press(s, x, y, ButtonState::Released), &mut r));
+        out.iter().any(
+            |m| matches!(m, Intent::Event { node, event: NodeEvent::Activate } if *node == row),
+        )
+    };
+    for control in [field, choice] {
+        let c = rects[&control];
+        assert!(!activated(c.x + 50.0, c.y + c.h / 2.0), "{control:?}");
+    }
+    // Beside them, a click is the row's.
+    let rb = rects[&row];
+    assert!(activated(rb.x + 50.0, rb.y + rb.h - 5.0));
+}
+
 /// (slider-shape) Sliders 200 wide at half, each with the shape props
 /// given, two-way; their ids in order.
 fn shaped(b: &mut Builder, each: &[Vec<(Prop, PropValue)>], value: f32) -> Vec<NodeId> {

@@ -26,6 +26,7 @@ impl<H: SurfaceHost + 'static> State<H> {
         let existing = self.surfaces_of(node);
         if !spec.open {
             self.dismissed.remove(&node);
+            self.regrab.remove(&node);
         }
         let parent = (spec.open && !self.dismissed.contains(&node))
             .then(|| self.popup_parent(spec))
@@ -140,13 +141,42 @@ impl<H: SurfaceHost + 'static> State<H> {
                     new.namespace,
                     popup.xdg_popup().version()
                 );
-                self.destroy_surface(id);
+                self.make_popup_again(id);
             }
         }
         for id in self.surfaces_of(node) {
             self.sync_popup_scrim(id, &spec);
         }
         self.reconcile(node);
+        self.sync_popup_keyboard();
+    }
+
+    /// (review) Takes popup `id` down for [`State::reconcile`] to make again.
+    /// It, and the popups nested in it, grab again if they did: a popup is
+    /// often made at a size guessed before its text is shaped, and without
+    /// the grab neither Escape nor a click on a window closed it. The bar
+    /// keeps the keyboard meanwhile, since a leave closes the popup.
+    fn make_popup_again(&mut self, id: SurfaceId) {
+        let grabs: Vec<_> = self
+            .surfaces
+            .values()
+            .filter(|s| s.id == id || self.is_nested_in(s.id, id))
+            .filter_map(|s| match &s.role {
+                Role::Popup { grab, .. } => Some((s.node, grab.clone()?)),
+                _ => None,
+            })
+            .collect();
+        self.regrab.extend(grabs);
+        self.remaking = true;
+        self.destroy_surface(id);
+        self.remaking = false;
+        // Its focus went with it: the new one is told of its own.
+        if self
+            .grab_focus
+            .is_some_and(|f| !self.surfaces.contains_key(&f))
+        {
+            self.grab_focus = None;
+        }
     }
 
     /// The parent surface of popup `id`.
@@ -284,6 +314,7 @@ impl<H: SurfaceHost + 'static> State<H> {
         // popup. (M6) The pointer opens a `trigger: hover` popup: it
         // never grabs (spec.md 6.3), though it takes input.
         let cause = self.popup_cause.remove(&node);
+        let again = self.regrab.remove(&node);
         let parent_ok = self
             .surfaces
             .get(&parent)
@@ -299,7 +330,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             {
                 Some((a.seat.clone(), a.serial))
             }
-            _ => None,
+            _ => again.filter(|_| config.grab && parent_ok),
         };
         if grab.is_some() {
             self.dismiss_other_grabs(parent);
@@ -398,7 +429,7 @@ impl<H: SurfaceHost + 'static> State<H> {
                 popup,
                 parent,
                 config,
-                grabbed: grab.is_some(),
+                grab,
                 at: None,
                 asked: Some(ask),
             },
@@ -582,6 +613,9 @@ impl<H: SurfaceHost + 'static> State<H> {
     /// popup, which is told a `KeyboardEnter` of its own. Escape then
     /// closes the calendar of a `keyboard: none` bar.
     pub(super) fn sync_popup_keyboard(&mut self) {
+        if self.remaking {
+            return;
+        }
         let layers: Vec<SurfaceId> = self
             .surfaces
             .values()

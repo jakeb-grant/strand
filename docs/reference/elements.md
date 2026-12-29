@@ -81,7 +81,7 @@ the element alone: what is around it stays where it is.
 
 | Event | |
 | --- | --- |
-| `on click` | A primary click. |
+| `on click` | A primary click. One in an `input`, or on a `slider` or `segmented` whose `value` is two-way, runs the control's own `on click` only, not that of an element around it. |
 | `on secondary` | A secondary (right) click. |
 | `on middle` | A middle click. |
 | `on scroll(dy: float, dx: float)` | A scroll: `on scroll(dy) { … }`. `dy` counts wheel notches, positive down: one click of the wheel is 1, and a touchpad sends fractions. `dx` is the same sideways, positive to the right. |

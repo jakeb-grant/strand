@@ -2263,6 +2263,50 @@ fn popups_grab_only_right_after_a_press() {
         &mgr.state().host().input[before..]
     );
 
+    // (review) The volume menu changes size, long after the press (its text
+    // is shaped, a row arrives). Where `xdg_wm_base` is older than version 3
+    // (sway 1.9) it is made again for that, and grabs again: it keeps the
+    // keyboard, hears of no click away and no leave, and a click on the
+    // desktop still closes it.
+    let before = mgr.state().host().input.len();
+    let mut taller = popup("Volume", 600.0);
+    taller.height = Some(160.0);
+    mgr.state_mut().apply_surface_change(
+        VOLUME,
+        SurfaceChange::Updated {
+            spec: taller,
+            recreate: false,
+        },
+    );
+    let ok = mgr
+        .dispatch_until(WAIT, |s| {
+            s.surfaces_of(VOLUME)
+                .first()
+                .and_then(|id| s.surface(*id))
+                .is_some_and(|i| i.configured && i.logical_size.1 == 160 && i.stats.commits > 0)
+        })
+        .unwrap();
+    assert!(ok, "the volume menu is 160 tall");
+    pump(&mut mgr, Duration::from_millis(300));
+    assert!(mgr.state().holds_keyboard_for_popup(bar), "it still grabs");
+    let volume = mgr.state().surfaces_of(VOLUME)[0];
+    assert!(
+        !mgr.state().host().input[before..].iter().any(|e| matches!(
+            e,
+            InputEvent::ClickAway { .. } | InputEvent::KeyboardLeave { .. }
+        )),
+        "{:?}",
+        &mgr.state().host().input[before..]
+    );
+    click(20_000, 1500, 800);
+    queue.roundtrip(&mut Client).unwrap();
+    let ok = mgr
+        .dispatch_until(WAIT, |s| {
+            s.host().input[before..].contains(&InputEvent::ClickAway { surface: volume })
+        })
+        .unwrap();
+    assert!(ok, "{:?}", &mgr.state().host().input[before..]);
+
     // The volume menu closes: the late popup alone does not hold the
     // keyboard.
     let mut closed = popup("Volume", 600.0);

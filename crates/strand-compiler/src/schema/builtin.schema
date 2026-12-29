@@ -2247,7 +2247,9 @@ group node {
   transition: SwapTransition | SwapKind
   /// Makes it a drag source carrying this value: `drag: pin`.
   drag: any
-  /// A primary click.
+  /// A primary click. One in an `input`, or on a `slider` or `segmented`
+  /// whose `value` is two-way, runs the control's own `on click` only, not
+  /// that of an element around it.
   on click
   /// A secondary (right) click.
   on secondary

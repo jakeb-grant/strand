@@ -463,6 +463,8 @@ struct Quarantined {
 }
 
 enum EditError {
+    /// (review) The file is no longer what was read: read it again.
+    Changed,
     ReadOnly,
     Syntax(String),
     Io(PersistError),
@@ -471,6 +473,7 @@ enum EditError {
 impl EditError {
     fn message(&self) -> Arc<str> {
         match self {
+            Self::Changed => Arc::from("not saved, another program keeps writing it"),
             Self::ReadOnly => Arc::from("read-only"),
             Self::Syntax(m) => Arc::from(format!("not overwritten, it has a syntax error: {m}")),
             Self::Io(e) => Arc::from(e.to_string()),
@@ -1485,20 +1488,73 @@ fn covers(new: &toml_edit::InlineTable, old: &dyn toml_edit::TableLike) -> bool 
         .all(|(k, x)| toml_edit::TableLike::get(new, k).is_some_and(|y| same_item(x, y)))
 }
 
-/// Read-modify-write `path` with `edits` through `toml_edit`: follows
-/// symlinks, writes a temp file in the target's directory (with the
-/// target's permissions), `fsync`, rename, directory `fsync`. Strand's own
-/// files (overlay, snapshot) live in a private directory and are removed
-/// once they hold nothing.
+/// (review) How long the user's file must have been left alone before it is
+/// read to be written. An editor that saves in place empties the file and
+/// then fills it, and what is read in between is the whole file lost.
+const SETTLED: std::time::Duration = std::time::Duration::from_millis(100);
+/// [`SETTLED`] of a file with nothing in it, which is what such a save looks
+/// like on the way (one the user keeps empty is older than this).
+const SETTLED_EMPTY: std::time::Duration = std::time::Duration::from_secs(1);
+/// How often a file that others write meanwhile is read again.
+const TRIES: usize = 20;
+
+/// Waits until `target` was left alone for [`SETTLED`]. A file with a time
+/// in the future (another machine's clock) counts as left alone.
+fn settle(target: &Path) {
+    let end = crate::time::Instant::now() + 2 * SETTLED_EMPTY;
+    while let Ok(m) = fs::metadata(target)
+        && let Some(age) = m.modified().ok().and_then(|t| t.elapsed().ok())
+        && crate::time::Instant::now() < end
+    {
+        let quiet = if m.len() == 0 { SETTLED_EMPTY } else { SETTLED };
+        if age >= quiet {
+            return;
+        }
+        // An empty file is looked at again soon: it may be filled by then.
+        std::thread::sleep((quiet - age).min(SETTLED));
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Another program at work while a file is being written.
+    static MEANWHILE: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
+}
+
+/// [`edit_once`], again while another program writes the user's file at the
+/// same time: neither's change is lost.
 fn edit_toml(
     path: &Path,
     edits: &[Edit],
     mode: Mode,
     observe: &Observers<'_>,
 ) -> Result<Option<Quarantined>, EditError> {
+    for _ in 1..TRIES {
+        match edit_once(path, edits, mode, observe) {
+            Err(EditError::Changed) => {}
+            r => return r,
+        }
+    }
+    edit_once(path, edits, mode, observe)
+}
+
+/// Read-modify-write `path` with `edits` through `toml_edit`: follows
+/// symlinks, writes a temp file in the target's directory (with the
+/// target's permissions), `fsync`, rename, directory `fsync`. Strand's own
+/// files (overlay, snapshot) live in a private directory and are removed
+/// once they hold nothing.
+fn edit_once(
+    path: &Path,
+    edits: &[Edit],
+    mode: Mode,
+    observe: &Observers<'_>,
+) -> Result<Option<Quarantined>, EditError> {
     let target = resolve_links(path);
-    if mode == Mode::File && probe_read_only(&target) {
-        return Err(EditError::ReadOnly);
+    if mode == Mode::File {
+        if probe_read_only(&target) {
+            return Err(EditError::ReadOnly);
+        }
+        settle(&target);
     }
     let text = match fs::read_to_string(&target) {
         Ok(t) => t,
@@ -1562,12 +1618,31 @@ fn edit_toml(
         };
         f.write_all(content.as_bytes())?;
         f.sync_all()?;
+        #[cfg(test)]
+        MEANWHILE.with_borrow_mut(|m| m.iter_mut().for_each(|m| m()));
+        let same =
+            || mode != Mode::File || fs::read(&target).unwrap_or_default() == text.as_bytes();
+        if !same() {
+            return Ok(false);
+        }
         observe.report(path, &target, Some(content.as_bytes()));
-        fs::rename(&temp, &target)
+        // Again, since the watcher may take a moment to hear it: from here
+        // on it is a rename.
+        if !same() {
+            return Ok(false);
+        }
+        fs::rename(&temp, &target).map(|()| true)
     })();
-    if let Err(e) = written {
-        let _ = fs::remove_file(&temp);
-        return Err(classify(&target, &e));
+    match written {
+        Ok(true) => {}
+        Ok(false) => {
+            let _ = fs::remove_file(&temp);
+            return Err(EditError::Changed);
+        }
+        Err(e) => {
+            let _ = fs::remove_file(&temp);
+            return Err(classify(&target, &e));
+        }
     }
     if let Ok(d) = fs::File::open(&dir) {
         let _ = d.sync_all();
@@ -2657,6 +2732,62 @@ mod tests {
             edit(&out, &[(Arc::from("gap"), None)]),
             "# My settings\naccent   =  \"#ff0000\"   # blue\n\n# denser bar\ncompact = true\n"
         );
+    }
+
+    /// [`edit_toml`] of `size` in `path`, with `other` at work each time the
+    /// new text is ready.
+    fn save_beside(path: &Path, other: impl FnMut() + 'static) -> Result<(), EditError> {
+        MEANWHILE.set(Some(Box::new(other)));
+        let edits = [(Arc::from("size"), Some(toml_edit::value(224)))];
+        let r = edit_toml(path, &edits, Mode::File, &Observers::new(None));
+        MEANWHILE.set(None);
+        r.map(|_| ())
+    }
+
+    /// (review) Another program saves the file while Strand writes a field:
+    /// what both wrote is there after. What it leaves half written is not
+    /// read, and one that never stops is not written over.
+    #[test]
+    fn a_save_at_the_same_moment_loses_nothing() {
+        const MINE: &str = "# by hand\nsize = 3\nname = \"a\"\n";
+        let dir = std::env::temp_dir().join(format!("strand-race-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prefs.toml");
+        let after = || fs::read_to_string(&path).unwrap();
+
+        // Whole, once, between the read and the rename.
+        fs::write(&path, MINE).unwrap();
+        let (p, mut n) = (path.clone(), 0);
+        let r = save_beside(&path, move || {
+            n += 1;
+            if n == 1 {
+                fs::write(&p, MINE.replace("\"a\"", "\"b\"")).unwrap();
+            }
+        });
+        assert!(r.is_ok());
+        assert_eq!(after(), "# by hand\nsize = 224\nname = \"b\"\n");
+
+        // Emptied, and filled 60 ms later.
+        fs::write(&path, "").unwrap();
+        let p = path.clone();
+        let editor = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            fs::write(&p, MINE).unwrap();
+        });
+        assert!(save_beside(&path, || ()).is_ok());
+        editor.join().unwrap();
+        assert_eq!(after(), "# by hand\nsize = 224\nname = \"a\"\n");
+
+        // Written again each time: said, and left as it is.
+        let (p, mut n) = (path.clone(), 0);
+        let r = save_beside(&path, move || {
+            n += 1;
+            fs::write(&p, format!("size = {n}\n")).unwrap();
+        });
+        assert!(matches!(r, Err(EditError::Changed)));
+        assert_eq!(after(), format!("size = {TRIES}\n"));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temp left");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
