@@ -220,6 +220,13 @@ pub trait InputScene {
         let _ = root;
         false
     }
+    /// (final-review) True if surface node `root` is a layer surface with
+    /// `keyboard: none`: it has the keyboard only while a menu inside it
+    /// takes the keys.
+    fn keyboard_none(&self, root: NodeId) -> bool {
+        let _ = root;
+        false
+    }
     /// (integration-r8) True if surface node `root` is an open `popup`
     /// whose `open` is two-way and that the pointer does not open and
     /// close itself (no `trigger: hover`): a press on another Strand
@@ -323,6 +330,12 @@ impl InputScene for Renderer {
     fn exclusive_open(&self, root: NodeId) -> bool {
         self.surface_spec(root).is_some_and(|s| {
             s.open && s.open_two_way && s.keyboard == strand_scene::Keyboard::Exclusive
+        })
+    }
+    fn keyboard_none(&self, root: NodeId) -> bool {
+        self.surface_spec(root).is_some_and(|s| {
+            !matches!(s.kind, NodeKind::Popup | NodeKind::Window | NodeKind::Lock)
+                && s.keyboard == strand_scene::Keyboard::None
         })
     }
     fn popup_open(&self, root: NodeId) -> bool {
@@ -2416,8 +2429,13 @@ impl Router {
                 self.pending_paste.remove(&surface);
                 // Focus loss closes a surface bound `open: <-> x`; (window)
                 // not a window, which the compositor focuses and unfocuses
-                // as any app's; (lock-int review) nor a lock (`close`).
-                if open_two_way(scene.tree(), root) && !is_window(scene.tree(), root) {
+                // as any app's; (lock-int review) nor a lock (`close`);
+                // (final-review) nor one that takes no keyboard, which had
+                // it for a menu inside it and lost it as that closed.
+                if open_two_way(scene.tree(), root)
+                    && !is_window(scene.tree(), root)
+                    && !scene.keyboard_none(root)
+                {
                     self.close(scene, root);
                 }
             }

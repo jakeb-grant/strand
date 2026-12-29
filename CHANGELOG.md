@@ -288,6 +288,8 @@ Tools:
   closed again at once when its `open` was bound with `<->`, and a right
   click on a launcher tile closed the launcher.
 - niri: typing and Escape reach a popup opened from a bar.
+- A choice in a menu leaves the panel it is in open, also a panel with no
+  `keyboard:` of its own (niri, labwc and Hyprland closed it).
 - A popup of a panel drawn on the GPU opens on Hyprland, and closes with
   Escape on sway.
 - A panel with `keyboard: on_demand` that closes when it loses the

@@ -619,7 +619,11 @@ impl<H: SurfaceHost + 'static> State<H> {
         if on == self.grab_keyboard.contains_key(&id) {
             return false;
         }
-        let focused = self.keyboard_focus.and_then(|f| self.root_layer(f)) == Some(id);
+        // (final-review) Not one the keyboard is leaving
+        // ([`State::held_leave`]): a menu that replaces another at a quick
+        // click was made with the keyboard on its way out, and closed with it.
+        let focused = self.held_leave.is_none()
+            && self.keyboard_focus.and_then(|f| self.root_layer(f)) == Some(id);
         let Some(s) = self.surfaces.get_mut(&id) else {
             return false;
         };

@@ -219,6 +219,8 @@ pub struct SurfaceRecord {
     /// configures in order: `size W H`, `anchor BITS`, `margin T R B L`,
     /// `zone Z` as each request came, `configure WxH` as each was sent.
     pub layer_log: Vec<String>,
+    /// (final-review) Each `set_keyboard_interactivity` as it came.
+    pub keyboard_asks: Vec<u32>,
     /// Each commit that changed the viewport's destination, with what
     /// it set (`None`: unset).
     pub viewport_sets: Vec<Option<(i32, i32)>>,
@@ -1389,6 +1391,13 @@ impl Dispatch<ZwlrLayerSurfaceV1, ObjectId> for Server {
             }
             zwlr_layer_surface_v1::Request::SetExclusiveZone { zone } => {
                 Some(format!("zone {zone}"))
+            }
+            zwlr_layer_surface_v1::Request::SetKeyboardInteractivity {
+                keyboard_interactivity: ask,
+            } => {
+                let ask = u32::from(ask);
+                state.surf.record(surface, |r| r.keyboard_asks.push(ask));
+                None
             }
             zwlr_layer_surface_v1::Request::AckConfigure { .. } => {
                 live.layer_acked = true;

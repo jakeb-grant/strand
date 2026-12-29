@@ -3,6 +3,7 @@
 // goes to the app.
 
 state menu_on = ""   // the monitor a menu was asked for on: each has the icons, one shows it
+state menu_of = ""   // and the icon it is of
 
 component TrayIcons {
   if tray.items.len > 0 {
@@ -19,13 +20,13 @@ component TrayIcon(item: TrayItem) {
   row { width: 28; height: 24; radius: $radius.sm; align: center; justify: center; cursor: pointer; enter: popin(0.5)
     tooltip: open ? "" : item.tooltip ?? item.title
     when hover || open { bg: $fg.alpha(0.09) }
-    on click { menu_on = screen.name; if item.menu.opened { open = !open } else { item.activate() } }
+    on click { menu_on = screen.name; menu_of = item.id; if item.menu.opened { open = !open } else { item.activate() } }
     on middle { item.secondary() }
-    on secondary { menu_on = screen.name; if item.menu.opened { open = true } else { item.menu.open() } }
+    on secondary { menu_on = screen.name; menu_of = item.id; if item.menu.opened { open = true } else { item.menu.open() } }
     on scroll(dy) { item.scroll(dy) }
     image item.icon { size: 17 }
     popup { open: <-> open; enter { opacity: 0; y: -4 }
-      on hide { if menu_on == screen.name { item.menu.close() } }
+      on hide { if menu_on == screen.name || menu_of != item.id { item.menu.close() } }
       TrayMenuList item.menu.items { menu: item.menu }
     }
   }

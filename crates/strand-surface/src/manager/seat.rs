@@ -445,7 +445,9 @@ impl<H: SurfaceHost + 'static> SeatHandler for State<H> {
             if gone.iter().any(|k| self.focus_keyboard.as_ref() == Some(k)) {
                 self.focus_keyboard = None;
                 self.drop_held_leave();
-                if let Some(on) = self.grab_focus.or(self.keyboard_focus) {
+                // The surface below a menu with it: `keyboard_left` tells
+                // the menu too.
+                if let Some(on) = self.keyboard_focus.or(self.grab_focus) {
                     self.keyboard_left(on);
                 }
             }

@@ -35,6 +35,8 @@ pub struct Reads {
     pub services: BTreeSet<(String, Option<String>)>,
     /// Element instances (`hover`, `self.width`, `vol.hover`).
     pub nodes: BTreeSet<NodeIdx>,
+    /// (final-review) It calls `propagate()`: the event may go on outward.
+    pub propagates: bool,
 }
 
 impl Reads {
@@ -44,6 +46,7 @@ impl Reads {
         self.locals.extend(o.locals.iter().copied());
         self.services.extend(o.services.iter().cloned());
         self.nodes.extend(o.nodes.iter().copied());
+        self.propagates |= o.propagates;
     }
 }
 
@@ -111,6 +114,9 @@ fn direct(prog: &Program, id: ChunkId) -> (Reads, Vec<ChunkId>, Vec<ChunkId>) {
             }
             Op::Node(n) | Op::NodeAlias(n) => {
                 r.nodes.insert(*n);
+            }
+            Op::CallBuiltin { name, .. } if chunk.names[*name as usize] == "propagate" => {
+                r.propagates = true;
             }
             Op::Closure(l) => lambdas.push(chunk.lambdas[*l as usize].chunk),
             // The load reads what its call chunk reads.

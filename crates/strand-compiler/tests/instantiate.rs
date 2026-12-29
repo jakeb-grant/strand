@@ -1232,7 +1232,8 @@ bar B {
 
 /// (final-review) A press on the element an open popup hangs from is a
 /// click away from it, unless a click there writes its `open`: that
-/// handler decides then, a list row's `on activate` too.
+/// handler decides then, a list row's `on activate` too, and one that a
+/// child's `on click` passes the click on to.
 #[test]
 fn a_press_on_a_popups_own_element_closes_it_unless_a_click_there_decides() {
     let src = r#"
@@ -1240,6 +1241,8 @@ state a = true
 state b = true
 state c = true
 state d = true
+state e = true
+state f = true
 state gone = 0
 state n = 0
 bar B {
@@ -1247,19 +1250,29 @@ bar B {
   row { on click { n += 1 }; popup { open: <-> b; text "menu" } }
   row { on click { c = !c }; popup { open: <-> c; text "calendar" } }
   list { row { on activate { d = true }; popup { open: <-> d; text "submenu" } } }
+  row { on click { e = !e }; popup { open: <-> e; text "menu" }; box { on click { n += 1; propagate() } } }
+  row { on click { f = !f }; popup { open: <-> f; text "menu" }; box { on click { n += 1 } } }
 }
 "#;
     let mut shell = boot(&[("t.strand", src)], |rt, host| {
         screens(rt, host, &["DP-1"])
     });
     let popups = shell.scene.of_kind(NodeKind::Popup);
-    let anchors: Vec<_> = popups.iter().map(|p| shell.scene.parent(*p)).collect();
-    for ((popup, on), (state, stays)) in
-        popups
-            .iter()
-            .zip(anchors)
-            .zip([("a", false), ("b", false), ("c", true), ("d", true)])
-    {
+    let mut anchors: Vec<_> = popups.iter().map(|p| shell.scene.parent(*p)).collect();
+    // The last two are pressed on the box in the row.
+    let boxes = shell.scene.of_kind(NodeKind::Box);
+    for (on, child) in anchors[4..].iter_mut().zip(boxes) {
+        assert_eq!(shell.scene.parent(child), *on);
+        *on = Some(child);
+    }
+    for ((popup, on), (state, stays)) in popups.iter().zip(anchors).zip([
+        ("a", false),
+        ("b", false),
+        ("c", true),
+        ("d", true),
+        ("e", true),
+        ("f", false),
+    ]) {
         shell.inst.press_away(*popup, on.unwrap()).unwrap();
         shell.flush();
         assert_eq!(

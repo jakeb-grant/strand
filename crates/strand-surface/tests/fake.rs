@@ -1112,10 +1112,19 @@ fn a_keyboard_moving_onto_a_popup_leaves_nothing() {
     common::pump(&mut mgr, Duration::from_millis(120));
     assert_eq!(left(&mgr, 0), [], "{:?}", mgr.state().host().input);
 
+    // One that has the keys hears it once: as they begin to go to it, not
+    // again as the compositor gives it the keyboard.
+    let entered = |mgr: &SurfaceManager<TestHost>, id| {
+        let on = InputEvent::KeyboardEnter { surface: id };
+        let input = &mgr.state().host().input;
+        input.iter().filter(|e| **e == on).count()
+    };
     let menu = open(&mut mgr, MENU, BAR);
     assert_eq!(left(&mgr, 0), [], "{:?}", mgr.state().host().input);
+    assert_eq!(entered(&mgr, menu), 1);
     let sub = open(&mut mgr, SUB, MENU);
     assert_eq!(left(&mgr, 0), [], "{:?}", mgr.state().host().input);
+    assert_eq!(entered(&mgr, sub), 1);
 
     // It goes for good: all three hear it.
     let n = mgr.state().host().input.len();
@@ -1143,6 +1152,24 @@ fn a_keyboard_moving_onto_a_popup_leaves_nothing() {
         mgr.state().host().input.last(),
         Some(&InputEvent::KeyboardEnter { surface: other })
     );
+
+    // Leaving a popup that closes meanwhile, it leaves the one below.
+    fake.cmd(Cmd::KeyboardToPopup);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(sub))
+        .unwrap();
+    assert!(ok, "the popup has it once more");
+    let n = mgr.state().host().input.len();
+    fake.cmd(Cmd::KeyboardLeave);
+    common::pump(&mut mgr, Duration::from_millis(10));
+    mgr.state_mut()
+        .apply_surface_change(SUB, SurfaceChange::Removed);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| {
+            s.host().input[n..].contains(&InputEvent::KeyboardLeave { surface: menu })
+        })
+        .unwrap();
+    assert!(ok, "the menu was left: {:?}", mgr.state().host().input);
 }
 
 /// (gap 31) The lock keys reported on an enter are the compositor's
@@ -1891,6 +1918,86 @@ fn a_menu_opens_once_the_keyboard_is_there() {
     assert!(ok, "made without the keyboard");
     common::pump(&mut mgr, Duration::from_millis(50));
     assert_eq!(grabs(), 3, "{:?}", fake.popup_log());
+    set(&mut mgr, false, false);
+
+    // On its way out, as after a menu a press just closed: waited for too.
+    // Made at once, the leave closed the new menu.
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel))
+        .unwrap();
+    assert!(ok, "the keyboard is back");
+    fake.cmd(Cmd::KeyboardLeave);
+    set(&mut mgr, true, false);
+    assert!(!made(&mgr), "made as the keyboard leaves");
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| !s.surfaces_of(MENU).is_empty())
+        .unwrap();
+    assert!(ok, "made with the keyboard");
+}
+
+/// A menu of the panel [`seated`] shows, opened by a click on it.
+fn menu_by_click(fake: &Fake, mgr: &mut SurfaceManager<TestHost>, node: NodeId) -> SurfaceId {
+    use strand_scene::{LogicalRect, SurfaceSpec};
+    let mut spec = SurfaceSpec::resolve(NodeKind::Popup, |_| None::<&strand_scene::PropValue>);
+    spec.name = Some("Menu".into());
+    spec.parent = Some(PANEL);
+    spec.anchor_rect = Some(LogicalRect::new(10.0, 8.0, 60.0, 20.0));
+    spec.width = Some(200.0);
+    spec.height = Some(120.0);
+    spec.open = true;
+    let serial = click_panel(fake, mgr);
+    mgr.state_mut().set_popup_cause(node, Some(serial));
+    mgr.state_mut()
+        .apply_surface_change(node, SurfaceChange::Created(spec));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| !s.surfaces_of(node).is_empty())
+        .unwrap();
+    assert!(ok, "the menu is made");
+    mgr.state().surfaces_of(node)[0]
+}
+
+/// (final-review) A panel that has the keyboard of its own is asked nothing
+/// for a menu: turned `exclusive` and back it would lose the keyboard to a
+/// window, and close by the choice made in the menu. One without it is.
+#[test]
+fn a_menu_asks_nothing_of_a_panel_that_has_the_keyboard() {
+    use strand_scene::Keyboard;
+    const MENU: NodeId = NodeId::new(8, 0);
+    let (none, exclusive, on_demand) = (0, 1, 2);
+    for (keyboard, has_it, asks) in [
+        (Keyboard::OnDemand, true, vec![]),
+        (Keyboard::OnDemand, false, vec![exclusive, on_demand]),
+        (Keyboard::Exclusive, true, vec![]),
+        (Keyboard::None, true, vec![exclusive, none]),
+    ] {
+        let (fake, mut mgr, panel) = seated(false, true);
+        let mut spec = layer_spec(NodeKind::Panel, "Dash", "top_right", 400.0, 300.0);
+        spec.keyboard = keyboard;
+        mgr.state_mut().apply_surface_change(
+            PANEL,
+            SurfaceChange::Updated {
+                spec,
+                recreate: false,
+            },
+        );
+        if has_it {
+            fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+            let ok = mgr
+                .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel))
+                .unwrap();
+            assert!(ok, "the panel has the keyboard");
+        }
+        common::pump(&mut mgr, Duration::from_millis(50));
+        let before = fake.layer("strand-Dash")[0].keyboard_asks.len();
+        menu_by_click(&fake, &mut mgr, MENU);
+        mgr.state_mut()
+            .apply_surface_change(MENU, SurfaceChange::Removed);
+        common::pump(&mut mgr, Duration::from_millis(50));
+        let asked = &fake.layer("strand-Dash")[0].keyboard_asks[before..];
+        assert_eq!(asked, asks, "{keyboard:?}, with the keyboard: {has_it}");
+    }
 }
 
 /// (review) A mouse unplugged while it is over the panel leaves it: the
@@ -1928,6 +2035,35 @@ fn an_unplugged_keyboard_leaves_the_surface_it_was_on() {
         .dispatch_until(WAIT, |s| s.host().input.contains(&left))
         .unwrap();
     assert!(ok, "no leave: {:?}", mgr.state().host().input);
+}
+
+/// (final-review) So does one unplugged under a menu: the panel went on as
+/// the one with the keyboard, and the menu was told it had the keys again.
+#[test]
+fn a_keyboard_unplugged_under_a_menu_leaves_both() {
+    use strand_scene::InputEvent;
+    let (fake, mut mgr, panel) = seated(false, true);
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel))
+        .unwrap();
+    assert!(ok, "the panel has the keyboard");
+    let menu = menu_by_click(&fake, &mut mgr, NodeId::new(8, 0));
+    let enter = InputEvent::KeyboardEnter { surface: menu };
+    assert!(mgr.state().host().input.contains(&enter));
+    let n = mgr.state().host().input.len();
+    fake.cmd(Cmd::UnplugKeyboard);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.keyboard_focus().is_none())
+        .unwrap();
+    assert!(ok, "still on {:?}", mgr.state().keyboard_focus());
+    common::pump(&mut mgr, Duration::from_millis(50));
+    let told = &mgr.state().host().input[n..];
+    for surface in [menu, panel] {
+        let left = InputEvent::KeyboardLeave { surface };
+        assert!(told.contains(&left), "{told:?}");
+    }
+    assert!(!told.contains(&enter), "{told:?}");
 }
 
 /// Asks a token for `serial` on `id` and dispatches until it is answered.

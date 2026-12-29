@@ -298,12 +298,15 @@ monitor, the keyboard always).
 - **`open:`** says whether a surface is shown. Bound two-way
   (`open: <-> open`), Escape, a click away and focus loss write `false`
   (on a `window`, only the compositor's close and `w.close()`, below).
+  A panel with `keyboard: none` has no focus to lose: a menu that closes
+  in it leaves it open.
   A click on the surface's own buffer where it takes no input (beside a
   panel's box on the output it is stretched across) is a click away.
   A press on another of the shell's own surfaces is one too, except on
   the element that toggles the surface: when a click there runs an
   `on click` that writes the state `open` is bound to (`on click { menu
-  = !menu }` on the bar), that handler alone decides. That holds for the
+  = !menu }` on the bar), that handler alone decides, also when a child's
+  `on click` passes the click on to it (`propagate()`). That holds for the
   element a popup hangs from too: a left click on a tray icon whose menu
   a right click opened closes the menu.
 - **A closed surface's handlers wait.** While a `bar`, `panel`, `osd`

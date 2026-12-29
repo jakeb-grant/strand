@@ -2706,6 +2706,116 @@ const MENU_SRC: &str = "export state menu = false\n\
       }\n\
     }\n";
 
+/// (final-review) A `strand` of the test's own with a pointer and a keyboard
+/// to use it by.
+struct Clicked {
+    d: Driven,
+    dir: PathBuf,
+    outputs: Vec<Output>,
+    /// The layout: its left, top, width and height.
+    layout: (i64, i64, u32, u32),
+    pointer: support::pointer::Pointer,
+    keyboard: support::keyboard::Keyboard,
+    _bus: Option<PrivateBus>,
+}
+
+impl Clicked {
+    /// Runs `src` as `menu.strand`. `None` where the compositor `kind` takes
+    /// no virtual pointer or keyboard, unless a click is required.
+    fn start(kind: &str, src: &str) -> Option<Self> {
+        let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"));
+        let socket = runtime.join(std::env::var_os("WAYLAND_DISPLAY").expect("WAYLAND_DISPLAY"));
+        let globals = registry(&socket);
+        let missing: Vec<_> = [
+            "zwlr_virtual_pointer_manager_v1",
+            "zwp_virtual_keyboard_manager_v1",
+        ]
+        .into_iter()
+        .filter(|g| !globals.iter().any(|i| i == g))
+        .collect();
+        if !missing.is_empty() {
+            let msg = format!("matrix: {kind} offers no {missing:?}: no menu is clicked here");
+            assert!(
+                !click_required(),
+                "{msg} (STRAND_MATRIX_REQUIRE_CLICK is set)"
+            );
+            eprintln!("{msg}");
+            return None;
+        }
+        static RUNS: AtomicU32 = AtomicU32::new(0);
+        let run = RUNS.fetch_add(1, Ordering::Relaxed);
+        let name = format!("strand-matrix-menu-{}-{run}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let sock = dir.join("strand.sock");
+        let (strand, log, _bus) = launch_strand(
+            &dir,
+            &[("menu.strand", src)],
+            &[
+                ("STRAND_SOCKET", sock.clone().into_os_string()),
+                ("STRAND_LOG", "debug".into()),
+            ],
+        );
+        let outputs = match &live() {
+            Some(l) => l.outputs(),
+            None => {
+                let img = grab(None, &dir).expect("grim on labwc");
+                vec![Output {
+                    name: String::new(),
+                    x: 0,
+                    y: 0,
+                    w: img.w as u32,
+                    h: img.h as u32,
+                    focused: true,
+                }]
+            }
+        };
+        let span = |low: fn(&Output) -> i64, size: fn(&Output) -> i64| {
+            let from = outputs.iter().map(low).min().unwrap_or(0);
+            let to = outputs.iter().map(|o| low(o) + size(o)).max().unwrap_or(0);
+            (from, (to - from) as u32)
+        };
+        let (left, w) = span(|o| i64::from(o.x), |o| i64::from(o.w));
+        let (top, h) = span(|o| i64::from(o.y), |o| i64::from(o.h));
+        Some(Self {
+            d: Driven { strand, log, sock },
+            layout: (left, top, w, h),
+            pointer: support::pointer::Pointer::new(&socket),
+            keyboard: support::keyboard::Keyboard::new(&socket, &dir),
+            dir,
+            outputs,
+            _bus,
+        })
+    }
+
+    /// The middle of what is drawn in `colour`, once it is, in the layout.
+    fn middle_of(&mut self, what: &str, colour: [u8; 3]) -> (u32, u32) {
+        let mut found = None;
+        until(&format!("{what} drawn"), || {
+            self.d.alive();
+            found = drawn_box(&self.outputs, &self.dir, colour);
+            found
+                .map(|_| ())
+                .ok_or_else(|| format!("not drawn\n{}", self.d.log_text()))
+        });
+        let [x, y, w, h] = found.expect("drawn");
+        let (left, top, ..) = self.layout;
+        ((x + w / 2 - left) as u32, (y + h / 2 - top) as u32)
+    }
+
+    fn click(&mut self, (x, y): (u32, u32)) {
+        let (_, _, w, h) = self.layout;
+        self.pointer.click(x, y, w, h);
+    }
+
+    /// `path` is `want`, and still is once whatever would change it has.
+    fn stays(&mut self, path: &str, want: &str) {
+        self.d.reads(path, want);
+        std::thread::sleep(Duration::from_millis(700));
+        let now = self.d.cli(&["get", path]);
+        assert_eq!(now.as_deref(), Some(want), "{path}\n{}", self.d.log_text());
+    }
+}
+
 /// (final-review) A popup opened by a click, on every compositor of the
 /// matrix: it stays (Hyprland and labwc take the keyboard from its panel to
 /// give it to the popup, which closed it as a click away), what is typed
@@ -2717,113 +2827,104 @@ fn a_menu_opened_by_a_click_stays_and_takes_keys() {
         skipped("the popup click test");
         return;
     };
-    let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"));
-    let socket = runtime.join(std::env::var_os("WAYLAND_DISPLAY").expect("WAYLAND_DISPLAY"));
-    let globals = registry(&socket);
-    let missing: Vec<_> = [
-        "zwlr_virtual_pointer_manager_v1",
-        "zwp_virtual_keyboard_manager_v1",
-    ]
-    .into_iter()
-    .filter(|g| !globals.iter().any(|i| i == g))
-    .collect();
-    if !missing.is_empty() {
-        let msg = format!("matrix: {kind} offers no {missing:?}: no menu is clicked here");
-        assert!(
-            !click_required(),
-            "{msg} (STRAND_MATRIX_REQUIRE_CLICK is set)"
-        );
-        eprintln!("{msg}");
+    let Some(mut c) = Clicked::start(&kind, MENU_SRC) else {
         return;
-    }
-    let live = live();
-    let dir = std::env::temp_dir().join(format!("strand-matrix-menu-{}", std::process::id()));
-    let sock = dir.join("strand.sock");
-    let (strand, log, _bus) = launch_strand(
-        &dir,
-        &[("menu.strand", MENU_SRC)],
-        &[
-            ("STRAND_SOCKET", sock.clone().into_os_string()),
-            ("STRAND_LOG", "debug".into()),
-        ],
-    );
-    let mut d = Driven { strand, log, sock };
-    let outputs = match &live {
-        Some(l) => l.outputs(),
-        None => {
-            let img = grab(None, &dir).expect("grim on labwc");
-            vec![Output {
-                name: String::new(),
-                x: 0,
-                y: 0,
-                w: img.w as u32,
-                h: img.h as u32,
-                focused: true,
-            }]
-        }
     };
-    let mut button = None;
-    until("the button drawn", || {
-        d.alive();
-        button = drawn_box(&outputs, &dir, [0x20, 0xc0, 0x50]);
-        button
-            .map(|_| ())
-            .ok_or_else(|| format!("not drawn\n{}", d.log_text()))
-    });
-    let button = button.expect("the button");
-    let span = |low: fn(&Output) -> i64, size: fn(&Output) -> i64| {
-        let from = outputs.iter().map(low).min().unwrap_or(0);
-        let to = outputs.iter().map(|o| low(o) + size(o)).max().unwrap_or(0);
-        (from, (to - from) as u32)
-    };
-    let (left, w) = span(|o| i64::from(o.x), |o| i64::from(o.w));
-    let (top, h) = span(|o| i64::from(o.y), |o| i64::from(o.h));
-    let (x, y) = (
-        (button[0] + button[2] / 2 - left) as u32,
-        (button[1] + button[3] / 2 - top) as u32,
-    );
-    let mut pointer = support::pointer::Pointer::new(&socket);
-    let mut keyboard = support::keyboard::Keyboard::new(&socket, &dir);
+    let (x, y) = c.middle_of("the button", [0x20, 0xc0, 0x50]);
     // A pointer just made may reach no surface with its first button: it is
     // over the button a moment before.
-    pointer.motion(x + 5, y, w, h);
+    let (_, _, w, h) = c.layout;
+    c.pointer.motion(x + 5, y, w, h);
     std::thread::sleep(Duration::from_millis(300));
 
     for closed_by in ["Escape", "a second click"] {
-        pointer.click(x, y, w, h);
-        until("the menu drawn", || {
-            d.alive();
-            drawn_box(&outputs, &dir, [0x30, 0x50, 0xe0])
-                .map(|_| ())
-                .ok_or_else(|| {
-                    let menu = d.cli(&["get", "menu.menu"]);
-                    format!("not drawn, `menu` {menu:?}\n{}", d.log_text())
-                })
-        });
-        // Whatever closes it as it opens has done so by now.
-        std::thread::sleep(Duration::from_millis(700));
-        assert_eq!(
-            d.cli(&["get", "menu.menu"]).as_deref(),
-            Some("true"),
-            "{kind}: the menu closed by itself\n{}",
-            d.log_text()
-        );
-        assert!(d.cli(&["set", "menu.typed", ""]).is_some());
-        keyboard.type_text("ab");
-        d.reads("menu.typed", "ab");
+        c.click((x, y));
+        c.middle_of("the menu", [0x30, 0x50, 0xe0]);
+        c.stays("menu.menu", "true");
+        assert!(c.d.cli(&["set", "menu.typed", ""]).is_some());
+        c.keyboard.type_text("ab");
+        c.d.reads("menu.typed", "ab");
         if closed_by == "Escape" {
-            keyboard.press("Escape");
+            c.keyboard.press("Escape");
         } else {
-            pointer.click(x, y, w, h);
+            c.click((x, y));
         }
         eprintln!("matrix: {kind}: the menu took its keys, closed by {closed_by}");
-        d.reads("menu.menu", "false");
+        c.d.reads("menu.menu", "false");
         until("the menu gone", || {
-            match drawn_box(&outputs, &dir, [0x30, 0x50, 0xe0]) {
+            match drawn_box(&c.outputs, &c.dir, [0x30, 0x50, 0xe0]) {
                 None => Ok(()),
-                Some(b) => Err(format!("still drawn {b:?}\n{}", d.log_text())),
+                Some(b) => Err(format!("still drawn {b:?}\n{}", c.d.log_text())),
             }
         });
+    }
+}
+
+/// (final-review) A panel's two menus, on every compositor of the matrix: a
+/// quick click on the second one's button as the first is open leaves the
+/// second open (niri was still taking the keyboard from the first, which
+/// closed it), and a choice made in it closes the menu and not the panel (a
+/// panel with no `keyboard:` of its own lost the one it had for the menu).
+#[test]
+fn a_panels_menus_take_turns_and_leave_it_open() {
+    let Ok(kind) = std::env::var("STRAND_MATRIX") else {
+        skipped("the test of a panel's menus");
+        return;
+    };
+    for keyboard in ["none", "on_demand", "exclusive"] {
+        let src = format!(
+            "export state p = false\n\
+             export state a = false\n\
+             export state b = false\n\
+             panel Dash {{ open: <-> p; keyboard: {keyboard}; anchor: top; width: 600; height: 48; bg: #204060\n\
+               row {{ gap: 300\n\
+                 box {{ width: 100; height: 40; bg: #20c050; on click {{ a = !a }}\n\
+                   popup {{ open: <-> a; width: 120; height: 100; bg: #3050e0 }}\n\
+                 }}\n\
+                 box {{ width: 100; height: 40; bg: #c0a020; on click {{ b = !b }}\n\
+                   popup {{ open: <-> b; width: 120; height: 100\n\
+                     box {{ width: 120; height: 100; bg: #c03080; on click {{ b = false }} }}\n\
+                   }}\n\
+                 }}\n\
+               }}\n\
+             }}\n"
+        );
+        let Some(mut c) = Clicked::start(&kind, &src) else {
+            return;
+        };
+        until("the panel is asked for", || {
+            c.d.alive();
+            let ok = c.d.cli(&["set", "menu.p", "true"]).is_some();
+            ok.then_some(()).ok_or_else(|| c.d.log_text())
+        });
+        let first = c.middle_of("the first button", [0x20, 0xc0, 0x50]);
+        let second = c.middle_of("the second button", [0xc0, 0xa0, 0x20]);
+        let (_, _, w, h) = c.layout;
+        c.pointer.motion(first.0 + 5, first.1, w, h);
+        std::thread::sleep(Duration::from_millis(300));
+        for held in [5, 25, 45] {
+            c.click(first);
+            c.middle_of("the first menu", [0x30, 0x50, 0xe0]);
+            c.stays("menu.a", "true");
+            // Hyprland keeps the click that ends a menu: the next one counts,
+            // once the pointer has moved.
+            for moved in [0, 3] {
+                c.pointer.press(second.0 + moved, second.1, w, h);
+                std::thread::sleep(Duration::from_millis(held));
+                c.pointer.release();
+                std::thread::sleep(Duration::from_millis(500));
+                if kind != "hyprland" || c.d.cli(&["get", "menu.b"]).as_deref() == Some("true") {
+                    break;
+                }
+            }
+            c.stays("menu.b", "true");
+            c.d.reads("menu.a", "false");
+            let entry = c.middle_of("the second menu", [0xc0, 0x30, 0x80]);
+            c.click(entry);
+            c.d.reads("menu.b", "false");
+            c.stays("menu.p", "true");
+            eprintln!("matrix: {kind}: `keyboard: {keyboard}`, held {held} ms: the panel stays");
+        }
     }
 }
 

@@ -4570,6 +4570,7 @@ impl Ctx {
                         queue: q,
                         site,
                         when,
+                        propagates: self.vm.prog.reads(body).propagates,
                     };
                     let claim = !h.keys.is_empty();
                     if let Some(entry) = self.em.borrow_mut().nodes.get_mut(&el.scene) {

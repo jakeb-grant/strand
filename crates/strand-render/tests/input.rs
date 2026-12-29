@@ -275,6 +275,11 @@ fn keys_go_to_the_focused_input_and_its_list() {
     d.create(panel, NodeKind::Panel, None, 0)
         .set(panel, Prop::Width, PropValue::Number(200.0))
         .set(panel, Prop::Height, PropValue::Number(120.0))
+        .set(
+            panel,
+            Prop::Keyboard,
+            PropValue::Keyword("exclusive".into()),
+        )
         .set(panel, Prop::Open, PropValue::Bool(true))
         .set(
             panel,
@@ -735,6 +740,11 @@ fn nothing_but_auth_closes_a_lock() {
         .set(lock, Prop::TwoWay, two_way.clone());
     d.create(panel, NodeKind::Panel, None, 0)
         .set(panel, Prop::Size, PropValue::Number(50.0))
+        .set(
+            panel,
+            Prop::Keyboard,
+            PropValue::Keyword("on_demand".into()),
+        )
         .set(panel, Prop::Open, PropValue::Bool(true))
         .set(panel, Prop::TwoWay, two_way);
     assert!(r.apply(d).is_empty());
@@ -773,6 +783,53 @@ fn nothing_but_auth_closes_a_lock() {
         3,
         "the panel closes on each: {out:?}"
     );
+}
+
+/// (final-review) A panel that takes no keyboard has it while a menu inside
+/// it is open, and loses it as that closes: no focus of its own to lose, so
+/// it stays open. One that takes it closes.
+#[test]
+fn a_panel_without_a_keyboard_stays_as_its_menu_closes() {
+    use strand_scene::{NodeKind, SceneDiff};
+    let data = std::fs::read(strand_text::test_font_path()).unwrap();
+    let engine = strand_text::TextEngine::new(strand_text::FontConfig::isolated(vec![
+        std::sync::Arc::new(data),
+    ]));
+    let mut r = Renderer::new(TextBackend::Inline(Box::new(engine)));
+    let mut f = R::default();
+    for (i, keyboard) in [None, Some("none"), Some("on_demand"), Some("exclusive")]
+        .into_iter()
+        .enumerate()
+    {
+        let (panel, s) = (NodeId::new(i as u32, 0), SurfaceId(i as u32 + 1));
+        let mut d = SceneDiff::new();
+        d.create(panel, NodeKind::Panel, None, 0)
+            .set(panel, Prop::Size, PropValue::Number(50.0))
+            .set(panel, Prop::Open, PropValue::Bool(true))
+            .set(
+                panel,
+                Prop::TwoWay,
+                PropValue::List(vec![PropValue::Keyword("open".into())]),
+            );
+        if let Some(k) = keyboard {
+            d.set(panel, Prop::Keyboard, PropValue::Keyword(k.into()));
+        }
+        assert!(r.apply(d).is_empty());
+        f.attached(s, panel);
+        f.input(&InputEvent::KeyboardEnter { surface: s }, &mut r);
+        f.drain();
+        f.input(&InputEvent::KeyboardLeave { surface: s }, &mut r);
+        let closed = f.drain().contains(&Intent::Write {
+            node: panel,
+            prop: Prop::Open,
+            value: PropValue::Bool(false),
+        });
+        assert_eq!(
+            closed,
+            matches!(keyboard, Some("on_demand" | "exclusive")),
+            "{keyboard:?}"
+        );
+    }
 }
 
 /// A left press on another Strand surface (the bar, which the launcher's

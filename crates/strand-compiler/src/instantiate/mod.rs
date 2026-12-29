@@ -2615,7 +2615,8 @@ impl Instance {
     }
 
     /// Whether a click on `on` runs a handler (its own, else its nearest
-    /// ancestor's, as `Ctx::route` finds it; or the `on activate` of a
+    /// ancestor's, as `Ctx::route` finds it, and the next one out where it
+    /// calls `propagate()`; or the `on activate` of a
     /// list's row, or of an element with no `on click`) that writes the
     /// cell `node`'s two-way `open` is bound to.
     fn click_writes_open(&self, node: NodeId, on: NodeId) -> bool {
@@ -2633,11 +2634,15 @@ impl Instance {
                     continue;
                 }
                 let all = e.events.get(event).map_or(&[][..], Vec::as_slice);
-                let mut runs = all.iter().filter(|l| l.active(&self.rt)).peekable();
-                clicked |= event == "click" && runs.peek().is_some();
-                if runs.any(|l| self.rt.write_edge(l.site, bound).is_some()) {
-                    return true;
+                let (mut runs, mut goes_on) = (false, false);
+                for l in all.iter().filter(|l| l.active(&self.rt)) {
+                    if self.rt.write_edge(l.site, bound).is_some() {
+                        return true;
+                    }
+                    runs = true;
+                    goes_on |= l.propagates;
                 }
+                clicked |= event == "click" && runs && !goes_on;
             }
             cur = e.parent.filter(|_| !e.surface);
         }

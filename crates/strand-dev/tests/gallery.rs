@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use strand_compiler::diagnostic::{Style, render};
+use strand_compiler::instantiate::inspect::{node_ref, parse_node_ref};
 use strand_compiler::instantiate::{Instance, Storage};
 use strand_compiler::source::find_files;
 use strand_compiler::vm::Value;
@@ -20,6 +21,7 @@ use strand_compiler::vm::schema_host::SchemaHost;
 use strand_compiler::{SourceMap, lower};
 use strand_core::Runtime;
 use strand_dev::workspace::{Analysis, ConfigKey, Input};
+use strand_scene::NodeId;
 
 fn examples() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
@@ -369,6 +371,106 @@ fn a_tray_menu_opens_on_the_monitor_it_was_asked_for_on() {
         press(icons[1], "secondary");
         opened(false);
         assert_eq!(shown(), 0, "{name}: the app closed it");
+    }
+}
+
+/// The node of `inst` its dump shows as `is`, and `up` parents above it.
+fn node(inst: &Instance, is: impl Fn(&serde_json::Value) -> bool, up: usize) -> NodeId {
+    let dump = inst.dump(None).unwrap();
+    let nodes = dump["nodes"].as_array().unwrap();
+    let mut n = nodes.iter().find(|n| is(n)).expect("the node");
+    for _ in 0..up {
+        n = nodes.iter().find(|p| p["id"] == n["parent"]).unwrap();
+    }
+    parse_node_ref(n["id"].as_str().unwrap()).unwrap()
+}
+
+/// (final-review) The menu of an icon that another icon's takes the place
+/// of, on another monitor, is closed: left open, the next click on its icon
+/// opened the menu in place of the app. The same icon's moves there.
+#[test]
+fn a_tray_menu_left_for_another_is_closed() {
+    for name in ["desktop", "pocket"] {
+        let (rt, host, inst) = boot(name);
+        let flush = || {
+            let u = inst.flush();
+            assert!(u.errors.is_empty(), "{name}: {:?}", u.errors);
+        };
+        let set = |path: &str, v: Value| {
+            host.set(&rt, path, v).unwrap();
+            flush();
+        };
+        let screens = ["DP-1", "DP-2"].map(|n| {
+            let size = Value::float(1280.0);
+            let of = [
+                ("id", Value::text(n)),
+                ("name", Value::text(n)),
+                ("width", size.clone()),
+                ("height", size),
+                ("scale", Value::float(1.0)),
+            ];
+            host.record("Screen", &of)
+        });
+        set("screens.all", Value::list(screens.to_vec()));
+        let opened = |on: bool| {
+            let items = ["a", "b"].map(|id| {
+                let menu = host.record("TrayMenu", &[("opened", Value::Bool(on))]);
+                host.record("TrayItem", &[("id", Value::text(id)), ("menu", menu)])
+            });
+            set("tray.items", Value::list(items.to_vec()));
+        };
+        let press = |node| {
+            inst.event(node, "secondary", Vec::new());
+            flush();
+            host.take_actions()
+        };
+        opened(false);
+        let mut icons = inst.nodes_handling("secondary");
+        icons.retain(|n| press(*n).iter().any(|a| a.name == "open"));
+        assert_eq!(icons.len(), 4, "{name}: two icons on each monitor");
+        let mut closed = 0;
+        for other in &icons[1..] {
+            press(icons[0]);
+            opened(true);
+            let icon = node_ref(icons[0]);
+            let popup = node(&inst, |n| n["kind"] == "popup" && n["parent"] == *icon, 0);
+            // Its press is a click away from the menu that is open.
+            inst.press_away(popup, *other).unwrap();
+            inst.event(*other, "secondary", Vec::new());
+            flush();
+            closed += usize::from(host.take_actions().iter().any(|a| a.name == "close"));
+            opened(false);
+            host.take_actions();
+        }
+        assert_eq!(closed, 2, "{name}: all but the same app's");
+    }
+}
+
+/// (final-review) A click on nothing closes the Desktop's launcher: between
+/// two apps as beside them, and not in its search field.
+#[test]
+fn a_click_on_nothing_closes_the_launcher() {
+    let (_rt, _host, inst) = boot("desktop");
+    let open = |on: bool| {
+        inst.set("launcher.open", Value::Bool(on)).unwrap();
+        inst.flush();
+    };
+    open(true);
+    let search = |n: &serde_json::Value| {
+        n["props"]["placeholder"]
+            .to_string()
+            .contains("Search apps")
+    };
+    let [field, card, beside] = [1, 2, 3].map(|up| node(&inst, search, up));
+    for (on, closes) in [(card, true), (beside, true), (field, false)] {
+        open(true);
+        inst.event(on, "click", Vec::new());
+        inst.flush();
+        assert_eq!(
+            inst.get("launcher.open").unwrap(),
+            Value::Bool(!closes),
+            "{on:?}"
+        );
     }
 }
 

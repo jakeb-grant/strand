@@ -81,6 +81,8 @@ pub(crate) struct Listener {
     /// The handler's site, which core knows its writes by.
     pub site: CoreId,
     pub when: Option<strand_core::Memo<bool>>,
+    /// (final-review) It calls `propagate()`: the ancestors' may run too.
+    pub propagates: bool,
 }
 
 impl Listener {
