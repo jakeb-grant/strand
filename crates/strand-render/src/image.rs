@@ -24,11 +24,14 @@
 //! decodes frames one after another from the compressed file. At most
 //! two frames per image and size are kept (the one drawn and the next).
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
+use std::time::Duration;
 use strand_scene::time::Instant;
 
 use crate::media::svg_guard;
@@ -84,6 +87,34 @@ const MAX_STREAMED_PIXELS: usize = 1 << 30;
 
 /// Largest drawn size of one image, pixels per side.
 const MAX_SIDE: u32 = 4096;
+
+/// (review) How long the image worker reads one PNG: a picture one pixel
+/// wide may have a thousand million rows ([`MAX_STREAMED_PIXELS`]).
+const MAX_STREAM: Duration = Duration::from_secs(10);
+
+/// (review) How long the end of the shell waits for the image worker.
+const END: Duration = Duration::from_secs(3);
+
+/// (review) The job this thread is at, on the image worker.
+struct Turn {
+    since: Instant,
+    /// The shell is ending.
+    stop: Arc<AtomicBool>,
+}
+
+thread_local! {
+    static TURN: RefCell<Option<Turn>> = const { RefCell::new(None) };
+}
+
+/// (review) Whether the image worker has been at this job for longer than
+/// `limit`, or is to end. Never on another thread: a picture drawn offline
+/// does not depend on how fast the machine is.
+pub(crate) fn held_for(limit: Duration) -> bool {
+    TURN.with_borrow(|t| {
+        t.as_ref()
+            .is_some_and(|t| t.stop.load(Ordering::Relaxed) || t.since.elapsed() > limit)
+    })
+}
 
 /// The size a source is decoded at to fill a box of `w` by `h` device
 /// pixels by `fit`: the box's, no side past [`MAX_SIDE`]. A `cover` keeps
@@ -208,6 +239,9 @@ pub struct Decoded {
     pub fit: Fit,
     /// (M4) An animated image's frames in time (`None`: a still image).
     pub anim: Option<Arc<Timeline>>,
+    /// (review) A frame before the one asked for: the worker had other
+    /// pictures to come to, and is asked again.
+    pub behind: bool,
 }
 
 impl Decoded {
@@ -543,7 +577,9 @@ pub fn load_with(
     if let Some(p) = player {
         let anim = p.timeline.clone();
         let (sw, sh) = p.size();
-        let frame = p.frame(key.frame)?;
+        p.frame(key.frame)?;
+        let behind = p.behind(key.frame);
+        let frame = p.canvas();
         let mut rgba = Vec::with_capacity(frame.len());
         for px in frame.chunks_exact(4) {
             let a = px[3] as u32;
@@ -558,6 +594,7 @@ pub fn load_with(
             source: (sw as f64, sh as f64),
             fit: key.fit,
             anim,
+            behind,
         };
         // A still GIF or WebP has no next frame to stream: its player
         // (the file and a canvas at the source's size) goes now, so the
@@ -597,6 +634,7 @@ pub fn load_with(
         source,
         fit: key.fit,
         anim: None,
+        behind: false,
     })
 }
 
@@ -703,6 +741,9 @@ fn decode_png(data: &[u8], want: (u32, u32), fit: Fit) -> Result<Raster, ImageEr
     let mut rows_in_band = 0u32;
     let mut y = 0u32;
     while y < sh {
+        if y.is_multiple_of(256) && held_for(MAX_STREAM) {
+            return Err(ImageError::Decode("PNG takes too long to read".into()));
+        }
         let row = reader
             .next_row()
             .map_err(|e| ImageError::Decode(e.to_string()))?
@@ -1260,6 +1301,8 @@ pub struct ImageWorker {
     wanted: Arc<Mutex<HashSet<ImageKey>>>,
     /// (M4) Media sources' file jobs.
     files: Arc<Mutex<FileLoads>>,
+    /// (review) Set when the shell ends: the job in progress stops.
+    stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -1273,6 +1316,8 @@ impl ImageWorker {
         let still = wanted.clone();
         let files: Arc<Mutex<FileLoads>> = Arc::default();
         let loads = files.clone();
+        let stop: Arc<AtomicBool> = Arc::default();
+        let stopping = stop.clone();
         let thread = std::thread::Builder::new()
             .name("strand-image".into())
             .spawn(move || {
@@ -1327,6 +1372,10 @@ impl ImageWorker {
                             }
                         }
                     };
+                    TURN.set(Some(Turn {
+                        since: Instant::now(),
+                        stop: stopping.clone(),
+                    }));
                     let key = match job {
                         Job::Image(key) => key,
                         // (M4) A media source's file: read and parsed
@@ -1392,19 +1441,32 @@ impl ImageWorker {
             results: out_rx,
             wanted,
             files,
+            stop,
             thread: Some(thread),
         })
     }
 }
 
 impl Drop for ImageWorker {
-    /// (review) What is queued is wanted no more, or the shell ended only
-    /// once each had been drawn.
+    /// (review) What is queued is wanted no more, and what is in progress
+    /// stops, or the shell ended only once each had been drawn. A thread
+    /// that does not end (a file on a network folder that has gone) is left.
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
         if let Ok(mut wanted) = self.wanted.lock() {
             wanted.clear();
         }
         self.requests.take();
+        let limit = Instant::now() + END;
+        // Its end of the results goes with the thread.
+        while let Ok(_) | Err(RecvTimeoutError::Timeout) = self
+            .results
+            .recv_timeout(limit.saturating_duration_since(Instant::now()))
+        {
+            if Instant::now() >= limit {
+                return;
+            }
+        }
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
@@ -2006,6 +2068,17 @@ impl ImageStore {
             }
             if let Some(r) = r {
                 arrived.push(k.clone());
+                // (review) An earlier frame shows until the one wanted is
+                // reached.
+                if r.as_ref().is_ok_and(|d| d.behind)
+                    && self.frames.values().any(|f| f.contains(&k))
+                    && let ImageBackend::Worker(w) = &self.backend
+                    && w.requests
+                        .as_ref()
+                        .is_some_and(|tx| tx.send(Job::Image(k.clone())).is_ok())
+                {
+                    self.pending.insert(k.clone());
+                }
                 self.insert(k, r);
             }
         }
@@ -2292,6 +2365,7 @@ mod tests {
                     source: (side as f64, side as f64),
                     fit: Fit::Contain,
                     anim: None,
+                    behind: false,
                 }),
             );
         }
@@ -2323,6 +2397,7 @@ mod tests {
                 source: (w as f64, h as f64),
                 fit: Fit::Cover,
                 anim: None,
+                behind: false,
             })
         };
         let wall = key("wall".into(), 3840, 2160);
@@ -2665,6 +2740,7 @@ mod tests {
             source: (400.0, 200.0),
             fit,
             anim: None,
+            behind: false,
         };
         // Contain: content rows 25..75 of the pixmap fill 0..100.
         let (x, y, w, h) = d(Fit::Contain).placed_in(10.0, 20.0, 200.0, 100.0);
@@ -2698,6 +2774,7 @@ mod tests {
             source: (400.0, 200.0),
             fit,
             anim: None,
+            behind: false,
         };
         let contained = d(Fit::Contain);
         assert_eq!(
@@ -2746,6 +2823,7 @@ mod tests {
             source: (800.0, 800.0),
             fit,
             anim: None,
+            behind: false,
         };
         for (w, fit) in [(32, Fit::Fill), (48, Fit::Fill), (400, Fit::Fill)] {
             store.insert(key(w, w, fit), Ok(decoded(w, w, fit)));
@@ -3006,6 +3084,117 @@ mod tests {
         send(Job::Image(key));
         drop(worker);
         assert_eq!(none_left.recv().unwrap(), 0, "still wanted");
+    }
+
+    /// A 1-bit PNG of `w` × `h` in `frames` frames of 20 ms, white ones after
+    /// black ones.
+    fn blinking(name: &str, (w, h): (u32, u32), frames: u32) -> ImageKey {
+        let path =
+            std::env::temp_dir().join(format!("strand-slow-{name}-{}.png", std::process::id()));
+        let file = std::io::BufWriter::new(std::fs::File::create(&path).unwrap());
+        let mut enc = png::Encoder::new(file, w, h);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.set_depth(png::BitDepth::One);
+        if frames > 1 {
+            enc.set_animated(frames, 0).unwrap();
+            enc.set_frame_delay(1, 50).unwrap();
+        }
+        let mut out = enc.write_header().unwrap();
+        for i in 0..frames {
+            let bits = if i % 2 == 0 { 0 } else { 0xff };
+            let frame = vec![bits; w.div_ceil(8) as usize * h as usize];
+            out.write_image_data(&frame).unwrap();
+        }
+        out.finish().unwrap();
+        ImageKey {
+            source: path.display().to_string(),
+            icon: false,
+            w: 8,
+            h: 8,
+            fit: Fit::Fill,
+            scale: 1,
+            frame: 0,
+        }
+    }
+
+    /// (review) A job out of time leaves an animation at the frame it has
+    /// reached and goes on from there, and refuses a PNG of more rows than
+    /// anyone waits for. Without a worker there is no time to run out of.
+    #[test]
+    fn a_job_out_of_time_stops_between_frames_and_rows() {
+        let theme = IconTheme::named("StrandTest");
+        let mut anim = blinking("steps", (16, 16), 4);
+        anim.frame = 3;
+        let rows = blinking("rows", (1, 4096), 1);
+        let lit = |d: &Decoded| d.pixmap.data_as_u8_slice()[0] == 255;
+        let turn = |since: Instant, stop: bool| {
+            TURN.set(Some(Turn {
+                since,
+                stop: Arc::new(AtomicBool::new(stop)),
+            }));
+        };
+        let past = Instant::now()
+            .checked_sub(Duration::from_secs(60))
+            .expect("the machine has been up for a minute");
+        let mut players = Players::default();
+        let mut got = Vec::new();
+        for since in [past, past, past, past] {
+            turn(since, false);
+            let d = load_with(&anim, &theme, &mut players).unwrap();
+            got.push((d.behind, lit(&d)));
+        }
+        let shown = [(true, false), (true, true), (true, false), (false, true)];
+        assert_eq!(got, shown, "one frame at a time");
+        assert!(
+            matches!(load(&rows, &theme), Err(ImageError::Decode(e)) if e.contains("too long"))
+        );
+        turn(Instant::now(), true);
+        assert!(load(&rows, &theme).is_err(), "the shell is ending");
+        assert!(load(&anim, &theme).unwrap().behind);
+        TURN.set(None);
+        let d = load(&anim, &theme).unwrap();
+        assert_eq!((d.behind, lit(&d)), (false, true));
+        load(&rows, &theme).unwrap();
+        let _ = std::fs::remove_file(&anim.source);
+        let _ = std::fs::remove_file(&rows.source);
+    }
+
+    /// (review) A frame far into an animation is decoded from its first, and
+    /// one picture of 8 MB can have thousands of frames of 16 million pixels:
+    /// no icon showed until all were decoded, and the shell did not end.
+    #[test]
+    fn a_long_animation_holds_up_nothing() {
+        let mut key = blinking("long", (4096, 4096), 100);
+        key.frame = 99;
+        let after = blinking("after", (8, 8), 1);
+        let worker = ImageWorker::spawn(IconTheme::named("StrandTest"), None).unwrap();
+        let mut store = ImageStore::new(ImageBackend::Worker(worker));
+        let wanted: HashSet<ImageKey> = [key.clone(), after.clone()].into();
+        store.frames.insert(SurfaceId(1), wanted.clone());
+        let ImageBackend::Worker(w) = &store.backend else {
+            unreachable!()
+        };
+        w.wanted.lock().unwrap().extend(wanted);
+        for k in [&key, &after] {
+            w.requests
+                .as_ref()
+                .unwrap()
+                .send(Job::Image(k.clone()))
+                .unwrap();
+        }
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !store.poll().contains(&after) {
+            assert!(Instant::now() < deadline, "the other picture comes");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let e = store.entries.get(&key).expect("the animation shows");
+        assert!(e.result.as_ref().unwrap().behind, "an earlier frame");
+        assert!(store.pending.contains(&key), "asked again");
+        let at = Instant::now();
+        drop(store);
+        assert!(at.elapsed() < Duration::from_secs(20), "{:?}", at.elapsed());
+        let _ = std::fs::remove_file(&key.source);
+        let _ = std::fs::remove_file(&after.source);
     }
 
     /// A media source's file job runs on the worker's thread, once while

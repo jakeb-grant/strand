@@ -201,31 +201,52 @@ pub fn timeline(data: &[u8], format: Format) -> Result<Option<Timeline>, ImageEr
             };
             Ok(Timeline::new(delays, loops))
         }
-        Format::Png => {
-            let mut reader = png_reader(data)?;
-            let Some(actl) = reader.info().animation_control else {
-                return Ok(None);
-            };
-            let mut delays = Vec::new();
-            // The default image is not a frame when no `fcTL` precedes it.
-            let mut fc = reader.info().frame_control;
-            let frames = (actl.num_frames as usize).min(MAX_FRAMES);
-            while delays.len() < frames {
-                let c = match fc.take() {
-                    Some(c) => c,
-                    None => *reader.next_frame_info().map_err(png_err)?,
-                };
-                let den = if c.delay_den == 0 {
-                    100
-                } else {
-                    c.delay_den as u64
-                };
-                delays.push(c.delay_num as u64 * 1000 / den);
-            }
-            Ok(Timeline::new(delays, Some(actl.num_plays)))
-        }
+        Format::Png => png_timeline(data),
         Format::Webp => webp_timeline(data),
     }
+}
+
+/// An APNG's `fcTL` delays and `acTL` loop count, read from its chunks
+/// without decoding (review: `png` unpacks each frame to come to the next,
+/// and a file of 64 MB can hold 64 GB of them). The default image is no frame
+/// when no `fcTL` precedes it.
+fn png_timeline(data: &[u8]) -> Result<Option<Timeline>, ImageError> {
+    let mut at = 8;
+    let mut actl = None;
+    let mut delays = Vec::new();
+    while let Some(head) = data.get(at..at + 8) {
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let Some(body) = data.get(at + 8..).and_then(|rest| rest.get(..len)) else {
+            break;
+        };
+        match &head[4..] {
+            b"acTL" if body.len() >= 8 => {
+                let n =
+                    |i: usize| u32::from_be_bytes([body[i], body[i + 1], body[i + 2], body[i + 3]]);
+                actl = Some(((n(0) as usize).min(MAX_FRAMES), n(4)));
+            }
+            b"fcTL" if body.len() >= 24 => {
+                let n = |i: usize| u64::from(u16::from_be_bytes([body[i], body[i + 1]]));
+                let per = if n(22) == 0 { 100 } else { n(22) };
+                delays.push(n(20) * 1000 / per);
+            }
+            // The count comes before the first picture's data.
+            b"IDAT" if actl.is_none() => return Ok(None),
+            _ => {}
+        }
+        if actl.is_some_and(|(frames, _)| delays.len() >= frames) {
+            break;
+        }
+        // The length, the type, the data and its checksum.
+        at += 12 + len;
+    }
+    let Some((frames, plays)) = actl else {
+        return Ok(None);
+    };
+    if delays.len() < frames {
+        return Err(ImageError::Decode("APNG ended early".into()));
+    }
+    Ok(Timeline::new(delays, Some(plays)))
 }
 
 /// A WebP's `ANMF` frame durations and `ANIM` loop count, read from the
@@ -274,12 +295,6 @@ fn webp_err(e: image_webp::DecodingError) -> ImageError {
     ImageError::Decode(e.to_string())
 }
 
-fn png_reader(data: &[u8]) -> Result<png::Reader<Cursor<&[u8]>>, ImageError> {
-    let mut dec = png::Decoder::new(Cursor::new(data));
-    dec.set_transformations(png::Transformations::normalize_to_color8());
-    dec.read_info().map_err(png_err)
-}
-
 type Bytes = Arc<[u8]>;
 
 /// A format's decoder, positioned before the next frame.
@@ -296,6 +311,10 @@ enum Dispose {
     Clear,
     Restore,
 }
+
+/// (review) How long the image worker decodes one animation's frames before
+/// another picture has its turn.
+const CATCH_UP: Duration = Duration::from_secs(1);
 
 /// One image playing at one drawn size: its file, its decoder and the
 /// canvas the frames compose on (straight RGBA at the source's size).
@@ -421,7 +440,9 @@ impl Player {
 
     /// The canvas showing frame `n` (taken modulo the loop's frames):
     /// decoded from the current position, or from the start when `n` is
-    /// behind it. Straight RGBA, [`Player::size`].
+    /// behind it. Straight RGBA, [`Player::size`]. On the image worker it is
+    /// an earlier frame when `n` is more than [`CATCH_UP`] away
+    /// ([`Player::behind`]); asked again, it goes on from there.
     pub fn frame(&mut self, n: u32) -> Result<&[u8], ImageError> {
         let n = n % self.frames.max(1);
         if self.next == 0 || n + 1 < self.next || self.decoder.is_none() {
@@ -429,8 +450,22 @@ impl Player {
         }
         while self.next <= n {
             self.step()?;
+            if crate::image::held_for(CATCH_UP) {
+                break;
+            }
         }
         Ok(&self.canvas)
+    }
+
+    /// The canvas as the last [`Player::frame`] left it.
+    pub fn canvas(&self) -> &[u8] {
+        &self.canvas
+    }
+
+    /// Whether the canvas shows a frame before `n`: [`Player::frame`] ran
+    /// out of time.
+    pub fn behind(&self, n: u32) -> bool {
+        self.next <= n % self.frames.max(1)
     }
 
     /// Decodes the next frame onto the canvas.
