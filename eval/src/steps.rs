@@ -561,9 +561,37 @@ fn axes(words: &[Word]) -> Result<Axes, String> {
     Ok(out)
 }
 
+/// The words of a `set` or `answer` line, its value one word when it is a
+/// JSON list or record: read as words, a `"` after a space in it (a title
+/// that ends in one) opened a word that nothing closed.
+fn words_before_json(line: &str) -> Option<Result<Vec<Word>, String>> {
+    let line = line.trim();
+    let (verb, mut rest) = line.split_once(char::is_whitespace)?;
+    if !matches!(verb, "set" | "answer") {
+        return None;
+    }
+    rest = rest.trim_start();
+    if verb == "answer"
+        && let Some(name) = rest.strip_prefix("action ")
+    {
+        rest = name.trim_start();
+    }
+    let value = after_word(rest).trim_start();
+    if !value.starts_with(['[', '{']) || serde_json::from_str::<serde_json::Value>(value).is_err() {
+        return None;
+    }
+    Some(words(&line[..line.len() - value.len()]).map(|mut w| {
+        w.push(Word {
+            text: value.to_string(),
+            quoted: false,
+        });
+        w
+    }))
+}
+
 /// Parses one line (its comment already dropped); `None` for a blank.
 fn parse_line(text: &str) -> Result<Option<StepKind>, String> {
-    let w = words(text)?;
+    let w = words_before_json(text).unwrap_or_else(|| words(text))?;
     let Some(verb) = w.first() else {
         return Ok(None);
     };

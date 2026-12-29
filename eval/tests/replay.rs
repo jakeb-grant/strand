@@ -2770,6 +2770,28 @@ fn a_recorded_action_or_output_starts_no_step() {
     );
 }
 
+/// (final-review) A list whose text ends in a space, or holds what looks
+/// like a comment or a step, is set as it was recorded: read word by word
+/// its `"` opened another word, and the change was left out.
+#[test]
+fn a_recorded_list_keeps_a_text_that_ends_in_a_space() {
+    let mut f = Fx::session();
+    let titles = ["Hello ", " ", "a \" b # c ", "ends \\ ", "x\nclick 7,7 "];
+    let list = |t: &str| serde_json::json!([{"n": 1, "title": t, "of": [t]}]);
+    for (i, t) in titles.iter().enumerate() {
+        let to = serde_json::json!([null, list(t)]).to_string();
+        f.field((10 + i as u64) * S, "windows.all", &to);
+    }
+    let (_, _, text) = plan_of(&f.write("list-texts"), &defaults());
+    let set: Vec<serde_json::Value> = steps(&text)
+        .iter()
+        .filter_map(|s| s.strip_prefix("set windows.all "))
+        .map(|v| serde_json::from_str(v).unwrap())
+        .collect();
+    assert_eq!(set, titles.map(list), "{text}");
+    assert!(!text.contains("are not replayed"), "{text}");
+}
+
 /// (proc-run) A job's recorded lines replay as `line action` steps at
 /// their time (stderr, open, a held-back text as `x`s), a flood's skipped
 /// lines are said, and its end carries its code.

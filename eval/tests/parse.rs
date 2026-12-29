@@ -860,6 +860,33 @@ fn the_replay_headers_parse() {
     bad("icons = \"${HOME}/icons\"", "only in eval/scenarios/local/");
 }
 
+/// (final-review) The JSON of a `set` or an `answer` is read whole: a text
+/// in it that ends in a space opens no word, and a comment after it is one.
+#[test]
+fn a_json_value_with_spaces_in_its_texts_parses() {
+    for json in [
+        r#"[{"n":1,"title":"Hello "}]"#,
+        r#"[ { "n": 1, "title" :"a # b " } ]"#,
+        r#"{"say \" ": " \" ", "of": [" "]}"#,
+    ] {
+        for (line, answers) in [
+            (format!("set shell.list {json}"), false),
+            (format!("answer apps.search {json} # as recorded"), true),
+            (format!("answer action calc {json}"), true),
+        ] {
+            let s = parse(&format!(
+                "id = \"t\"\n=== shell.strand\nbar Top {{ height: 30 }}\n=== steps\n{line}\n"
+            ));
+            let value = match &s.steps[0].kind {
+                StepKind::Answer { answer, .. } if answers => answer.as_ref().unwrap(),
+                StepKind::Set { value, .. } if !answers => value,
+                k => panic!("{line}: {k:?}"),
+            };
+            assert_eq!(value, json, "{line}");
+        }
+    }
+}
+
 /// (report) The keyboard steps and `answer` parse, and their mistakes
 /// name their line.
 #[test]

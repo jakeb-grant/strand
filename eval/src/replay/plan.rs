@@ -2991,7 +2991,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
     }
     if unread > 0 {
         limits.push(format!(
-            "{unread} recorded steps are not replayed: a name in them is none a shell has"
+            "{unread} recorded steps are not replayed: a scenario has no way to write them"
         ));
     }
     steps.push("mark report".into());
