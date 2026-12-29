@@ -80,6 +80,7 @@ fn head(o: &mut String, title: &str, out: &str, description: &str, markdown: boo
          <meta name=\"twitter:card\" content=\"summary_large_image\">\n{THEME_BOOT}\n\
          <link rel=\"stylesheet\" href=\"{r}theme.css\">\n<link rel=\"stylesheet\" href=\"{r}assets/site.css\">\n\
          <link rel=\"icon\" href=\"{r}assets/mark.svg\" type=\"image/svg+xml\">\n\
+         <link rel=\"apple-touch-icon\" href=\"{r}assets/touch-icon.png\">\n\
          {alternate}<link rel=\"help\" type=\"text/markdown\" href=\"{r}llms.txt\" title=\"llms.txt\">\n\
          <script src=\"{r}{manifest}\" defer></script>\n\
          <script src=\"{r}assets/site.js\" defer></script>\n</head>\n",
@@ -262,5 +263,23 @@ mod tests {
         let icon = include_str!("../../../site/assets/mark.svg");
         assert_eq!(paths(super::MARK).len(), 2);
         assert_eq!(paths(super::MARK), paths(icon));
+    }
+
+    /// Every picture a page's head names is one the site has: its icons,
+    /// and what a shared link shows.
+    #[test]
+    fn the_heads_pictures_exist() {
+        let mut head = String::new();
+        super::head(&mut head, "Title", "index.html", "Words", false);
+        let site = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
+        let named: Vec<&str> = head
+            .split('"')
+            .filter(|w| w.ends_with(".png") || w.ends_with(".svg"))
+            .filter_map(|w| w.find("assets/").map(|i| &w[i..]))
+            .collect();
+        assert_eq!(named.len(), 3, "{named:?}");
+        for picture in named {
+            assert!(site.join(picture).is_file(), "no {picture}");
+        }
     }
 }

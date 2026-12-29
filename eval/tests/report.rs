@@ -94,6 +94,8 @@ fn the_page_is_self_contained_and_its_data_round_trips() {
         assert!(!page.contains(scheme), "the page names `{scheme}`");
     }
     assert!(page.contains("<title>strand-eval report-row</title>"));
+    // Strand's mark: the page's icon, and beside its name.
+    assert_eq!(page.matches("\"data:image/svg+xml;base64,").count(), 2);
     assert!(page.contains("prefers-color-scheme: dark"));
     assert!(page.contains(":root[data-theme=\"dark\"]"));
     assert!(page.contains("@media (max-width: 760px)"));

@@ -121,6 +121,11 @@ Read 2026-12-24. What each read found and what was done about it is in
 - [x] A link to the site shows a title, a description and a picture
 - [x] A social preview image: `site/assets/social.png`, uploaded in the
       repository's settings (2026-12-25)
+- [x] The new mark on the site, the README, the report pages, the
+      picture a shared link shows and a phone's home-screen icon
+      (2026-12-28, `scripts/site/brand.sh`)
+- [ ] The new `site/assets/social.png` uploaded in the repository's
+      settings, in place of the one from 2026-12-25 (the owner's to do)
 - [x] `CHANGELOG.md`, with breaking language changes called out
 
 ## 4. Distribution

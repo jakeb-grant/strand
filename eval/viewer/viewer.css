@@ -77,7 +77,7 @@ code, .mono { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-siz
   display: flex; align-items: center; gap: 12px;
   padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
 }
-.brand { font-weight: 700; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 7px; font-weight: 700; white-space: nowrap; }
 .top .btn { white-space: nowrap; }
 .title { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .spacer { flex: 1; }

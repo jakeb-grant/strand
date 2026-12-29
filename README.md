@@ -1,4 +1,4 @@
-# Strand
+# <img src="site/assets/mark.svg" width="34" height="34" alt=""> Strand
 
 A toolkit for Wayland shells. Write bars, launchers, lock screens and
 panels in one small typed language; save the file and the running shell
