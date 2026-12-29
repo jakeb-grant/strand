@@ -59,6 +59,7 @@ panel Finder {
   }
   // out of the rail, with a round corner where the two meet
   col { width: 100%; height: 100%; pad: 84, 0, 0, 0; hit: none; align: theme.on_left ? start : end
+    x: 0 ~ theme.quick_out
     enter { x: theme.on_left ? -width - 60 : width + 60 }
     exit { x: theme.on_left ? -width - 60 : width + 60 }
     Nook { turn: theme.on_left ? 270deg : 180deg }

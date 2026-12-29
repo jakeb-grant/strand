@@ -40,7 +40,7 @@ let menu_w = 460
 let row_h = 48
 let level_h = 140                 // a level in the menu
 let key_h = 132                   // and the one the keys bring up
-let snap = spring(520, 0.86)      // what slides
+let snap = spring(520, 1)         // what slides in from an edge: a bounce would leave a gap there
 let shove = spring(230, 0.78)     // the poster's pieces, which are heavier
 
 component Icon(name: text, size: length = 20) { text name { font: "Material Symbols Rounded" size 500; shrink: 0; hit: none } }

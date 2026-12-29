@@ -30,5 +30,8 @@ export let frame    = rail.prefs.frame                       // the thin sides o
 export let bend     = 20                                     // its inner corners, and those of what slides out
 export let on_left  = rail.prefs.side == left
 
-export let slide_out = spring(380, 0.9)      // the drawer, the palette and the cards
+// what slides out of the rail stops dead (the 1): with any bounce it goes past its place, and
+// the window behind shows for a moment between it and the rail
+export let slide_out = spring(380, 1)        // the drawer and the cards
+export let quick_out = spring(3000, 1)       // the palette, which a key opens
 export let glide     = spring(620, 0.82)     // the stops, the map and the scales
