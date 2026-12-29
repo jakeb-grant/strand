@@ -57,7 +57,7 @@ use vello_cpu::{
 
 use super::Renderer;
 use crate::cache::PaintCache;
-use crate::flatten::{DisplayItem, FillShape, Item};
+use crate::flatten::{DisplayItem, FillShape, Item, glyphs_of, slot_color};
 use crate::offscreen::{Drawn, layer_key};
 use crate::promote::{Device, GPU_OFF, Promotion};
 use crate::raster::AtlasMirror;
@@ -2167,6 +2167,7 @@ fn image_op(rect: kurbo::Rect, image: u64) -> Op {
         image,
         image_transform: Affine::IDENTITY,
         tint: None,
+        alpha: 1.0,
         smooth: false,
     }
 }
@@ -2384,6 +2385,7 @@ impl Lowering<'_> {
                             image: id,
                             image_transform: g.transform(),
                             tint: None,
+                            alpha: 1.0,
                             smooth: g.scaled(),
                         });
                         self.ops.push(Op::Transform(cur));
@@ -2465,6 +2467,7 @@ impl Lowering<'_> {
                         image: id,
                         image_transform: Affine::translate((rect.x0, rect.y0)),
                         tint: None,
+                        alpha: 1.0,
                         smooth: cur != Affine::IDENTITY,
                     });
                 }
@@ -2486,6 +2489,7 @@ impl Lowering<'_> {
                         image_transform: Affine::translate((dest.x0, dest.y0))
                             * Affine::scale_non_uniform(kx, ky),
                         tint: tint.map(straight),
+                        alpha: 1.0,
                         smooth: cur != Affine::IDENTITY || resized,
                     });
                 }
@@ -2507,15 +2511,15 @@ impl Lowering<'_> {
                     self.ops.push(Op::Transform(
                         cur * Affine::translate((*x as f64, *y as f64)) * Affine::scale(k),
                     ));
-                    for (g, run_color) in layout
-                        .runs
-                        .iter()
-                        .flat_map(|r| r.glyphs.iter().map(move |g| (g, r.color)))
-                    {
+                    let glyphs = [false, true]
+                        .into_iter()
+                        .flat_map(|c| glyphs_of(layout, c).map(move |(g, run)| (g, run, c)));
+                    for (g, run_color, colored) in glyphs {
                         let Some(page) = self.atlas.page(g.slot.page) else {
                             continue;
                         };
                         let id = self.uploads.id(page, &mut self.new);
+                        let c = slot_color(run_color, spans, *color);
                         self.ops.push(Op::Image {
                             rect: kurbo::Rect::new(
                                 g.x as f64,
@@ -2528,9 +2532,8 @@ impl Lowering<'_> {
                                 (g.x - g.slot.x as i32) as f64,
                                 (g.y - g.slot.y as i32) as f64,
                             )),
-                            tint: Some(straight(crate::flatten::slot_color(
-                                run_color, spans, *color,
-                            ))),
+                            tint: (!colored).then(|| straight(c)),
+                            alpha: if colored { c.a.clamp(0.0, 1.0) } else { 1.0 },
                             smooth,
                         });
                     }
@@ -2666,6 +2669,7 @@ impl Lowering<'_> {
             image: id,
             image_transform: Affine::translate((x, y)),
             tint: None,
+            alpha: 1.0,
             smooth: false,
         });
         self.ops.push(Op::Transform(cur));

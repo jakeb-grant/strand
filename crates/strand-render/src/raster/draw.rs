@@ -15,7 +15,7 @@ use crate::cache::{
     PaintCache, ShadowShape, crop_part, draw_shadow, draw_slices, gradient_key, image_paint,
     render_gradient_part, shadow_key,
 };
-use crate::flatten::{DisplayItem, FillShape, Item};
+use crate::flatten::{DisplayItem, FillShape, Item, glyphs_of, slot_color};
 use crate::offscreen::{Drawn, layer_key};
 
 /// A gradient frame's size in whole pixels.
@@ -395,56 +395,56 @@ pub(crate) fn draw(
                 } else {
                     ImageQuality::Medium
                 };
-                ctx.set_transform(
-                    cur * Affine::translate((*x as f64, *y as f64)) * Affine::scale(k),
-                );
-                for (g, run_color) in layout
-                    .runs
-                    .iter()
-                    .flat_map(|r| r.glyphs.iter().map(move |g| (g, r.color)))
-                {
-                    let Some(page) = atlas.page(g.slot.page) else {
-                        continue;
-                    };
-                    let gb = Rect::new(
-                        *x + (g.x as f64 * k).floor() as i32,
-                        *y + (g.y as f64 * k).floor() as i32,
-                        (g.slot.w as f64 * k).ceil() as u32 + 1,
-                        (g.slot.h as f64 * k).ceil() as u32 + 1,
+                let draw = |ctx: &mut RenderContext, colored: bool| {
+                    ctx.set_transform(
+                        cur * Affine::translate((*x as f64, *y as f64)) * Affine::scale(k),
                     );
-                    // Under a transform glyph boxes are not in surface
-                    // pixels: the group's bounds already matched.
-                    if !transformed && !touches(&gb) {
-                        continue;
+                    for (g, run_color) in glyphs_of(layout, colored) {
+                        let Some(page) = atlas.page(g.slot.page) else {
+                            continue;
+                        };
+                        let gb = Rect::new(
+                            *x + (g.x as f64 * k).floor() as i32,
+                            *y + (g.y as f64 * k).floor() as i32,
+                            (g.slot.w as f64 * k).ceil() as u32 + 1,
+                            (g.slot.h as f64 * k).ceil() as u32 + 1,
+                        );
+                        // Under a transform glyph boxes are not in surface
+                        // pixels: the group's bounds already matched.
+                        if !transformed && !touches(&gb) {
+                            continue;
+                        }
+                        // Marks and markup spans paint in their own colour.
+                        let c = slot_color(run_color, spans, *color);
+                        ctx.set_tint((!colored).then(|| Tint {
+                            color: bgra(c),
+                            mode: TintMode::AlphaMask,
+                        }));
+                        ctx.set_paint(PaintType::Image(Image {
+                            image: ImageSource::Pixmap(page.clone()),
+                            sampler: ImageSampler {
+                                x_extend: Extend::Pad,
+                                y_extend: Extend::Pad,
+                                quality,
+                                alpha: if colored { c.a.clamp(0.0, 1.0) } else { 1.0 },
+                            },
+                        }));
+                        ctx.set_paint_transform(Affine::translate((
+                            (g.x - g.slot.x as i32) as f64,
+                            (g.y - g.slot.y as i32) as f64,
+                        )));
+                        ctx.fill_rect(&kurbo::Rect::new(
+                            g.x as f64,
+                            g.y as f64,
+                            (g.x + g.slot.w as i32) as f64,
+                            (g.y + g.slot.h as i32) as f64,
+                        ));
                     }
-                    // Marks and markup spans paint in their own colour.
-                    ctx.set_tint(Some(Tint {
-                        color: bgra(crate::flatten::slot_color(run_color, spans, *color)),
-                        mode: TintMode::AlphaMask,
-                    }));
-                    ctx.set_paint(PaintType::Image(Image {
-                        image: ImageSource::Pixmap(page.clone()),
-                        sampler: ImageSampler {
-                            x_extend: Extend::Pad,
-                            y_extend: Extend::Pad,
-                            quality,
-                            alpha: 1.0,
-                        },
-                    }));
-                    ctx.set_paint_transform(Affine::translate((
-                        (g.x - g.slot.x as i32) as f64,
-                        (g.y - g.slot.y as i32) as f64,
-                    )));
-                    ctx.fill_rect(&kurbo::Rect::new(
-                        g.x as f64,
-                        g.y as f64,
-                        (g.x + g.slot.w as i32) as f64,
-                        (g.y + g.slot.h as i32) as f64,
-                    ));
-                }
-                ctx.reset_tint();
-                ctx.reset_paint_transform();
-                ctx.set_transform(cur);
+                    ctx.reset_tint();
+                    ctx.reset_paint_transform();
+                    ctx.set_transform(cur);
+                };
+                draw(ctx, false);
                 if let Some(f) = fill {
                     ctx.push_layer(
                         None,
@@ -462,6 +462,8 @@ pub(crate) fn draw(
                     ctx.pop_layer();
                     ctx.pop_layer();
                 }
+                // An emoji's colours are not the paint's to cover.
+                draw(ctx, true);
             }
         }
     }

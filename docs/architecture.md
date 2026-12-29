@@ -15,7 +15,7 @@ that added the part.
 | Main: render + surface | `strand-render`, `strand-surface` | Wayland connection (calloop), springs, per-frame token evaluation, layout, damage, paint, presentation | Wait on logic, run handlers, evaluate bytecode |
 | Logic (`strand-logic`) | `strand-core`, `strand-compiler` (VM, reconciler) | Reactive graph, state, handlers, timers, the live program; the IPC socket and the D-Bus request channel as loop sources; `file` outputs rendered after each tick's diff ("The theming hub") | Touch Wayland or pixels |
 | Compiler worker (`strand-compile`) | `strand-compiler` | Parse, check, lower changed modules | Mutate live state (it hands logic a `Program`) |
-| Text worker (`strand-text`) | `strand-text` | parley shaping, swash rasterisation, per-scale glyph atlases | Block render: a surface draws its last layout (or a stand-in) until the new one arrives |
+| Text worker (`strand-text`) | `strand-text` | parley shaping, swash rasterisation (vello_cpu for a colour font's layers), per-scale glyph atlases | Block render: a surface draws its last layout (or a stand-in) until the new one arrives |
 | Image worker (`strand-image`, one per renderer; failing to start stops the shell) | `strand-render` (`image.rs`, `media/`) | Image and icon decodes, `svg`/`lottie` file jobs (`ImageStore::load_file`), the idle trim hook; each result pings render | Block render; read a file without a size bound |
 | Render timer (`strand-tooltip`) | `strand-render` (`renderer/wake.rs`) | One wake at the latest due time sent (tooltip delay, a stalled surface's exit) | Any work: `Renderer::update` runs on main |
 | Watcher (`strand-watch`) | `strand-watch` | inotify watches and polling (decisions.md wave2-watch) | Parse files (it sends paths and hashes) |
@@ -2300,14 +2300,16 @@ a face lighter than 600. A `TextSpan` sets a range's weight, italic,
 colour, underline, strikethrough and (doc-formats) font family (a CSS
 list, a generic appended when it names none, as for the style's font);
 each `GlyphRun` carries its span's `underline` and `strike` rects, which
-render paints in the run's colour. Render draws the last delivered
-layout.
+render paints in the run's colour. A run is either glyphs painted in
+that colour or, `colored`, glyphs with their own (an emoji), which take
+its alpha alone. Render draws the last delivered layout.
 
 Contracts render relies on:
 
 - Each `TextLayout` carries the `AtlasUpload`s for glyphs rasterised
   while producing it (render applies them to its atlas mirror in
-  arrival order), leases on the pages it uses (the worker never recycles
+  arrival order; their `GlyphPixels` are a mask or premultiplied RGBA,
+  on the same pages), leases on the pages it uses (the worker never recycles
   a page a live layout draws from), and `atlas_pages` (the scale's live
   pages, so the mirror drops trimmed ones). Page generations are unique
   per process.
@@ -2324,7 +2326,9 @@ Contracts render relies on:
 - Hostile-input bounds: `AtlasConfig::max_bytes` per scale (8 MiB;
   glyphs that do not fit are skipped and the layout `is_incomplete()`,
   which render re-asks a bounded number of times), `MAX_FONT_PX` (512),
-  `MAX_TEXT_BYTES` (64 KiB) per request.
+  `MAX_TEXT_BYTES` (64 KiB) per request. A colour glyph past the bounds
+  in `color.rs` (its paint graph's steps, the work of drawing it, its
+  sides) is left out, as a damaged one is (decisions.md emoji-color).
 - `TextLayout::carets` lists every cluster boundary per line (byte
   offset, logical x), from which render draws an `input`'s caret and
   selection and hit-tests clicks.

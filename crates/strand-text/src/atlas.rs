@@ -1,6 +1,6 @@
-//! Per-scale glyph atlases: alpha-mask pages packed with a shelf allocator,
-//! bounded by a page count and evicted least-recently-used, one page at a
-//! time.
+//! Per-scale glyph atlases: pages packed with a shelf allocator, bounded
+//! by a page count and evicted least-recently-used, one page at a time.
+//! Masks and glyphs with their own colours (emoji) share the pages.
 //!
 //! The atlas lives on the text worker. The render thread keeps a mirror of
 //! each page, fed by the [`AtlasUpload`]s every [`crate::TextLayout`]
@@ -24,7 +24,7 @@ pub struct PageId {
     pub generation: u32,
 }
 
-/// Where a glyph's alpha mask sits in its page.
+/// Where a glyph's pixels sit in its page.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AtlasSlot {
     pub page: PageId,
@@ -34,9 +34,18 @@ pub struct AtlasSlot {
     pub h: u16,
 }
 
+/// A glyph's pixels, row by row from the top.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GlyphPixels {
+    /// One byte of coverage each, painted in the text's colour.
+    Mask(Vec<u8>),
+    /// Premultiplied RGBA, painted as it is (an emoji).
+    Color(Vec<u8>),
+}
+
 /// New pixels for a page region. Pages are square, `page_size` pixels on a
 /// side (larger than [`AtlasConfig::page_size`] for a page dedicated to an
-/// oversized glyph), one byte of coverage per pixel, rows of `w` bytes.
+/// oversized glyph).
 #[derive(Clone, PartialEq, Eq)]
 pub struct AtlasUpload {
     pub page: PageId,
@@ -45,7 +54,7 @@ pub struct AtlasUpload {
     pub y: u16,
     pub w: u16,
     pub h: u16,
-    pub alpha: Vec<u8>,
+    pub pixels: GlyphPixels,
 }
 
 impl std::fmt::Debug for AtlasUpload {
@@ -131,6 +140,8 @@ pub(crate) struct CachedGlyph {
     pub slot: Option<AtlasSlot>,
     pub left: i32,
     pub top: i32,
+    /// Uploaded as [`GlyphPixels::Color`].
+    pub colored: bool,
 }
 
 #[derive(Debug)]
@@ -432,6 +443,7 @@ mod tests {
                 slot: Some(s0),
                 left: 0,
                 top: 0,
+                colored: false,
             },
         );
         let s1 = a.allocate(30, 30, 2).unwrap();

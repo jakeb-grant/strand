@@ -17,7 +17,10 @@ use swash::scale::{Render, ScaleContext, Source, StrikeWith, image::Content, ima
 use swash::zeno::{Angle, Format, Transform, Vector};
 use swash::{CacheKey, FontRef};
 
-use crate::atlas::{AtlasConfig, AtlasUpload, CachedGlyph, GlyphAtlas, GlyphKey, PageId};
+use crate::atlas::{
+    AtlasConfig, AtlasUpload, CachedGlyph, GlyphAtlas, GlyphKey, GlyphPixels, PageId,
+};
+use crate::color;
 use crate::{
     CaretStop, Ellipsis, GlyphRun, PlacedGlyph, TextAlign, TextLayout, TextRequest, TextSpan,
 };
@@ -79,7 +82,9 @@ pub struct TextEngine {
     scale_cx: ScaleContext,
     atlas_config: AtlasConfig,
     atlases: HashMap<Scale, GlyphAtlas>,
-    font_keys: HashMap<(u64, u32), CacheKey>,
+    /// swash's key for each font used, and whether it has glyphs with
+    /// their own colours ([`color::has_tables`]).
+    fonts: HashMap<(u64, u32), (CacheKey, bool)>,
     image: Image,
     clock: u64,
 }
@@ -129,7 +134,7 @@ impl TextEngine {
             scale_cx: ScaleContext::new(),
             atlas_config: config.atlas,
             atlases: HashMap::new(),
-            font_keys: HashMap::new(),
+            fonts: HashMap::new(),
             image: Image::new(),
             clock: 0,
         }
@@ -377,9 +382,12 @@ impl TextEngine {
                     .is_some_and(|sp| sp.strikethrough)
                     .then(|| line(m.strikethrough_offset, m.strikethrough_size));
                 let font_id = font.data.id();
-                let cache_key = *self.font_keys.entry((font_id, font.index)).or_default();
-                let Some(mut font_ref) = FontRef::from_index(font.data.data(), font.index as usize)
-                else {
+                let data = font.data.data();
+                let (cache_key, colors) = *self
+                    .fonts
+                    .entry((font_id, font.index))
+                    .or_insert_with(|| (CacheKey::new(), color::has_tables(data, font.index)));
+                let Some(mut font_ref) = FontRef::from_index(data, font.index as usize) else {
                     continue;
                 };
                 font_ref.key = cache_key;
@@ -406,6 +414,9 @@ impl TextEngine {
                     .build();
 
                 let mut glyphs = Vec::new();
+                // Whether those have their own colours: a run is one or
+                // the other.
+                let mut colored = false;
                 for g in glyph_run.positioned_glyphs() {
                     let mut px = g.x.floor();
                     let mut bucket = ((g.x - px) * SUBPIXEL_STEPS as f32).round() as u8;
@@ -427,17 +438,23 @@ impl TextEngine {
                     let cached = match atlas.get(&key) {
                         Some(c) => c,
                         None => {
-                            let c = rasterise(
-                                &mut scaler,
-                                &mut self.image,
-                                atlas,
-                                &mut uploads,
-                                g.id,
-                                bucket,
-                                embolden,
-                                skew,
-                                now,
-                            );
+                            let dx = bucket as f32 / SUBPIXEL_STEPS as f32;
+                            // One with its own colours keeps its shape:
+                            // it is neither emboldened nor slanted.
+                            let drawn = colors
+                                .then(|| color::draw(data, font.index, g.id, font_size, coords, dx))
+                                .flatten()
+                                .or_else(|| {
+                                    rasterise(
+                                        &mut scaler,
+                                        &mut self.image,
+                                        g.id,
+                                        dx,
+                                        embolden,
+                                        skew,
+                                    )
+                                });
+                            let c = store(drawn, atlas, &mut uploads, now);
                             // An atlas allocation failure is not cached:
                             // a later request retries once pages free up.
                             let Some(c) = c else {
@@ -449,6 +466,19 @@ impl TextEngine {
                         }
                     };
                     let Some(slot) = cached.slot else { continue };
+                    if cached.colored != colored {
+                        if !glyphs.is_empty() {
+                            runs.push(GlyphRun {
+                                font_size,
+                                color,
+                                colored,
+                                glyphs: std::mem::take(&mut glyphs),
+                                underline: None,
+                                strike: None,
+                            });
+                        }
+                        colored = cached.colored;
+                    }
                     let lease = atlas.touch(slot.page, now);
                     if leased.insert(slot.page) {
                         leases.push(lease);
@@ -468,6 +498,7 @@ impl TextEngine {
                     runs.push(GlyphRun {
                         font_size,
                         color,
+                        colored,
                         glyphs,
                         underline,
                         strike,
@@ -657,30 +688,30 @@ fn trim_start(text: &str, start: usize) -> usize {
     text.len() - text[start..].trim_start().len()
 }
 
-#[allow(clippy::too_many_arguments)]
+/// A glyph's pixels and where they sit: `left` of the pen and `top` above
+/// the baseline to the corner of `w` by `h` pixels.
+#[derive(Debug)]
+pub(crate) struct Drawn {
+    pub left: i32,
+    pub top: i32,
+    pub w: u16,
+    pub h: u16,
+    pub pixels: GlyphPixels,
+}
+
+/// The glyph's mask, `dx` pixels right of the pen; `None` when it has no
+/// ink.
 fn rasterise(
     scaler: &mut swash::scale::Scaler<'_>,
     image: &mut Image,
-    atlas: &mut GlyphAtlas,
-    uploads: &mut Vec<AtlasUpload>,
     glyph: u32,
-    subpixel: u8,
+    dx: f32,
     embolden: bool,
     skew: f32,
-    now: u64,
-) -> Option<CachedGlyph> {
-    let empty = Some(CachedGlyph {
-        slot: None,
-        left: 0,
-        top: 0,
-    });
-    let Ok(glyph) = u16::try_from(glyph) else {
-        return empty;
-    };
+) -> Option<Drawn> {
+    let glyph = u16::try_from(glyph).ok()?;
     let mut render = Render::new(&[Source::Outline, Source::Bitmap(StrikeWith::BestFit)]);
-    render
-        .format(Format::Alpha)
-        .offset(Vector::new(subpixel as f32 / SUBPIXEL_STEPS as f32, 0.0));
+    render.format(Format::Alpha).offset(Vector::new(dx, 0.0));
     if embolden {
         render.embolden(0.5);
     }
@@ -692,29 +723,50 @@ fn rasterise(
     }
     image.clear();
     if !render.render_into(scaler, glyph, image) || image.content != Content::Mask {
-        return empty;
+        return None;
     }
     let p = image.placement;
-    let (Ok(w), Ok(h)) = (u16::try_from(p.width), u16::try_from(p.height)) else {
-        return empty;
+    Some(Drawn {
+        left: p.left,
+        top: p.top,
+        w: u16::try_from(p.width).ok().filter(|w| *w > 0)?,
+        h: u16::try_from(p.height).ok().filter(|h| *h > 0)?,
+        pixels: GlyphPixels::Mask(image.data.clone()),
+    })
+}
+
+/// Puts a drawn glyph in the atlas, to be uploaded; one with no pixels has
+/// no slot. `None` when the atlas has no room for it.
+fn store(
+    drawn: Option<Drawn>,
+    atlas: &mut GlyphAtlas,
+    uploads: &mut Vec<AtlasUpload>,
+    now: u64,
+) -> Option<CachedGlyph> {
+    let Some(d) = drawn else {
+        return Some(CachedGlyph {
+            slot: None,
+            left: 0,
+            top: 0,
+            colored: false,
+        });
     };
-    if w == 0 || h == 0 {
-        return empty;
-    }
-    let slot = atlas.allocate(w, h, now)?;
+    let slot = atlas.allocate(d.w, d.h, now)?;
+    let colored = matches!(d.pixels, GlyphPixels::Color(_));
     uploads.push(AtlasUpload {
         page: slot.page,
         page_size: atlas.page_size_of(slot.page),
         x: slot.x,
         y: slot.y,
-        w,
-        h,
-        alpha: image.data.clone(),
+        w: d.w,
+        h: d.h,
+        pixels: d.pixels,
     });
     Some(CachedGlyph {
         slot: Some(slot),
-        left: p.left,
-        top: p.top,
+        left: d.left,
+        top: d.top,
+        colored,
     })
 }
 

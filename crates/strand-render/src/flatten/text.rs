@@ -9,7 +9,7 @@ use strand_scene::markup::Level;
 use strand_scene::{
     Color, Font, LogicalRect, NodeId, NodeKind, Prop, PropValue, Rect, Scale, TokenScope,
 };
-use strand_text::{Ellipsis, TextAlign, TextLayout, TextSpan, TextStyle};
+use strand_text::{Ellipsis, PlacedGlyph, TextAlign, TextLayout, TextSpan, TextStyle};
 
 use super::widget::segment_specs;
 use super::{Inherited, MAX_LOGICAL, default_font, inherit, number};
@@ -370,6 +370,21 @@ pub(super) fn slot(i: usize) -> Color {
 pub(crate) fn slot_color(run: Option<Color>, spans: &[Color], node: Color) -> Color {
     run.and_then(|c| spans.get(c.r as usize).copied())
         .unwrap_or(node)
+}
+
+/// The glyphs of `layout` that have colours of their own (an emoji:
+/// `colored`), or those that are painted in the text's, each with its
+/// run's colour for [`slot_color`]. The coloured are drawn last, untinted
+/// and faded by that colour's alpha.
+pub(crate) fn glyphs_of(
+    layout: &TextLayout,
+    colored: bool,
+) -> impl Iterator<Item = (&PlacedGlyph, Option<Color>)> {
+    layout
+        .runs
+        .iter()
+        .filter(move |r| r.colored == colored)
+        .flat_map(|r| r.glyphs.iter().map(move |g| (g, r.color)))
 }
 
 /// The unbounded text requests of the text nodes under the surface node

@@ -612,6 +612,98 @@ fn shape_masks_and_text_fills_are_drawn_by_the_gpu_like_the_cpu() {
     );
 }
 
+/// Emoji on a promoted surface, one for each way a font keeps its colours,
+/// beside letters: their own colours whatever `color:` says, faded by its
+/// alpha, as the CPU draws them.
+#[test]
+fn emoji_are_drawn_by_the_gpu_like_the_cpu() {
+    let Some(opts) = device() else { return };
+    let fixtures =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../strand-text/tests/fixtures");
+    let emoji = || {
+        let fonts = ["emoji-cbdt.ttf", "emoji-colrv0.ttf", "emoji-colrv1.ttf"]
+            .map(|name| fixtures.join(name))
+            .into_iter()
+            .chain([strand_text::test_font_path()])
+            .map(|p| Arc::new(std::fs::read(p).unwrap()))
+            .collect();
+        let fonts = strand_text::FontConfig::isolated(fonts);
+        let engine = Box::new(strand_text::TextEngine::new(fonts));
+        let mut r = Renderer::new(strand_render::TextBackend::Inline(engine));
+        let mut b = Builder::default();
+        let root = b.node(NodeKind::Bar, None, vec![(Prop::Bg, color("#000000"))]);
+        for (i, family) in ["Strand CBDT", "Strand COLRv0", "Strand COLRv1"]
+            .iter()
+            .enumerate()
+        {
+            for (x, c) in [(0.0, "#00ff00"), (40.0, "#00ff0080")] {
+                b.node(
+                    NodeKind::Text,
+                    Some(root),
+                    vec![
+                        (Prop::X, num(4.0 + 80.0 * i as f32 + x)),
+                        (Prop::Y, num(8.0)),
+                        (Prop::Text, text("\u{1F680}i")),
+                        (
+                            Prop::Font,
+                            PropValue::Font(Font {
+                                family: (*family).into(),
+                                size: 32.0,
+                                weight: 400,
+                            }),
+                        ),
+                        (Prop::Color, color(c)),
+                    ],
+                );
+            }
+        }
+        assert!(r.apply(b.diff).is_empty());
+        r.attach_surface(S, root);
+        r
+    };
+    let mut cpu = emoji();
+    let mut want = Buffer::new(240, 60, Scale::ONE);
+    want.paint(&mut cpu, S, 0);
+
+    let mut r = emoji();
+    let mut buf = Buffer::new(240, 60, Scale::ONE);
+    buf.paint(&mut r, S, 0);
+    let mut host = Host::new(opts);
+    r.promote_now(S);
+    host.send(&mut r);
+    host.until(&mut r, |m| matches!(m, GpuReply::Attached { .. }));
+    buf.paint(&mut r, S, 0);
+    host.send(&mut r);
+    host.until(&mut r, |m| matches!(m, GpuReply::Pixels { .. }));
+    buf.pixels.fill(0);
+    let copied = r.gpu_frames_copied();
+    buf.paint(&mut r, S, 0);
+    assert_eq!(r.gpu_frames_copied(), copied + 1, "drawn by the GPU");
+    let (bad, worst) = compare(&buf, &want);
+    eprintln!("GPU vs CPU: {bad} pixels past {GPU_TOLERANCE}, worst {worst}");
+    if !pixel_gates_held() {
+        return;
+    }
+    assert_eq!(bad, 0, "worst {worst}");
+    // (BGRA.) Three rockets as they are and three at half: 16 by 32 px of
+    // red and of blue in each, less the rows the layers cover in part.
+    let count = |c: [u8; 4]| {
+        buf.pixels
+            .chunks_exact(4)
+            .filter(|p| p.iter().zip(c).all(|(a, b)| a.abs_diff(b) <= 2))
+            .count()
+    };
+    for c in [
+        [0x30, 0x30, 0xE0, 0xFF],
+        [0xE0, 0x50, 0x30, 0xFF],
+        [0x18, 0x18, 0x70, 0xFF],
+        [0x70, 0x28, 0x18, 0xFF],
+    ] {
+        let n = count(c);
+        assert!((1440..=1536).contains(&n), "{c:?}: {n}");
+    }
+}
+
 /// The launcher's card at 1.5×: a `w × h` box with corners 18, 18, 32,
 /// 32 and `elevation.xl`'s shadow (0 16px 48px), on a 760 × 560 panel.
 /// Its node and the buffer to paint.

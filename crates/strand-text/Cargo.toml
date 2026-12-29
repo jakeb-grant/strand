@@ -12,6 +12,13 @@ publish.workspace = true
 strand-scene.workspace = true
 parley = "0.11"
 swash = "0.2"
+# Colour glyphs (src/color.rs), with what is in the tree already: swash's
+# font parser for the COLR, CBDT and sbix tables, strand-render's
+# rasteriser (with its features) for the COLR layers and its decoder for
+# the PNGs in the other two.
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
+vello_cpu = { version = "0.3", default-features = false, features = ["std", "f32_pipeline"] }
+png = "0.18"
 
 [lints]
 workspace = true

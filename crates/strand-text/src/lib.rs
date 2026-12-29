@@ -12,10 +12,13 @@
 //! See `docs/design.md`, "Rendering, performance and memory budget".
 
 mod atlas;
+mod color;
 mod engine;
 mod worker;
 
-pub use atlas::{AtlasConfig, AtlasSlot, AtlasUpload, MAX_PAGE_SIZE, PageId, PageLease};
+pub use atlas::{
+    AtlasConfig, AtlasSlot, AtlasUpload, GlyphPixels, MAX_PAGE_SIZE, PageId, PageLease,
+};
 pub use engine::{FontConfig, MAX_FONT_PX, MAX_TEXT_BYTES, SUBPIXEL_STEPS, TextEngine};
 pub use worker::{HookGate, TextError, TextWorker, Waker, set_idle_hook};
 
@@ -115,7 +118,7 @@ pub struct TextRequest {
     pub scale: Scale,
 }
 
-/// A glyph placed in physical pixels: `(x, y)` is the top-left of its mask
+/// A glyph placed in physical pixels: `(x, y)` is the top-left of its slot
 /// relative to the layout origin, which the painter must put on a whole
 /// physical pixel.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -125,7 +128,7 @@ pub struct PlacedGlyph {
     pub slot: AtlasSlot,
 }
 
-/// Glyphs of one font at one size.
+/// Glyphs of one font at one size, all painted one way.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GlyphRun {
     /// Pixel size the glyphs were rasterised at (physical).
@@ -133,6 +136,9 @@ pub struct GlyphRun {
     /// Colour of a [`TextSpan`] covering these glyphs; `None` paints them
     /// with the node's colour.
     pub color: Option<Color>,
+    /// The glyphs have colours of their own ([`GlyphPixels::Color`]): of
+    /// the run's colour only the alpha applies to them.
+    pub colored: bool,
     pub glyphs: Vec<PlacedGlyph>,
     /// The underline of an underlined span, physical pixels relative to
     /// the layout origin; painted in the run's colour.
@@ -165,7 +171,7 @@ pub struct TextLayout {
     pub size: LogicalSize,
     /// First baseline, logical pixels from the top.
     pub baseline: f32,
-    /// Union of glyph masks in physical pixels relative to the origin; may
+    /// Union of glyph slots in physical pixels relative to the origin; may
     /// extend past `size` (overhangs).
     pub ink: Rect,
     pub runs: Vec<GlyphRun>,

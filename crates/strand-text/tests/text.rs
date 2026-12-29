@@ -30,6 +30,14 @@ fn request(key: u64, text: &str, size: f32, scale: Scale) -> TextRequest {
     }
 }
 
+/// The coverage of an upload of plain text.
+fn mask(up: &AtlasUpload) -> &[u8] {
+    match &up.pixels {
+        GlyphPixels::Mask(m) => m,
+        GlyphPixels::Color(_) => panic!("a colour glyph in {up:?}"),
+    }
+}
+
 #[test]
 fn vendored_font_is_the_only_family() {
     let mut e = TextEngine::new(config());
@@ -68,8 +76,9 @@ fn glyphs_are_cached_and_layouts_deterministic() {
             .iter()
             .find(|u| u.page == g.slot.page && u.x == g.slot.x && u.y == g.slot.y)
             .unwrap();
-        assert_eq!(up.alpha.len(), g.slot.w as usize * g.slot.h as usize);
-        assert!(up.alpha.iter().any(|&v| v > 200));
+        let mask = mask(up);
+        assert_eq!(mask.len(), g.slot.w as usize * g.slot.h as usize);
+        assert!(mask.iter().any(|&v| v > 200));
     }
     let b = e.layout(&request(2, "12:59", 13.0, Scale::ONE));
     assert!(b.uploads.is_empty(), "second layout reuses the atlas");
@@ -265,7 +274,7 @@ fn oversized_glyphs_draw() {
             .find(|u| u.page == g.slot.page && (u.x, u.y) == (g.slot.x, g.slot.y))
             .unwrap();
         assert!(up.page_size as u32 > g.slot.h.max(g.slot.w) as u32);
-        assert!(up.alpha.contains(&255));
+        assert!(mask(up).contains(&255));
     }
 }
 

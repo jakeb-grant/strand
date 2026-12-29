@@ -147,6 +147,7 @@ pub(crate) fn build(
                 image,
                 image_transform,
                 tint,
+                alpha,
                 smooth,
             } => {
                 let Some(held) = images.get(image) else {
@@ -161,7 +162,10 @@ pub(crate) fn build(
                 }
                 scene.set_paint(PaintType::Image(Image {
                     image: ImageSource::opaque_id(held.id),
-                    sampler: sampler(*smooth),
+                    sampler: ImageSampler {
+                        alpha: *alpha,
+                        ..sampler(*smooth)
+                    },
                 }));
                 scene.set_paint_transform(*image_transform);
                 scene.fill_rect(rect);

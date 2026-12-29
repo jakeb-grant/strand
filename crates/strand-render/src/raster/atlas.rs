@@ -4,12 +4,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use strand_scene::Scale;
-use strand_text::{AtlasUpload, PageId};
+use strand_text::{AtlasUpload, GlyphPixels, PageId};
 use vello_cpu::Pixmap;
 use vello_cpu::color::PremulRgba8;
 
 /// The render thread's copy of the text worker's glyph atlases, as vello
-/// pixmaps (white, premultiplied, coverage in every channel).
+/// pixmaps: a mask as white, premultiplied (its coverage in every
+/// channel), a glyph with its own colours as those, red and blue swapped
+/// as in every pixmap here.
 #[derive(Debug, Default)]
 pub struct AtlasMirror {
     pub(super) pages: HashMap<(Scale, u32), MirrorPage>,
@@ -42,19 +44,36 @@ impl AtlasMirror {
         let data = pm.data_mut();
         let (x, y, w, h) = (up.x as usize, up.y as usize, up.w as usize, up.h as usize);
         let stride = size as usize;
-        if x + w > stride || y + h > stride || up.alpha.len() < w * h {
+        let held = match &up.pixels {
+            GlyphPixels::Mask(m) => m.len(),
+            GlyphPixels::Color(c) => c.len() / 4,
+        };
+        if x + w > stride || y + h > stride || held < w * h {
             return;
         }
         for row in 0..h {
-            let src = &up.alpha[row * w..row * w + w];
             let dst = &mut data[(y + row) * stride + x..(y + row) * stride + x + w];
-            for (d, &a) in dst.iter_mut().zip(src) {
-                *d = PremulRgba8 {
-                    r: a,
-                    g: a,
-                    b: a,
-                    a,
-                };
+            match &up.pixels {
+                GlyphPixels::Mask(m) => {
+                    for (d, &a) in dst.iter_mut().zip(&m[row * w..]) {
+                        *d = PremulRgba8 {
+                            r: a,
+                            g: a,
+                            b: a,
+                            a,
+                        };
+                    }
+                }
+                GlyphPixels::Color(c) => {
+                    for (d, p) in dst.iter_mut().zip(c[row * w * 4..].chunks_exact(4)) {
+                        *d = PremulRgba8 {
+                            r: p[2],
+                            g: p[1],
+                            b: p[0],
+                            a: p[3],
+                        };
+                    }
+                }
             }
         }
     }

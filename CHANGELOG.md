@@ -185,6 +185,9 @@ Tools:
 
 ### Fixed
 
+- Emoji are drawn, in their font's colours. One that only a colour font
+  has (most of them, with Noto Color Emoji) left a blank space, in a
+  notification or a window title as in your own text.
 - A panel, OSD, bar or window with no `enter` or `exit` of its own
   closed without playing the `exit` of what it held, so the last
   notification in a stack vanished where the others slid away. It stays

@@ -39,7 +39,7 @@ pub(crate) use node::late_text_under;
 pub(crate) use paint::{corners_of, radii};
 use text::sane_font;
 pub use text::{Shaped, TextSpec, natural_texts};
-pub(crate) use text::{pick, pick_part, slot_color};
+pub(crate) use text::{glyphs_of, pick, pick_part, slot_color};
 pub(crate) use widget::caret_index;
 
 /// Curve flattening tolerance in physical pixels.

@@ -59,6 +59,7 @@ fn frames_fill_clip_layer_and_draw_uploads() {
             image: 9,
             image_transform: Affine::IDENTITY,
             tint: None,
+            alpha: 1.0,
             smooth: false,
         },
     ];
@@ -382,6 +383,7 @@ fn even_odd_clips_cut_holes_and_retired_uploads_go() {
         image: 5,
         image_transform: Affine::IDENTITY,
         tint: None,
+        alpha: 1.0,
         smooth: false,
     };
     let f = |id, ops, uploads, retire| Frame {
@@ -415,6 +417,62 @@ fn even_odd_clips_cut_holes_and_retired_uploads_go() {
     assert_eq!(pixel(&px, 1, 1), [0, 0, 0, 0], "retired");
 }
 
+/// `alpha` fades an upload drawn in its own colours (an emoji), and one
+/// painted in a tint.
+#[test]
+fn an_images_alpha_fades_it() {
+    let Some(mut h) = start() else { return };
+    let size = Size::new(16, 16);
+    attach(&mut h, size);
+    // Orange, stored red and blue swapped.
+    let mut pm = Pixmap::new(4, 4);
+    for p in pm.data_mut() {
+        *p = strand_gpu::peniko::color::PremulRgba8 {
+            r: 0,
+            g: 100,
+            b: 200,
+            a: 255,
+        };
+    }
+    let image = |x: f64, tint, alpha| Op::Image {
+        rect: Rect::new(x, 0.0, x + 4.0, 4.0),
+        image: 1,
+        image_transform: Affine::translate((x, 0.0)),
+        tint,
+        alpha,
+        smooth: false,
+    };
+    let white = AlphaColor::new([1.0, 1.0, 1.0, 1.0]);
+    let px = frame(
+        &mut h,
+        Frame {
+            surface: S,
+            id: 1,
+            size,
+            scale: Scale::ONE,
+            ops: vec![
+                image(0.0, None, 1.0),
+                image(4.0, None, 0.5),
+                image(8.0, Some(white), 0.5),
+            ],
+            uploads: vec![Upload {
+                id: 1,
+                generation: 0,
+                pixmap: Arc::new(pm),
+            }],
+            retire: Vec::new(),
+            clear: AlphaColor::TRANSPARENT,
+            snapshot: Default::default(),
+        },
+    );
+    // BGRA bytes, premultiplied.
+    assert_eq!(pixel(&px, 2, 2), [0, 100, 200, 255]);
+    let half = pixel(&px, 6, 2);
+    assert!(close(half, [0, 50, 100, 128], 1), "{half:?}");
+    let tinted = pixel(&px, 10, 2);
+    assert!(close(tinted, [128, 128, 128, 128], 1), "{tinted:?}");
+}
+
 /// A frame that retires one upload and uploads another of the same size
 /// (render re-rasterises an island every lowering: the old pixmap goes,
 /// the new one takes its atlas slot) draws the new one. vello_gpu clears
@@ -444,6 +502,7 @@ fn an_upload_in_a_retired_uploads_slot_is_drawn() {
         image: id,
         image_transform: Affine::IDENTITY,
         tint: None,
+        alpha: 1.0,
         smooth: false,
     };
     let f = |id, ops, uploads, retire| Frame {
@@ -498,6 +557,7 @@ fn an_upload_wider_than_the_image_atlas_fails_its_frame_not_the_device() {
             image: id,
             image_transform: Affine::IDENTITY,
             tint: None,
+            alpha: 1.0,
             smooth: false,
         }],
         uploads: vec![Upload {

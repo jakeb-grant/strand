@@ -208,3 +208,81 @@ fn installed_fonts_reshape_text_on_the_worker() {
     );
     std::fs::remove_file(file).unwrap();
 }
+
+/// `s` alone, white at 32 px on black, by an engine made now (the fonts
+/// installed at the moment): how many pixels it lit.
+fn lit(s: &str) -> usize {
+    let mut b = Builder::default();
+    let root = b.node(
+        NodeKind::Panel,
+        None,
+        vec![
+            (Prop::Width, num(80.0)),
+            (Prop::Height, num(60.0)),
+            (Prop::Bg, color("#000000")),
+            (Prop::Color, color("#ffffff")),
+            (Prop::Font, PropValue::Font(font(32.0))),
+        ],
+    );
+    b.node(
+        NodeKind::Text,
+        Some(root),
+        vec![
+            (Prop::X, num(8.0)),
+            (Prop::Y, num(8.0)),
+            (Prop::Text, text(s)),
+        ],
+    );
+    let mut r = Renderer::new(TextBackend::Inline(Box::new(TextEngine::new(
+        system_fonts(),
+    ))));
+    assert!(r.apply(b.diff).is_empty());
+    r.attach_surface(SurfaceId(1), root);
+    r.configure_surface(SurfaceId(1), Size::new(80, 60), Scale::ONE);
+    let mut buf = Buffer::new(80, 60, Scale::ONE);
+    buf.paint(&mut r, SurfaceId(1), 0);
+    (0..60)
+        .flat_map(|y| (0..80).map(move |x| (x, y)))
+        .filter(|&(x, y)| buf.px(x, y)[..3].iter().any(|c| *c > 0x40))
+        .count()
+}
+
+/// An emoji only a colour font has puts ink on the picture, whichever way
+/// the font keeps its colours: bitmaps (CBDT, the Noto Color Emoji that
+/// Arch packages), coloured layers (COLRv0) or a paint graph
+/// (COLRv1, the one that Fedora packages). One that a plain font has draws
+/// as any other character does.
+#[test]
+fn a_colour_emoji_puts_ink_on_the_picture() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    font_dir();
+    // U+1F600, a face, is in DejaVu Sans; U+1F680, a rocket, is not, and
+    // draws its box for a missing character.
+    let (face, missing) = (lit("\u{1F600}"), lit("\u{1F680}"));
+    eprintln!("DejaVu alone: U+1F600 lights {face} pixels, U+1F680 (missing) {missing}");
+    assert!(face > 100, "a plain font's emoji lit {face} pixels");
+    let mut blank = Vec::new();
+    for name in ["emoji-cbdt.ttf", "emoji-colrv0.ttf", "emoji-colrv1.ttf"] {
+        let to = font_dir().join("colour.ttf");
+        std::fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../strand-text/tests/fixtures")
+                .join(name),
+            &to,
+        )
+        .unwrap();
+        let n: Vec<usize> = ["\u{1F680}", "\u{1F525}", "\u{1F389}"]
+            .into_iter()
+            .map(lit)
+            .collect();
+        let face = lit("\u{1F600}");
+        std::fs::remove_file(to).unwrap();
+        eprintln!("with {name}: U+1F680, 1F525, 1F389 light {n:?} pixels, U+1F600 {face}");
+        if n.iter().any(|n| *n < 100) {
+            blank.push(format!(
+                "{name}: U+1F680, U+1F525 and U+1F389 lit {n:?} pixels"
+            ));
+        }
+    }
+    assert!(blank.is_empty(), "{}", blank.join("\n"));
+}

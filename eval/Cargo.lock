@@ -2227,8 +2227,11 @@ name = "strand-text"
 version = "0.2.0"
 dependencies = [
  "parley",
+ "png",
+ "skrifa",
  "strand-scene",
  "swash",
+ "vello_cpu",
 ]
 
 [[package]]

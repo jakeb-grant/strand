@@ -457,6 +457,7 @@ impl State {
                 image: IMAGE,
                 image_transform: Affine::scale(4.0).then_translate((8.0, 36.0).into()),
                 tint: Some(pink),
+                alpha: 1.0,
                 smooth: true,
             },
             Op::Image {
@@ -464,6 +465,7 @@ impl State {
                 image: IMAGE,
                 image_transform: Affine::scale(4.0).then_translate((32.0, 36.0).into()),
                 tint: None,
+                alpha: 1.0,
                 smooth: false,
             },
             Op::PopClip,

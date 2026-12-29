@@ -103,6 +103,7 @@ pub(crate) fn split(layout: &TextLayout) -> Vec<Arc<TextLayout>> {
             one.runs = vec![GlyphRun {
                 font_size: run.font_size,
                 color: run.color,
+                colored: run.colored,
                 glyphs: vec![*g],
                 underline: None,
                 strike: None,

@@ -530,12 +530,14 @@ pub enum Op {
     },
     /// Fills `rect` with upload `image`, placed by `image_transform`
     /// (image pixels to user space); `tint` paints its alpha in a colour
-    /// (glyphs, symbolic icons); `smooth` samples bilinearly.
+    /// (glyphs, symbolic icons), `alpha` fades it (1 is as it is; an
+    /// emoji, which takes no tint); `smooth` samples bilinearly.
     Image {
         rect: kurbo::Rect,
         image: u64,
         image_transform: kurbo::Affine,
         tint: Option<AlphaColor<Srgb>>,
+        alpha: f32,
         smooth: bool,
     },
     /// A shader pass drawn over `bounds` (buffer pixels, under the
