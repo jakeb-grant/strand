@@ -2864,6 +2864,15 @@ impl Router {
         let Some(&node) = under.iter().find(|n| down.contains(n)) else {
             return;
         };
+        // (final-review) A press an `input` or a two-way control took is
+        // its own: a selection dragged out over the card around it is no
+        // click on the card.
+        if event == NodeEvent::Click
+            && let Some(own) = down.iter().position(|n| takes_press(scene.tree(), *n))
+            && !down[..=own].contains(&node)
+        {
+            return;
+        }
         let activate = if event == NodeEvent::Click && !slid && !taken(scene.tree(), &under) {
             list_row(scene.tree(), &under)
         } else {
@@ -2971,10 +2980,11 @@ impl Router {
     /// only on a press on another client's surface, so a press on the
     /// bar it hangs from, or on another of Strand's surfaces, reaches
     /// Strand and is the click away spec.md names. Not from a popup the
-    /// press landed in or under (one nested in it is still its own),
-    /// nor when it landed on the popup's anchor (`under`, the hit chain,
-    /// holds it): what the anchor does with a press (`on click { open =
-    /// !open }`) decides, as it would with the popup closed.
+    /// press landed in or under (one nested in it is still its own).
+    /// When it landed on the popup's anchor (`under`, the hit chain,
+    /// holds it), logic says here too: what the anchor does with a click
+    /// (`on click { open = !open }`) decides, and one that does nothing
+    /// with `open` (a menu opened by a right click) is a click away.
     fn click_away_from_others(
         &mut self,
         surface: SurfaceId,
@@ -2983,31 +2993,26 @@ impl Router {
         scene: &dyn InputScene,
     ) {
         let tree = scene.tree();
+        // `Some(true)`: away from it, unless logic says otherwise.
         let away = |r: NodeId| {
             if scene.exclusive_open(r) {
-                return !tree.is_some_and(|t| t.is_ancestor(r, root));
+                return (!tree.is_some_and(|t| t.is_ancestor(r, root))).then_some(true);
             }
-            if !scene.popup_open(r) {
-                return false;
-            }
-            let Some(t) = tree else { return false };
-            let inside = t.is_ancestor(r, root);
+            let t = tree.filter(|_| scene.popup_open(r))?;
             let anchor = t.get(r).and_then(|n| n.parent);
-            let on_anchor = anchor.is_some_and(|a| under.contains(&a));
-            !inside && !on_anchor
+            (!t.is_ancestor(r, root)).then(|| anchor.is_some_and(|a| under.contains(&a)))
         };
-        let mut others: Vec<NodeId> = self
+        let mut others: Vec<(NodeId, bool)> = self
             .surfaces
             .iter()
             .filter(|(s, r)| **s != surface && **r != root)
-            .map(|(_, r)| *r)
-            .filter(|r| away(*r))
+            .filter_map(|(_, r)| Some((*r, away(*r)?)))
             .collect();
         others.sort();
         others.dedup();
-        for other in others {
+        for (other, ask) in others {
             match under.first() {
-                Some(&on) if scene.exclusive_open(other) && !is_lock(tree, other) => {
+                Some(&on) if ask && !is_lock(tree, other) => {
                     self.emit(Intent::PressAway { node: other, on });
                 }
                 _ => self.close(scene, other),
@@ -4080,6 +4085,16 @@ fn is_window(tree: Option<&SceneTree>, root: NodeId) -> bool {
 fn value_two_way(tree: Option<&SceneTree>, node: NodeId) -> bool {
     tree.and_then(|t| t.get(node))
         .is_some_and(|n| strand_scene::is_two_way(n.get(Prop::TwoWay), Prop::Value))
+}
+
+/// A press on it does something of its own: an `input`'s caret, a
+/// two-way `slider`'s or `segmented`'s value.
+fn takes_press(tree: Option<&SceneTree>, node: NodeId) -> bool {
+    match tree.and_then(|t| t.get(node)).map(|n| n.kind) {
+        Some(NodeKind::Input) => true,
+        Some(NodeKind::Slider | NodeKind::Segmented) => value_two_way(tree, node),
+        _ => false,
+    }
 }
 
 /// (review) A control on a hit chain (innermost first) takes a click on it,

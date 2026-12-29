@@ -1284,15 +1284,13 @@ fn toasts_arrive_stack_slide_and_leave() {
     // by the spring's overshoot), and from 400 ms on it is at rest.
     let release = !cfg!(debug_assertions);
     let mut gates = strand_test_support::gate::Gates::default();
+    let (mut slid_in, mut slid_up) = (!release, !release);
     if release {
         let first = shots.first().expect("the toast never showed").0;
         let at = |t: &Instant| t.duration_since(first);
-        gates.check(
-            shots
-                .iter()
-                .any(|(t, x)| at(t) < Duration::from_millis(200) && x.abs_diff(rest) > 2),
-            || format!("no frames of the slide caught: {lefts:?}"),
-        );
+        slid_in = shots
+            .iter()
+            .any(|(t, x)| at(t) < Duration::from_millis(200) && x.abs_diff(rest) > 2);
         gates.check(
             shots
                 .iter()
@@ -1394,12 +1392,9 @@ fn toasts_arrive_stack_slide_and_leave() {
     // within 400 ms of the click one shows it between the two places,
     // and from 600 ms on it is in its new one.
     if release {
-        gates.check(
-            shots.iter().any(|(at, t)| {
-                *at < Duration::from_millis(400) && *t > bands[0].0 + 4 && *t + 4 < below
-            }),
-            || format!("no frames of the slide up caught: {tops:?}"),
-        );
+        slid_up = shots.iter().any(|(at, t)| {
+            *at < Duration::from_millis(400) && *t > bands[0].0 + 4 && *t + 4 < below
+        });
         gates.check(
             shots
                 .iter()
@@ -1482,6 +1477,43 @@ fn toasts_arrive_stack_slide_and_leave() {
     pointer.motion(1200, 700, LAYOUT.0, LAYOUT.1);
     desk.wait("the last toast to leave", 10, |d| {
         lit(&d.region("HEADLESS-1", TOASTS), col).is_empty()
+    });
+    // A slide is over before a slow machine's next shot: one no shot
+    // caught is looked for again, in toasts that come and go in pairs.
+    for id in (10..22).step_by(2) {
+        if slid_in && slid_up {
+            break;
+        }
+        let pair = |id: i64, ms: u64| {
+            let mut n = note(id, "Mail", "mail-unread", "New message", "Again");
+            n["notify"]["timeout_ms"] = ms.into();
+            n
+        };
+        desk.mock(pair(id, 1500));
+        let came = Instant::now();
+        while came.elapsed() < Duration::from_millis(500) {
+            slid_in |= toast_left(&desk.region("HEADLESS-1", TOASTS), 62..110)
+                .is_some_and(|x| x.abs_diff(rest) > 2);
+        }
+        desk.mock(pair(id + 1, 2500));
+        std::thread::sleep(Duration::from_millis(400));
+        let both = runs(&lit(&desk.region("HEADLESS-1", TOASTS), col));
+        while came.elapsed() < Duration::from_millis(3000) {
+            let rows = lit(&desk.region("HEADLESS-1", TOASTS), col);
+            slid_up |= both.len() == 2
+                && rows
+                    .first()
+                    .is_some_and(|&t| t > both[0].0 + 4 && t + 4 < both[1].0);
+        }
+        desk.wait("the pair to leave", 10, |d| {
+            lit(&d.region("HEADLESS-1", TOASTS), col).is_empty()
+        });
+    }
+    gates.check(slid_in, || {
+        format!("no frames of the slide caught: {lefts:?}")
+    });
+    gates.check(slid_up, || {
+        format!("no frames of the slide up caught: {tops:?}")
     });
     assert!(desk.errors().is_empty(), "{:?}", desk.errors());
     gates.hold();

@@ -47,6 +47,8 @@
 //! drags a `window` of strand's own by `w.move()` and `w.resize(edge)`
 //! from a held virtual-pointer press, against the compositor's report and
 //! what it shows.
+//! (final-review) On all four, `a_menu_opened_by_a_click_stays_and_takes_keys`
+//! clicks a popup open, types in it and closes it.
 //! (outputs-matrix) On all four, `the_outputs_service_follows_the_live_compositor`
 //! checks `strand run`'s `outputs`: `outputs.all` against the
 //! compositor's own outputs (labwc: against the shell's `screens`),
@@ -2687,6 +2689,139 @@ impl Driven {
             match self.cli(&["get", path]) {
                 Some(v) if v == want => Ok(()),
                 other => Err(format!("{other:?}\n{}", self.log_text())),
+            }
+        });
+    }
+}
+
+/// (final-review) A green button and the blue menu it opens, a field in it.
+const MENU_SRC: &str = "export state menu = false\n\
+    export state typed = \"\"\n\
+    panel Top { anchor: top; width: 300; height: 48; bg: #204060\n\
+      box { width: 200; height: 40; bg: #20c050\n\
+        on click { menu = !menu }\n\
+        popup { open: <-> menu; width: 260; height: 160; bg: #3050e0\n\
+          input { width: 200; focus: true; text: <-> typed }\n\
+        }\n\
+      }\n\
+    }\n";
+
+/// (final-review) A popup opened by a click, on every compositor of the
+/// matrix: it stays (Hyprland and labwc take the keyboard from its panel to
+/// give it to the popup, which closed it as a click away), what is typed
+/// reaches the field in it (niri sent it nowhere), Escape closes it, and a
+/// second click on its button does.
+#[test]
+fn a_menu_opened_by_a_click_stays_and_takes_keys() {
+    let Ok(kind) = std::env::var("STRAND_MATRIX") else {
+        skipped("the popup click test");
+        return;
+    };
+    let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"));
+    let socket = runtime.join(std::env::var_os("WAYLAND_DISPLAY").expect("WAYLAND_DISPLAY"));
+    let globals = registry(&socket);
+    let missing: Vec<_> = [
+        "zwlr_virtual_pointer_manager_v1",
+        "zwp_virtual_keyboard_manager_v1",
+    ]
+    .into_iter()
+    .filter(|g| !globals.iter().any(|i| i == g))
+    .collect();
+    if !missing.is_empty() {
+        let msg = format!("matrix: {kind} offers no {missing:?}: no menu is clicked here");
+        assert!(
+            !click_required(),
+            "{msg} (STRAND_MATRIX_REQUIRE_CLICK is set)"
+        );
+        eprintln!("{msg}");
+        return;
+    }
+    let live = live();
+    let dir = std::env::temp_dir().join(format!("strand-matrix-menu-{}", std::process::id()));
+    let sock = dir.join("strand.sock");
+    let (strand, log, _bus) = launch_strand(
+        &dir,
+        &[("menu.strand", MENU_SRC)],
+        &[
+            ("STRAND_SOCKET", sock.clone().into_os_string()),
+            ("STRAND_LOG", "debug".into()),
+        ],
+    );
+    let mut d = Driven { strand, log, sock };
+    let outputs = match &live {
+        Some(l) => l.outputs(),
+        None => {
+            let img = grab(None, &dir).expect("grim on labwc");
+            vec![Output {
+                name: String::new(),
+                x: 0,
+                y: 0,
+                w: img.w as u32,
+                h: img.h as u32,
+                focused: true,
+            }]
+        }
+    };
+    let mut button = None;
+    until("the button drawn", || {
+        d.alive();
+        button = drawn_box(&outputs, &dir, [0x20, 0xc0, 0x50]);
+        button
+            .map(|_| ())
+            .ok_or_else(|| format!("not drawn\n{}", d.log_text()))
+    });
+    let button = button.expect("the button");
+    let span = |low: fn(&Output) -> i64, size: fn(&Output) -> i64| {
+        let from = outputs.iter().map(low).min().unwrap_or(0);
+        let to = outputs.iter().map(|o| low(o) + size(o)).max().unwrap_or(0);
+        (from, (to - from) as u32)
+    };
+    let (left, w) = span(|o| i64::from(o.x), |o| i64::from(o.w));
+    let (top, h) = span(|o| i64::from(o.y), |o| i64::from(o.h));
+    let (x, y) = (
+        (button[0] + button[2] / 2 - left) as u32,
+        (button[1] + button[3] / 2 - top) as u32,
+    );
+    let mut pointer = support::pointer::Pointer::new(&socket);
+    let mut keyboard = support::keyboard::Keyboard::new(&socket, &dir);
+    // A pointer just made may reach no surface with its first button: it is
+    // over the button a moment before.
+    pointer.motion(x + 5, y, w, h);
+    std::thread::sleep(Duration::from_millis(300));
+
+    for closed_by in ["Escape", "a second click"] {
+        pointer.click(x, y, w, h);
+        until("the menu drawn", || {
+            d.alive();
+            drawn_box(&outputs, &dir, [0x30, 0x50, 0xe0])
+                .map(|_| ())
+                .ok_or_else(|| {
+                    let menu = d.cli(&["get", "menu.menu"]);
+                    format!("not drawn, `menu` {menu:?}\n{}", d.log_text())
+                })
+        });
+        // Whatever closes it as it opens has done so by now.
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(
+            d.cli(&["get", "menu.menu"]).as_deref(),
+            Some("true"),
+            "{kind}: the menu closed by itself\n{}",
+            d.log_text()
+        );
+        assert!(d.cli(&["set", "menu.typed", ""]).is_some());
+        keyboard.type_text("ab");
+        d.reads("menu.typed", "ab");
+        if closed_by == "Escape" {
+            keyboard.press("Escape");
+        } else {
+            pointer.click(x, y, w, h);
+        }
+        eprintln!("matrix: {kind}: the menu took its keys, closed by {closed_by}");
+        d.reads("menu.menu", "false");
+        until("the menu gone", || {
+            match drawn_box(&outputs, &dir, [0x30, 0x50, 0xe0]) {
+                None => Ok(()),
+                Some(b) => Err(format!("still drawn {b:?}\n{}", d.log_text())),
             }
         });
     }

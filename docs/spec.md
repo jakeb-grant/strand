@@ -303,7 +303,9 @@ monitor, the keyboard always).
   A press on another of the shell's own surfaces is one too, except on
   the element that toggles the surface: when a click there runs an
   `on click` that writes the state `open` is bound to (`on click { menu
-  = !menu }` on the bar), that handler alone decides.
+  = !menu }` on the bar), that handler alone decides. That holds for the
+  element a popup hangs from too: a left click on a tray icon whose menu
+  a right click opened closes the menu.
 - **A closed surface's handlers wait.** While a `bar`, `panel`, `osd`
   or `window` is closed, only its own events run (`on show`, `on hide`,
   `on key`, and the other events of the surface itself). Its

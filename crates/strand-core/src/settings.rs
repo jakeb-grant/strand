@@ -682,6 +682,12 @@ fn merge_table(old: &mut toml_edit::Table, new: &toml_edit::Table, orphans: &mut
             }
         }
     }
+    // (final-review) `[name.key]` sections stand for `name` too: with the
+    // last gone, `name` missing would read as its default, whose entries
+    // came back at the next start.
+    if old.is_empty() {
+        old.set_implicit(false);
+    }
 }
 
 /// (settings-tables follow-up) Remove `k` from `table` (at `at` in the

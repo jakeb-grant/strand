@@ -697,6 +697,49 @@ fn a_control_clicked_in_a_list_row_does_not_activate_the_row() {
     assert!(activated(rb.x + 50.0, rb.y + rb.h - 5.0));
 }
 
+/// (final-review) A press that starts in an `input`, or on a two-way
+/// `slider`, and ends on the card around it (text selected past the
+/// field's end) is no click on the card. One on a plain element is.
+#[test]
+fn a_drag_out_of_a_control_does_not_click_its_card() {
+    let mut r = renderer();
+    let mut b = Builder::default();
+    let col = panel(&mut b, 220.0, 160.0);
+    let size = |h: f32| vec![(Prop::Width, num(200.0)), (Prop::Height, num(h))];
+    let card = b.node(NodeKind::Col, Some(col), size(120.0));
+    let mut of = |kind, two_way: Option<&str>| {
+        let mut all = size(30.0);
+        all.extend(two_way.map(|p| (Prop::TwoWay, PropValue::List(vec![kw(p)]))));
+        b.node(kind, Some(card), all)
+    };
+    let field = of(NodeKind::Input, Some("text"));
+    let slider = of(NodeKind::Slider, Some("value"));
+    let plain = of(NodeKind::Box, None);
+    let (root, _buf) = show(&mut r, b.diff);
+    let mut router = Router::new();
+    let s = SurfaceId(1);
+    router.attached(s, root);
+    let rects = r.boxes(s).unwrap().rects.clone();
+    let end = rects[&card];
+    let mut clicked = |from: NodeId| {
+        let f = rects[&from];
+        let to = (end.x + 100.0, end.y + end.h - 5.0);
+        let mut out = router.handle(
+            &press(s, f.x + 50.0, f.y + f.h / 2.0, ButtonState::Pressed),
+            &mut r,
+        );
+        out.extend(router.handle(&motion(s, to.0, to.1), &mut r));
+        out.extend(router.handle(&press(s, to.0, to.1, ButtonState::Released), &mut r));
+        out.contains(&Intent::Event {
+            node: card,
+            event: NodeEvent::Click,
+        })
+    };
+    assert!(!clicked(field), "out of the field");
+    assert!(!clicked(slider), "out of the slider");
+    assert!(clicked(plain), "out of a plain box");
+}
+
 /// (slider-shape) Sliders 200 wide at half, each with the shape props
 /// given, two-way; their ids in order.
 fn shaped(b: &mut Builder, each: &[Vec<(Prop, PropValue)>], value: f32) -> Vec<NodeId> {

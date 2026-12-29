@@ -3921,8 +3921,9 @@ impl InputScene for Menus {
 /// (xdg-shell ends a popup grab only for another client's surface, so
 /// the press reaches Strand), and the press still goes where it landed:
 /// on the bar it closes the menu and the submenu in it; in the menu,
-/// only the submenu; on a popup's anchor, not that popup (the anchor's
-/// own handler decides); in a popup or one nested in it, not it; and
+/// only the submenu; on a popup's anchor, logic is asked about that popup
+/// (the anchor's own handler decides); in a popup or one nested in it,
+/// not it; and
 /// never a popup that is not open two-way.
 #[test]
 fn a_press_on_another_strand_surface_closes_an_open_popup() {
@@ -3969,6 +3970,18 @@ fn a_press_on_another_strand_surface_closes_an_open_popup() {
         [(SUB_POP, false)],
         "on the menu's anchor: only the submenu"
     );
+    f.drain();
+    f.input(&press(S_BAR, 5.0), &mut scene);
+    f.input(&release(S_BAR, 5.0), &mut scene);
+    let asked: Vec<NodeId> = f
+        .drain()
+        .iter()
+        .filter_map(|i| match i {
+            Intent::PressAway { node, .. } => Some(*node),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [POP_A], "logic is asked about the menu itself");
     let out = {
         f.input(&press(S_BAR, 50.0), &mut scene);
         f.input(&release(S_BAR, 50.0), &mut scene);

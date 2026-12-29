@@ -2,6 +2,8 @@
 // right click opens its menu, a submenu opens beside its row, and the wheel
 // goes to the app.
 
+state menu_on = ""   // the monitor a menu was asked for on: each has the icons, one shows it
+
 component TrayIcons {
   if tray.items.len > 0 {
     row { align: center; gap: 2
@@ -13,17 +15,17 @@ component TrayIcons {
 component TrayIcon(item: TrayItem) {
   state open = false
   // The app opens its menu on a right click, and on a click when it is only a menu
-  on change item.menu.opened { open = item.menu.opened }
+  on change item.menu.opened { open = item.menu.opened && menu_on == screen.name }
   row { width: 28; height: 24; radius: $radius.sm; align: center; justify: center; cursor: pointer; enter: popin(0.5)
     tooltip: open ? "" : item.tooltip ?? item.title
     when hover || open { bg: $fg.alpha(0.09) }
-    on click { item.activate() }
+    on click { menu_on = screen.name; if item.menu.opened { open = !open } else { item.activate() } }
     on middle { item.secondary() }
-    on secondary { item.menu.open() }
+    on secondary { menu_on = screen.name; if item.menu.opened { open = true } else { item.menu.open() } }
     on scroll(dy) { item.scroll(dy) }
     image item.icon { size: 17 }
     popup { open: <-> open; enter { opacity: 0; y: -4 }
-      on hide { item.menu.close() }
+      on hide { if menu_on == screen.name { item.menu.close() } }
       TrayMenuList item.menu.items { menu: item.menu }
     }
   }

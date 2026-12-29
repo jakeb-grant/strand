@@ -24,6 +24,7 @@ pub mod shader;
 pub mod surface;
 pub mod time;
 pub mod tokens;
+pub mod webp;
 
 pub use backend::{AdapterInfo, Backend, BackendChange, GpuStatus};
 pub use backlog::{Backlog, BacklogPoint};

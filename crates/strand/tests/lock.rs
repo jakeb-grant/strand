@@ -1628,6 +1628,17 @@ fn text_worker_death_shows_the_fallback() {
     vm.fallback_passwords();
 }
 
+/// (final-review) The services' thread is gone, `auth` with it: a password
+/// typed into the config's lock would never be answered.
+#[test]
+fn services_lost_shows_the_fallback() {
+    let Some(mut vm) = fallback_scenario("services_lost", "services_lost", None) else {
+        return;
+    };
+    vm.log_has("the services' thread ended");
+    vm.fallback_passwords();
+}
+
 /// The right password, typed into the config's lock, cannot be checked
 /// (`fault`): the session stays locked and the fallback, with a helper
 /// of its own, takes over.

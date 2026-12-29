@@ -46,7 +46,7 @@
 //! `.box` existed and is a warning, `check::size_loop` (spec.md 14). A box the checker cannot place (a node
 //! passed as a value) may be any box: it may drive only what moves none.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use super::Checker;
 use crate::hir::{
@@ -1122,39 +1122,36 @@ impl Flow<'_> {
     /// surface, or for a component's top, those of each place it is
     /// called from.
     fn around(&self, body: Body, surface: Option<NodeIdx>) -> Option<BTreeSet<NodeIdx>> {
-        self.around_seen(body, surface, &mut Vec::new())
-    }
-
-    fn around_seen(
-        &self,
-        body: Body,
-        surface: Option<NodeIdx>,
-        seen: &mut Vec<DefId>,
-    ) -> Option<BTreeSet<NodeIdx>> {
-        if let Some(s) = surface {
-            return Some(BTreeSet::from([s]));
-        }
-        let Body::Component(d) = body else {
-            return None;
-        };
-        if seen.contains(&d) {
-            return Some(BTreeSet::new());
-        }
-        seen.push(d);
         let mut out = BTreeSet::new();
-        for call in self.calls.get(&d).into_iter().flatten() {
-            let s = self.sites.get(call)?;
-            out.extend(self.around_seen(s.body, s.surface, seen)?);
+        // Each component once: calls that fan out and meet again are as
+        // many paths as 2 to the depth.
+        let mut seen = HashSet::new();
+        let mut todo = vec![(body, surface)];
+        while let Some((body, surface)) = todo.pop() {
+            if let Some(s) = surface {
+                out.insert(s);
+                continue;
+            }
+            let Body::Component(d) = body else {
+                return None;
+            };
+            if !seen.insert(d) {
+                continue;
+            }
+            // Never called: its surfaces are not known.
+            for call in self.calls.get(&d).filter(|c| !c.is_empty())? {
+                let s = self.sites.get(call)?;
+                todo.push((s.body, s.surface));
+            }
         }
-        seen.pop();
-        // Never called: its surfaces are not known.
         (!out.is_empty()).then_some(out)
     }
 
     /// Whether `b`'s box lies inside element `e` (or is it): in its
     /// subtree, in a component called there, or passed into a `slot` it
-    /// holds. Not known counts as inside.
-    fn inside(&self, b: NodeIdx, e: NodeIdx, seen: &mut Vec<DefId>) -> bool {
+    /// holds. Not known counts as inside. `seen`: the components asked
+    /// about already.
+    fn inside(&self, b: NodeIdx, e: NodeIdx, seen: &mut HashSet<DefId>) -> bool {
         if b == e {
             return true;
         }
@@ -1165,16 +1162,14 @@ impl Flow<'_> {
             return true;
         }
         if let Body::Component(d) = bs.body
-            && !seen.contains(&d)
+            && seen.insert(d)
         {
-            seen.push(d);
             let called_inside = self
                 .calls
                 .get(&d)
                 .into_iter()
                 .flatten()
                 .any(|c| self.inside(*c, e, seen));
-            seen.pop();
             if called_inside {
                 return true;
             }
@@ -1214,7 +1209,7 @@ impl Flow<'_> {
                     // below).
                     on.iter()
                         .filter(|(b, s)| {
-                            meet(s.as_ref(), t.as_ref()) && self.inside(**b, e, &mut Vec::new())
+                            meet(s.as_ref(), t.as_ref()) && self.inside(**b, e, &mut HashSet::new())
                         })
                         .map(|(n, _)| *n)
                         .collect()

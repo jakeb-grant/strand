@@ -2730,6 +2730,30 @@ fn a_kept_value_is_saved_as_the_reloads_type() {
     }
 }
 
+/// (final-review) A reload that changes the type of a field resets a state
+/// whose items hold the old one's value, with a line that says so. They
+/// kept it (a number in a `text`), and the list was lost at the next start.
+#[test]
+fn a_fields_changed_type_resets_the_list_that_holds_it() {
+    let config = |ty: &str, x: &str| {
+        format!(
+            "type D {{ t: text; n: {ty} }}\nexport state l: [D] = []\nbar T {{ text \"add\" {{ on click {{ l = [D(t: \"x\", n: {x})] }} }} }}\n"
+        )
+    };
+    let len = |shell: &Shell| match shell.inst.get("shell.l").unwrap() {
+        Value::List(l) => l.len(),
+        v => panic!("{v:?}"),
+    };
+    let mut shell = boot(&[("shell.strand", &config("int", "1"))]);
+    click_text(&mut shell, "add");
+    assert_eq!(len(&shell), 1);
+    // A type the value fits keeps it.
+    shell.reload(&[("shell.strand", &config("float", "1"))]);
+    assert_eq!(len(&shell), 1);
+    let report = shell.reload(&[("shell.strand", &config("text", "\"1\""))]);
+    assert_eq!(len(&shell), 0, "{report:?}");
+}
+
 /// (review) The same for a state in a popup that was closed at the reload,
 /// whose cell waits for it to open: what is set then is saved, and the cell
 /// that waited does not hold its file until the next reload.

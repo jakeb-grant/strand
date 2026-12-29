@@ -88,7 +88,9 @@ full)
   check "  says what to do next" said "strand new"
   check "  the channel is release" test "$(cat "$DATA/channel")" = release
 
+  mkdir "$DATA/.tmp-999999" && echo half >"$DATA/.tmp-999999/strand.tar.gz"
   check "again: up to date" run
+  check "  what a killed install left is removed" test ! -e "$DATA/.tmp-999999"
   check "  says so" said "installed already and up to date"
 
   # The lock's helper is found beside the installed strand: a config
@@ -145,7 +147,12 @@ full)
   check "  current is still 0.1.0" test "$(current)" = versions/0.1.0
   cp "$W/good.sha256" "$W/dl/strand-edge-bbbbbbbbbbbb-x86_64-linux.tar.gz.sha256"
 
+  mkdir "$DATA/schemas" && echo '{}' >"$DATA/schemas/mine.json"
   check "uninstall" run --uninstall
+  check "  keeps the schemas of a strand built with services" test -f "$DATA/schemas/mine.json"
+  check "  and nothing else" test "$(ls -A "$DATA")" = schemas
+  rm -rf "$DATA"
+  check "uninstall again: nothing to remove" run --uninstall
   check "  removes the data and the links" bash -c '[ ! -e "$0" ] && [ ! -e "$1/strand" ] && [ ! -e "$1/strand-dev" ]' "$DATA" "$BIN"
   check "  keeps the config" test -f "$HOME/cfg/lock.strand"
 

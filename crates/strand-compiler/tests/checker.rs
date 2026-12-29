@@ -3852,6 +3852,25 @@ fn box_loops(src: &str) -> Vec<String> {
         .collect()
 }
 
+/// (final-review) Components that each call the next twice are 2 to the
+/// depth paths from the box to its bar: each is walked once.
+#[test]
+fn a_box_read_through_many_components_is_checked_at_once() {
+    let mut src = String::from(
+        "state w: length = 0px\nbar B { C0; box { width: w } }\n\
+         component C40 { box { id: b; width: 10; on click { w = b.box.width } } }\n",
+    );
+    for i in 0..40 {
+        let next = i + 1;
+        src.push_str(&format!(
+            "component C{i} {{ row {{ C{next}; C{next} }} }}\n"
+        ));
+    }
+    let from = std::time::Instant::now();
+    box_loops(&src);
+    assert!(from.elapsed().as_secs() < 20, "{:?}", from.elapsed());
+}
+
 /// (M6, the review of 66c2f03) A box may not drive a cycle of bindings
 /// that lays it out again, however long: two absolutes each sized from
 /// the other's box (each was "absolute, not inside it" alone), a bar item

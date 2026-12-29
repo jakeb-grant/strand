@@ -1269,7 +1269,21 @@ fn translate_in(
             for f in &ndef.fields {
                 let i = def.fields.iter().position(|x| x.name == f.name);
                 let (fv, c) = match i.and_then(|i| r.fields.get(i)) {
-                    Some(old) => translate_in(old, from, to, dropped)?,
+                    Some(old) => {
+                        let (v, c) = translate_in(old, from, to, dropped)?;
+                        // (final-review) A field whose type changed holds
+                        // the old one's value: with no place in the new
+                        // type, the whole value has none (a state resets,
+                        // with its notice).
+                        if !fits(to, &f.ty, &v)
+                            && i.and_then(|i| def.fields.get(i)).is_some_and(|was| {
+                                from.stable(&was.ty).to_string() != to.stable(&f.ty).to_string()
+                            })
+                        {
+                            return None;
+                        }
+                        (v, c)
+                    }
                     // A new field: its type's default.
                     None => (crate::vm::schema_host::default_value(to, &f.ty), true),
                 };

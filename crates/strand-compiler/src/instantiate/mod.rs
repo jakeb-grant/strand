@@ -369,6 +369,9 @@ pub(crate) struct Ctx {
     /// `lock` surface's own (and its components'), and each a password
     /// input's `text` or `value` is bound to two-way.
     pub(crate) secret_cells: RefCell<std::collections::HashSet<CoreId>>,
+    /// (final-review) What each cell's holder does when it goes; one map
+    /// through every reload ([`reload::CellEnds`]).
+    pub(crate) cell_ends: RefCell<Rc<reload::CellEnds>>,
     /// (report review) The instance-tree scopes of mounted `lock`
     /// surfaces (a per-screen one's prefix).
     pub(crate) lock_scopes: RefCell<std::collections::HashSet<Rc<str>>>,
@@ -1147,6 +1150,7 @@ impl Ctx {
             palette_memo: Cell::new(None),
             cell_ids: RefCell::default(),
             secret_cells: RefCell::default(),
+            cell_ends: RefCell::default(),
             lock_scopes: RefCell::default(),
             lock_instances: RefCell::default(),
             lock_logic: RefCell::default(),
@@ -1684,6 +1688,7 @@ impl Instance {
         *ctx.lock.borrow_mut() = old.lock.borrow().clone();
         // (report review) Kept cells keep their ids: still left out.
         *ctx.secret_cells.borrow_mut() = old.secret_cells.take();
+        *ctx.cell_ends.borrow_mut() = old.cell_ends.borrow().clone();
         *ctx.pending.borrow_mut() = std::mem::take(&mut *old.pending.borrow_mut());
         *ctx.carry.borrow_mut() = Some(reload::Carry {
             old: std::mem::take(&mut *old.registry.borrow_mut()),
@@ -2595,17 +2600,24 @@ impl Instance {
     /// would end in runs a handler that writes the state `open` is bound
     /// to. That handler decides then (`on click { menu = !menu }` on a
     /// bar's button closes the menu it opened; closing it here first
-    /// would have the click open it again), as a popup's anchor does.
+    /// would have the click open it again). (final-review) A press on the
+    /// anchor of an open popup is one too, and its `on dismiss` runs.
     pub fn press_away(&self, node: NodeId, on: NodeId) -> Result<(), Error> {
         if self.click_writes_open(node, on) {
             return Ok(());
         }
-        self.write(node, SceneProp::Open, PropValue::Bool(false))
+        self.write(node, SceneProp::Open, PropValue::Bool(false))?;
+        let popup = self.ctx.em.borrow().nodes.get(&node).map(|e| e.kind) == Some(NodeKind::Popup);
+        if popup {
+            self.event(node, "dismiss", Vec::new());
+        }
+        Ok(())
     }
 
     /// Whether a click on `on` runs a handler (its own, else its nearest
-    /// ancestor's, as `Ctx::route` finds it) that writes the cell `node`'s
-    /// two-way `open` is bound to.
+    /// ancestor's, as `Ctx::route` finds it; or the `on activate` of a
+    /// list's row, or of an element with no `on click`) that writes the
+    /// cell `node`'s two-way `open` is bound to.
     fn click_writes_open(&self, node: NodeId, on: NodeId) -> bool {
         let em = self.ctx.em.borrow();
         let bound = em.nodes.get(&node).and_then(|e| {
@@ -2614,11 +2626,18 @@ impl Instance {
         });
         let Some(bound) = bound else { return false };
         let mut cur = Some(on);
+        let mut clicked = false;
         while let Some(e) = cur.and_then(|n| em.nodes.get(&n)) {
-            let clicks = e.events.get("click").map_or(&[][..], Vec::as_slice);
-            let mut runs = clicks.iter().filter(|l| l.active(&self.rt)).peekable();
-            if runs.peek().is_some() {
-                return runs.any(|l| self.rt.write_edge(l.site, bound).is_some());
+            for event in ["activate", "click"] {
+                if clicked && event == "click" {
+                    continue;
+                }
+                let all = e.events.get(event).map_or(&[][..], Vec::as_slice);
+                let mut runs = all.iter().filter(|l| l.active(&self.rt)).peekable();
+                clicked |= event == "click" && runs.peek().is_some();
+                if runs.any(|l| self.rt.write_edge(l.site, bound).is_some()) {
+                    return true;
+                }
             }
             cur = e.parent.filter(|_| !e.surface);
         }

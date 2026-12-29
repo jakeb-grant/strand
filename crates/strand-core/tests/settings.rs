@@ -1992,6 +1992,19 @@ fn a_header_with_nothing_under_it_stays_above_the_first_write() {
 /// long inline line. The next entry takes the same shape, a record of
 /// plain values stays inline, and an entry next to ones written inline
 /// is inline too.
+/// (final-review) The last `[name.key]` section removed leaves `[name]`:
+/// with nothing in the file the dictionary's default would come back at the
+/// next start.
+#[test]
+fn the_last_section_removed_leaves_an_empty_one() {
+    let file = "compact = true\n\n[pins.A]\nmons = [{ id = \"A\" }]\n";
+    let out = write_toml("last-section", file, "pins", "[x]\n");
+    let doc: toml_edit::DocumentMut = out.parse().unwrap();
+    let pins = doc.get("pins").and_then(|p| p.as_table_like());
+    assert!(pins.is_some_and(|p| p.is_empty()), "{out}");
+    assert!(out.starts_with("compact = true\n"), "{out}");
+}
+
 #[test]
 fn a_new_record_of_records_is_written_as_sections() {
     let save = "[x]\n\"A + B\" = { mons = [{ id = \"A\", x = 0 }, { id = \"B\", x = 1920 }] }\n";

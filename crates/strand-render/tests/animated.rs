@@ -727,3 +727,46 @@ fn a_still_gif_or_webp_keeps_no_player() {
     assert!(r.anim.is_some());
     assert_eq!(players.len(), 1);
 }
+
+/// (final-review) A lossy frame says its own size, up to 16383 a side, and
+/// is decoded at it before the decoder compares: a file of a hundred bytes
+/// with a 16 px canvas is refused from its headers.
+#[test]
+fn a_webp_frame_larger_than_its_file_says_is_refused_undecoded() {
+    let side = |v: u16| v.to_le_bytes();
+    let picture = [
+        &[0x10, 2, 0, 0x9d, 1, 0x2a][..],
+        &side(16383),
+        &side(16383),
+        &[0; 64],
+    ]
+    .concat();
+    let mut vp8 = Vec::new();
+    chunk(&mut vp8, b"VP8 ", &picture);
+    let anmf = [&[0; 6][..], &u24(15), &u24(15), &u24(100), &[0], &vp8].concat();
+    let mut body = Vec::new();
+    chunk(
+        &mut body,
+        b"VP8X",
+        &[&[2, 0, 0, 0][..], &u24(15), &u24(15)].concat(),
+    );
+    chunk(&mut body, b"ANIM", &[0; 6]);
+    chunk(&mut body, b"ANMF", &anmf);
+    let mut out = b"RIFF".to_vec();
+    out.extend_from_slice(&(body.len() as u32 + 4).to_le_bytes());
+    out.extend_from_slice(b"WEBP");
+    out.extend_from_slice(&body);
+    let file = dir().join("larger-frame.webp");
+    std::fs::write(&file, out).unwrap();
+    let key = ImageKey {
+        source: file.to_str().unwrap().to_string(),
+        icon: false,
+        w: 16,
+        h: 16,
+        fit: Fit::Fill,
+        scale: 1,
+        frame: 0,
+    };
+    let e = load(&key, &IconTheme::named("hicolor")).unwrap_err();
+    assert!(e.to_string().contains("another size"), "{e}");
+}

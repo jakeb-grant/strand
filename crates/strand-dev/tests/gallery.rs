@@ -297,6 +297,81 @@ fn pockets_poster_goes_by_the_workspaces_name() {
     }
 }
 
+/// Every monitor's bar has the tray's icons, and an item's menu is one:
+/// it opens on the monitor its icon was pressed on, not on all of them.
+/// A click on the icon closes it again, and one on another monitor's
+/// takes it there.
+#[test]
+fn a_tray_menu_opens_on_the_monitor_it_was_asked_for_on() {
+    for name in ["desktop", "pocket"] {
+        let (rt, host, inst) = boot(name);
+        let set = |path: &str, v: Value| {
+            host.set(&rt, path, v).unwrap();
+            let u = inst.flush();
+            assert!(u.errors.is_empty(), "{name}: {:?}", u.errors);
+        };
+        let screen = |n: &str| {
+            let size = Value::float(1280.0);
+            let of = [
+                ("id", Value::text(n)),
+                ("name", Value::text(n)),
+                ("width", size.clone()),
+                ("height", size),
+                ("scale", Value::float(1.0)),
+            ];
+            host.record("Screen", &of)
+        };
+        set(
+            "screens.all",
+            Value::list(vec![screen("DP-1"), screen("DP-2")]),
+        );
+        let opened = |on: bool| {
+            let entry = [("id", Value::int(1)), ("label", Value::text("Quit"))];
+            let menu = host.record(
+                "TrayMenu",
+                &[
+                    (
+                        "items",
+                        Value::list(vec![host.record("TrayMenuItem", &entry)]),
+                    ),
+                    ("opened", Value::Bool(on)),
+                ],
+            );
+            let item = host.record("TrayItem", &[("id", Value::text("app")), ("menu", menu)]);
+            set("tray.items", Value::list(vec![item]));
+        };
+        let shown = || {
+            let dump = inst.dump(None).unwrap();
+            let nodes = dump["nodes"].as_array().unwrap();
+            let open = |n: &&serde_json::Value| {
+                n["kind"] == "popup" && n["props"]["open"].to_string().contains("true")
+            };
+            nodes.iter().filter(open).count()
+        };
+        let press = |node, event: &str| {
+            inst.event(node, event, Vec::new());
+            let u = inst.flush();
+            assert!(u.errors.is_empty(), "{name}: {:?}", u.errors);
+            let called = host.take_actions();
+            called.into_iter().map(|a| a.name).collect::<Vec<_>>()
+        };
+        opened(false);
+        let mut icons = inst.nodes_handling("secondary");
+        icons.retain(|n| press(*n, "secondary").iter().any(|a| a == "open"));
+        assert_eq!(icons.len(), 2, "{name}: an icon on each monitor");
+        press(icons[0], "secondary");
+        opened(true);
+        assert_eq!(shown(), 1, "{name}: open on one monitor");
+        press(icons[0], "click");
+        assert_eq!(shown(), 0, "{name}: a click on its icon closes it");
+        press(icons[0], "click");
+        assert_eq!(shown(), 1, "{name}: and opens it");
+        press(icons[1], "secondary");
+        opened(false);
+        assert_eq!(shown(), 0, "{name}: the app closed it");
+    }
+}
+
 /// What opens out of the island (the launcher, a notification, a password)
 /// fades in over it, and only then does the island hide. It hid at once, so
 /// the workspaces or the song it was showing went out in a single frame

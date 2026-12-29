@@ -24,7 +24,7 @@
 //!
 //! Then the old instance is disposed: whatever it still owns goes.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -71,6 +71,12 @@ pub(crate) enum CellRec {
         path: String,
     },
 }
+
+/// (final-review) The instance each cell is noted in and its key there, by
+/// the cell's holder, whose one cleanup reads it. A cleanup of its own for
+/// each instance a kept cell was in held that instance's memory for as long
+/// as the cell lived: a few kilobytes at each save of a config.
+pub(crate) type CellEnds = RefCell<HashMap<CoreId, (Weak<Ctx>, Rc<str>)>>;
 
 impl CellRec {
     /// (report review) Its core ids: the signal or keyed collection, or
@@ -457,10 +463,20 @@ impl Ctx {
             }
         }
         self.registry.borrow_mut().cells.insert(key.clone(), rec);
-        let weak = Rc::downgrade(self);
+        let ends = self.cell_ends.borrow().clone();
+        let known = ends
+            .borrow_mut()
+            .insert(holder, (Rc::downgrade(self), key))
+            .is_some();
+        if known {
+            return;
+        }
         let _ = rt.with_owner(holder, |rt| {
             rt.on_cleanup(move || {
-                if let Some(ctx) = weak.upgrade() {
+                let Some((ctx, key)) = ends.borrow_mut().remove(&holder) else {
+                    return;
+                };
+                if let Some(ctx) = ctx.upgrade() {
                     let mut reg = ctx.registry.borrow_mut();
                     if reg
                         .cells

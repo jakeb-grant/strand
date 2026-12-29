@@ -1409,6 +1409,10 @@ impl Guard {
         if self.stopping {
             return Some("strand was asked to stop".into());
         }
+        // (final-review) The config's lock asks `auth`, a service.
+        if strand_services::services_lost() || faults::services_lost() {
+            return Some("the services' thread ended: no password is checked".into());
+        }
         if let Some((_, at)) = self.waiting
             && now.saturating_duration_since(at) > WATCHDOG
         {
@@ -1768,6 +1772,12 @@ pub(crate) mod faults {
         }
     }
 
+    /// The services' thread is gone once the session is locked
+    /// (`services_lost`).
+    pub(crate) fn services_lost() -> bool {
+        LOCKED.load(Ordering::Acquire) && on("services_lost")
+    }
+
     /// The lock's own frame never comes (`lock_no_frame`).
     pub(crate) fn no_first_frame() -> bool {
         on("lock_no_frame")
@@ -2033,6 +2043,10 @@ pub(crate) mod faults {
     pub(crate) fn logic_unlocking() {}
     #[inline(always)]
     pub(crate) fn text_waker() {}
+    #[inline(always)]
+    pub(crate) fn services_lost() -> bool {
+        false
+    }
     #[inline(always)]
     pub(crate) fn no_first_frame() -> bool {
         false
@@ -2725,7 +2739,13 @@ mod tests {
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        let another = says(format!("locked {}\n", other.id()));
+        // A program just started is not yet to be read as itself.
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut another = says(format!("locked {}\n", other.id()));
+        while !another && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+            another = anothers(&at);
+        }
         other.kill().unwrap();
         let until = Instant::now() + Duration::from_secs(10);
         while anothers(&at) && Instant::now() < until {

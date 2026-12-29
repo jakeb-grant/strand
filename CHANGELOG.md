@@ -306,7 +306,21 @@ Tools:
 - The launcher shows an app installed into an applications folder that
   was not there when Strand started.
 - What was under the pointer no longer stays hovered when the mouse is
-  unplugged.
+  unplugged, nor a surface focused when the keyboard is.
+- A left click on a tray icon closes the menu a right click opened there,
+  and any other popup whose element does nothing with `open` at a click.
+- Selecting text in an `input`, or dragging a slider, past its edge no
+  longer runs the `on click` of the card around it.
+- With two monitors, a tray menu of the Desktop and Pocket examples opens
+  on the one you clicked. It opened on both.
+- A list whose item type you edit while Strand runs starts again with its
+  default when the values no longer fit. It was lost at the next start.
+- Removing the last entry of a dictionary in a settings file stays
+  removed. Its default came back at the next start.
+- Each save of a config kept a few kilobytes for as long as Strand ran.
+- `install.sh --uninstall` keeps `~/.local/share/strand/schemas`, which a
+  `strand` built with your own services writes. An install that was killed
+  no longer leaves its download there after the next one.
 - Every command of an action failed when Strand was started by a program
   that ignores the end of its children.
 - `scripts/report-view.sh --out DIR` replaces an earlier replay in DIR and
@@ -429,6 +443,8 @@ Tools:
   allocate 1.3 GB.
 - `media.art` asks a player's host for its art only while the config
   shows it.
+- A small WebP file can no longer make the shell hold hundreds of
+  megabytes with a frame far larger than its picture.
 - A `file`'s temporary file is created readable by its owner alone.
 - Release archives carry a build attestation
   ([SECURITY.md](SECURITY.md)).

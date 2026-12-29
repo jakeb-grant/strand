@@ -439,8 +439,14 @@ impl<H: SurfaceHost + 'static> SeatHandler for State<H> {
                 self.key_texts.remove(k);
                 self.layout_names.remove(k);
                 self.lock_keys.remove(k);
-                if self.focus_keyboard.as_ref() == Some(k) {
-                    self.focus_keyboard = None;
+            }
+            // (final-review) No leave comes for a keyboard that is gone,
+            // and the next one's enter may be another program's.
+            if gone.iter().any(|k| self.focus_keyboard.as_ref() == Some(k)) {
+                self.focus_keyboard = None;
+                self.drop_held_leave();
+                if let Some(on) = self.grab_focus.or(self.keyboard_focus) {
+                    self.keyboard_left(on);
                 }
             }
             self.keyboards.retain(|(s, k)| {

@@ -35,14 +35,14 @@ panel Launcher {
   open: <-> open
   enter { opacity: 0 }
   on show { query = ""; group = Group.all }
-  // the whole monitor, frosted; a click beside the grid closes it
+  // the whole monitor, frosted; a click on nothing closes it
   col { width: 100%; height: 100%; align: center; justify: center; color: $white; font: $font.ui
     bg: $shadow.alpha(theme.dark ? 0.4 : 0.24); blur: 48
     set { $fg: $white; $accent: $white }
     on click { open = false }
     col { width: min(1060, screen.width - 32); height: min(690, screen.height - 48); gap: $space.5; align: center; enter { scale: 1.06 }
-      on click {}
       row { width: 340; height: 42; pad: 0, 14; gap: 10; radius: full; align: center; bg: $white.alpha(0.16); border: 1, $white.alpha(0.2); shrink: 0
+        on click {}
         Sym "search" { tint: $white.alpha(0.75) }
         input { grow: 1; font: "Adwaita Sans" 15px 520; text: <-> query; placeholder: "Search apps"; focus: true; nav: results
           // Left and Right move in the grid; the caret has Home and End

@@ -167,8 +167,10 @@ sh install.sh --from strand-0.2.0-x86_64-linux.tar.gz
 curl -fsSL https://strand.jacobgrant.dev/install.sh | sh -s -- --uninstall
 ```
 
-This removes `~/.local/share/strand` and the two links. It keeps your
-config in `~/.config/strand`, and Strand's state and cache. While a
+This removes `~/.local/share/strand` and the two links, except the
+`schemas/` that a `strand` with
+[your own services](../../docs/guide/plugins.md) writes there. It keeps
+your config in `~/.config/strand`, and Strand's state and cache. While a
 `strand` from there is running it refuses, since that shell's lock
 screen could no longer check passwords: stop the shell first.
 

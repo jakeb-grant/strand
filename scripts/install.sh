@@ -118,6 +118,9 @@ lock() {
     mkdir "$DATA/.lock" || die "cannot lock $DATA"
   fi
   echo $$ >"$DATA/.lock/pid"
+  # What an install that was killed had unpacked: with the lock held here,
+  # no other is at work.
+  rm -rf "$DATA"/.tmp-*
   trap 'rm -rf "$DATA/.lock" "$DATA/.tmp-$$"' EXIT
   trap 'exit 130' INT TERM HUP
 }
@@ -162,8 +165,14 @@ uninstall() {
     if ours "$BIN/$n"; then rm -f "$BIN/$n"; fi
   done
   trap - EXIT
-  rm -rf "$DATA"
-  say "Removed $DATA and the links in $BIN."
+  # `schemas` is not this script's: a strand built with services of its
+  # own writes it, and reads it still.
+  rm -rf "$DATA/versions" "$DATA/current" "$DATA/channel" "$DATA"/.tmp-* "$DATA/.lock"
+  if rmdir "$DATA" 2>/dev/null; then
+    say "Removed $DATA and the links in $BIN."
+  else
+    say "Removed Strand from $DATA and the links in $BIN. Kept there: $(ls -A "$DATA" | tr '\n' ' ')"
+  fi
   say "Your config (~/.config/strand), state and cache are kept."
 }
 

@@ -1230,6 +1230,48 @@ bar B {
     assert_eq!(after(inputs[1], "click"), is(2, 1, 1));
 }
 
+/// (final-review) A press on the element an open popup hangs from is a
+/// click away from it, unless a click there writes its `open`: that
+/// handler decides then, a list row's `on activate` too.
+#[test]
+fn a_press_on_a_popups_own_element_closes_it_unless_a_click_there_decides() {
+    let src = r#"
+state a = true
+state b = true
+state c = true
+state d = true
+state gone = 0
+state n = 0
+bar B {
+  row { on secondary { a = true }; popup { open: <-> a; on dismiss { gone += 1 }; text "menu" } }
+  row { on click { n += 1 }; popup { open: <-> b; text "menu" } }
+  row { on click { c = !c }; popup { open: <-> c; text "calendar" } }
+  list { row { on activate { d = true }; popup { open: <-> d; text "submenu" } } }
+}
+"#;
+    let mut shell = boot(&[("t.strand", src)], |rt, host| {
+        screens(rt, host, &["DP-1"])
+    });
+    let popups = shell.scene.of_kind(NodeKind::Popup);
+    let anchors: Vec<_> = popups.iter().map(|p| shell.scene.parent(*p)).collect();
+    for ((popup, on), (state, stays)) in
+        popups
+            .iter()
+            .zip(anchors)
+            .zip([("a", false), ("b", false), ("c", true), ("d", true)])
+    {
+        shell.inst.press_away(*popup, on.unwrap()).unwrap();
+        shell.flush();
+        assert_eq!(
+            shell.inst.value_of("t", state).unwrap(),
+            Value::Bool(stays),
+            "{state}"
+        );
+    }
+    assert_eq!(shell.inst.value_of("t", "gone").unwrap(), Value::int(1));
+    assert_eq!(shell.inst.value_of("t", "n").unwrap(), Value::int(0));
+}
+
 /// Scroll arguments reach the handler's parameters: the bar's volume row
 /// (`on scroll(dy) { audio.sink.volume -= dy * 0.05 }`).
 #[test]

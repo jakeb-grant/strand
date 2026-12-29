@@ -359,6 +359,19 @@ impl StepKind {
     }
 }
 
+/// What follows the first word of `line`, a `"…"` or a plain one.
+fn after_word(line: &str) -> &str {
+    let b = line.as_bytes();
+    let mut j = 1;
+    if b.first() == Some(&b'"') {
+        while j < b.len() && b[j] != b'"' {
+            j += if b[j] == b'\\' { 2 } else { 1 };
+        }
+        return line.get(j + 1..).unwrap_or("");
+    }
+    line.split_once(char::is_whitespace).map_or("", |(_, r)| r)
+}
+
 /// A line's words: whitespace-separated, `"…"` kept whole (unquoted),
 /// `text("…")` kept whole (as written), a lone `#` ending the line.
 pub(crate) fn words(line: &str) -> Result<Vec<Word>, String> {
@@ -572,11 +585,8 @@ fn parse_line(text: &str) -> Result<Option<StepKind>, String> {
             let value = if w.len() == 3 && w[2].quoted {
                 w[2].text.clone()
             } else {
-                rest_of("set")
-                    .strip_prefix(path.as_str())
-                    .unwrap_or("")
-                    .trim()
-                    .to_string()
+                let rest = rest_of("set");
+                after_word(&rest).trim().to_string()
             };
             StepKind::Set { path, value }
         }

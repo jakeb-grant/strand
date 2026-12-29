@@ -382,7 +382,13 @@ fn jpeg_decode(
 
 /// A WebP decoded whole (no decoder can do less), refused from its
 /// header when that would pass [`FULL_FRAME_BYTES`].
-fn webp_boxes(r: impl BufRead + Seek) -> Result<Boxes, ImageError> {
+fn webp_boxes(mut r: impl BufRead + Seek) -> Result<Boxes, ImageError> {
+    let fits = strand_scene::webp::frames_fit(&mut r).and_then(|fits| r.rewind().map(|()| fits));
+    if !fits.map_err(|e| decode_err(e.to_string()))? {
+        return Err(decode_err(
+            "a WebP frame of another size than the file says",
+        ));
+    }
     let mut dec = image_webp::WebPDecoder::new(r).map_err(webp_err)?;
     let (w, h) = dec.dimensions();
     let (w64, h64) = (w as u64, h as u64);

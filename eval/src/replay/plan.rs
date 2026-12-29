@@ -334,6 +334,18 @@ fn quoted(text: &str) -> String {
     s
 }
 
+/// A recorded name (a field's path, an action's, a key's) as one word of a
+/// step line: as it is, or quoted where it would read as anything else (a
+/// dictionary's key with a space or a line break in it).
+fn word(name: &str) -> String {
+    let plain = |c: char| !c.is_whitespace() && !c.is_control() && c != '"' && c != '#';
+    if !name.is_empty() && name.chars().all(plain) && !name.starts_with("text(") {
+        name.to_string()
+    } else {
+        quoted(name)
+    }
+}
+
 /// A value as a `set` step's tail: a text quoted, a record or list as
 /// JSON, a scalar as written.
 fn set_value(v: &Json) -> String {
@@ -2287,7 +2299,12 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                     }
                 }
                 let phase = if r.u8(4) == 0 { "up" } else { "down" };
-                push(&mut timed, at, format!("key {name}{mods} {phase}"), 0);
+                push(
+                    &mut timed,
+                    at,
+                    format!("key {}{mods} {phase}", word(&name)),
+                    0,
+                );
                 events.push(Event {
                     kind: "input",
                     t: at,
@@ -2464,7 +2481,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                 } else {
                     set_value(after)
                 };
-                push(&mut timed, at, format!("set {name} {shown}"), 0);
+                push(&mut timed, at, format!("set {} {shown}", word(&name)), 0);
                 events.push(Event {
                     kind: "change",
                     t: at,
@@ -2490,7 +2507,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                     push(
                         &mut timed,
                         at,
-                        format!("set {name} {}", set_value(&after)),
+                        format!("set {} {}", word(&name), set_value(&after)),
                         0,
                     );
                     events.push(Event {
@@ -2521,7 +2538,12 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                         });
                         continue;
                     }
-                    push(&mut timed, at, format!("set {name} {}", compact(&whole)), 0);
+                    push(
+                        &mut timed,
+                        at,
+                        format!("set {} {}", word(&name), compact(&whole)),
+                        0,
+                    );
                     events.push(Event {
                         kind: "change",
                         t: at,
@@ -2567,7 +2589,7 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                     } else {
                         format!(" {}", words.join(" "))
                     };
-                    push(&mut timed, at, format!("emit {name}{tail}"), 0);
+                    push(&mut timed, at, format!("emit {}{tail}", word(&name)), 0);
                     events.push(Event {
                         kind: "change",
                         t: at,
@@ -2575,6 +2597,11 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                     });
                 }
             }
+            // A method's name is a word (`service.method`, `action name`);
+            // a bundle with another was not written by Strand.
+            kind::FETCH
+                if word(name.trim_start_matches("action "))
+                    != name.trim_start_matches("action ") => {}
             kind::FETCH => {
                 let step = match &v {
                     Some(j) if j.get("ok").is_some() => {
@@ -2630,8 +2657,8 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                 // outside the shell (a keybinding): replayed at its time,
                 // a held-back text as `x`s as long as it was.
                 let step = match (e.rec.u8(0), &v) {
-                    (request::TOGGLE, _) => format!("toggle {name}"),
-                    (_, Some(j)) => format!("set {name} {}", set_value(&unheld(j))),
+                    (request::TOGGLE, _) => format!("toggle {}", word(&name)),
+                    (_, Some(j)) => format!("set {} {}", word(&name), set_value(&unheld(j))),
                     (_, None) => continue,
                 };
                 push(&mut timed, at, step.clone(), 0);
@@ -2669,8 +2696,10 @@ pub fn plan(b: &Bundle, opts: &Options) -> Result<Plan, crate::Error> {
                         _ => String::new(),
                     };
                     let step = match action_failures.remove(&name) {
-                        Some(why) => format!("end action {name}{code} failed {}", quoted(&why)),
-                        None => format!("end action {name}{code}"),
+                        Some(why) => {
+                            format!("end action {}{code} failed {}", word(&name), quoted(&why))
+                        }
+                        None => format!("end action {}{code}", word(&name)),
                     };
                     push(&mut timed, at, step, 0);
                 }
@@ -3191,6 +3220,29 @@ mod tests {
         assert_eq!(got["a"][1], "x".repeat(4096));
         assert_eq!(got["b"], v["b"]);
         assert_eq!(stand_in(&json!({"~text": "?"}), 1), "x");
+    }
+
+    /// (final-review) A dictionary's key may hold spaces, quotes and line
+    /// breaks: its path stays one word of the step, and no step of its own.
+    #[test]
+    fn a_recorded_name_is_one_word_of_its_step() {
+        use crate::steps::{StepKind, parse};
+        assert_eq!(word("prefs.size"), "prefs.size");
+        for name in [
+            "prefs.walls.My \"big\" one",
+            "a.b\nclick 1 2",
+            "a.# b",
+            "a.\\",
+        ] {
+            let line = format!("set {} {{\"w\": 5, \"of\": \"a b\"}}", word(name));
+            let steps = parse(&line, 1).unwrap();
+            assert_eq!(steps.len(), 1, "{line}");
+            let StepKind::Set { path, value } = &steps[0].kind else {
+                panic!("{:?}", steps[0]);
+            };
+            assert_eq!(path, name);
+            assert_eq!(value, "{\"w\": 5, \"of\": \"a b\"}");
+        }
     }
 
     #[test]

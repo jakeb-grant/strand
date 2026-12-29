@@ -99,7 +99,7 @@ pub mod wm;
 pub use bus::{Bus, Buses};
 pub use client::{
     Change, Client, DynService, Observer, STOP_GRACE, ServiceDiagnostic, ServiceSnapshot, Services,
-    Tap, TapEvent, catch_refusals,
+    Tap, TapEvent, catch_refusals, services_lost,
 };
 pub use cx::{Cx, Envelope, Msg, Reply, Ticker, Write};
 pub use data::{

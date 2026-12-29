@@ -541,6 +541,12 @@ pub fn load(key: &ImageKey, theme: &IconTheme) -> Result<Decoded, ImageError> {
     load_with(key, theme, &mut Players::default())
 }
 
+/// Whether a player is the only thing that decodes `data`.
+fn only_played(data: &[u8]) -> bool {
+    use crate::media::animated::{Format, format};
+    matches!(format(data), Some(Format::Gif | Format::Webp))
+}
+
 /// [`load`], an animated image's frames streamed by `players`: a frame
 /// after the last one asked for decodes only the frames in between.
 pub fn load_with(
@@ -572,6 +578,9 @@ pub fn load_with(
     }) {
         Ok(p) => Some(p),
         Err(e) if data.is_none() => return Err(e),
+        // (final-review) Nothing below reads a GIF or a WebP: what is wrong
+        // with it, not "not a WebP".
+        Err(e) if data.as_ref().is_some_and(|d| only_played(d)) => return Err(e),
         Err(_) => None,
     };
     if let Some(p) = player {

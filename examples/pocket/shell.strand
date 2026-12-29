@@ -148,15 +148,16 @@ component Status(glyph: text, say: text = "", low: bool = false) {
 }
 
 // a tray icon. Its menu is the app's own, drawn as a popup, and a submenu as a popup of its row
+state menu_on = ""   // the monitor it was asked for on: each has the icons, one shows it
 component Tray(item: TrayItem) {
   state open = false
-  on change item.menu.opened { open = item.menu.opened }
+  on change item.menu.opened { open = item.menu.opened && menu_on == screen.name }
   row { width: 32; height: bar_h; justify: center; align: center; shrink: 0
     when hover { bg: $surface.hi }
     image item.icon { size: 16 }
-    on click { item.activate() }
-    on secondary { item.menu.open() }
-    popup { open: <-> open; margin: 0; on hide { item.menu.close() }; Entries item.menu.items { menu: item.menu } }
+    on click { menu_on = screen.name; if item.menu.opened { open = !open } else { item.activate() } }
+    on secondary { menu_on = screen.name; if item.menu.opened { open = true } else { item.menu.open() } }
+    popup { open: <-> open; margin: 0; on hide { if menu_on == screen.name { item.menu.close() } }; Entries item.menu.items { menu: item.menu } }
   }
 }
 component Entries(all: [TrayMenuItem], menu: TrayMenu) {

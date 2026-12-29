@@ -1910,6 +1910,26 @@ fn an_unplugged_pointer_leaves_what_it_was_over() {
     assert!(ok, "no leave: {:?}", mgr.state().host().input);
 }
 
+/// (final-review) An unplugged keyboard leaves the surface that had it: the
+/// compositor sends no leave, and the next keyboard may enter a window, so
+/// the panel went on as if it had the keys.
+#[test]
+fn an_unplugged_keyboard_leaves_the_surface_it_was_on() {
+    use strand_scene::InputEvent;
+    let (fake, mut mgr, id) = seated(false, true);
+    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+    let entered = InputEvent::KeyboardEnter { surface: id };
+    let on = |s: &strand_surface::State<TestHost>| s.host().input.contains(&entered);
+    assert!(mgr.dispatch_until(WAIT, on).unwrap());
+    let left = InputEvent::KeyboardLeave { surface: id };
+    assert!(!mgr.state().host().input.contains(&left));
+    fake.cmd(Cmd::UnplugKeyboard);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.host().input.contains(&left))
+        .unwrap();
+    assert!(ok, "no leave: {:?}", mgr.state().host().input);
+}
+
 /// Asks a token for `serial` on `id` and dispatches until it is answered.
 fn token(mgr: &mut SurfaceManager<TestHost>, id: SurfaceId, serial: u32) -> Option<String> {
     let got = std::rc::Rc::new(std::cell::RefCell::new(None));

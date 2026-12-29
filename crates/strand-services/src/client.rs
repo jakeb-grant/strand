@@ -43,7 +43,7 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -180,6 +180,17 @@ type Job = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = ()>>> + Send>;
 /// allocator's trim, `strand run`'s `TRIM_AFTER`).
 pub const BLOCKING_KEEP_ALIVE: Duration = Duration::from_millis(500);
 
+/// The services' thread ended by a panic of its own.
+static LOST: AtomicBool = AtomicBool::new(false);
+
+/// (final-review) Whether the thread the services share is gone though the
+/// shell did not end it. A service's own panic ends that service alone; with
+/// the thread, nothing answers any more, the password check included (the
+/// lock's guard asks, and shows its fallback).
+pub fn services_lost() -> bool {
+    LOST.load(Ordering::Acquire)
+}
+
 /// The shared tokio current-thread runtime and its thread.
 struct Shared {
     jobs: Option<mpsc::UnboundedSender<Job>>,
@@ -196,6 +207,14 @@ impl Shared {
         let thread = std::thread::Builder::new()
             .name("strand-services".into())
             .spawn(move || {
+                // Set unless this ends as it should.
+                struct Lost;
+                impl Drop for Lost {
+                    fn drop(&mut self) {
+                        LOST.store(true, Ordering::Release);
+                    }
+                }
+                let lost = Lost;
                 let local = tokio::task::LocalSet::new();
                 local.block_on(&rt, async move {
                     while let Some(job) = rx.recv().await {
@@ -218,6 +237,7 @@ impl Shared {
                 // on a hung disk) is waited for, bounded, then left: a
                 // plain drop would wait for it however long it takes.
                 rt.shutdown_timeout(JOIN_LIMIT);
+                std::mem::forget(lost);
             })?;
         Ok(Shared {
             jobs: Some(tx),
@@ -2806,6 +2826,24 @@ impl<S: Service> DynService for Client<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (final-review) A shared thread that ends as it should is not lost; one
+    /// a panic ends is.
+    #[test]
+    fn a_shared_thread_that_panics_is_lost() {
+        let end = |job: Option<Job>| {
+            let mut shared = Shared::start().unwrap();
+            if let Some(job) = job {
+                assert!(shared.spawn(job));
+            } else {
+                shared.jobs.take();
+            }
+            let _ = shared.thread.take().unwrap().join();
+            services_lost()
+        };
+        assert!(!end(None));
+        assert!(end(Some(Box::new(|| panic!("a job's own")))));
+    }
 
     /// (audit-runtime-bound) Blocking work still running on the shared
     /// runtime does not hold the shutdown longer than its bound.

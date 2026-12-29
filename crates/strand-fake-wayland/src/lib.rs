@@ -138,6 +138,8 @@ pub enum Cmd {
     /// (review) Every seat's pointer is unplugged: its capability goes, and
     /// no leave is sent.
     UnplugPointer,
+    /// (final-review) Every seat's keyboard is unplugged, likewise.
+    UnplugKeyboard,
     /// Sends `ext_background_effect_manager_v1.capabilities` with these
     /// flags (1: blur) to every bound manager.
     SetEffectCapabilities(u32),
@@ -629,6 +631,11 @@ impl Server {
             Cmd::UnplugPointer => {
                 for s in &self.seats {
                     s.capabilities(wl_seat::Capability::Keyboard);
+                }
+            }
+            Cmd::UnplugKeyboard => {
+                for s in &self.seats {
+                    s.capabilities(wl_seat::Capability::Pointer);
                 }
             }
             Cmd::RemoveWorkspace(name) => {

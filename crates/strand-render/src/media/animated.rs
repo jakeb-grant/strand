@@ -353,6 +353,15 @@ impl Player {
     /// A player for `data` in `format`: its timeline is read, nothing is
     /// decoded yet.
     pub fn new(data: Bytes, format: Format) -> Result<Self, ImageError> {
+        // (final-review) A lossy frame may say any size of its own, and is
+        // decoded at it before the sizes are compared.
+        if format == Format::Webp
+            && !strand_scene::webp::frames_fit(&mut Cursor::new(&data)).unwrap_or(false)
+        {
+            return Err(ImageError::Decode(
+                "a WebP frame of another size than the file says".into(),
+            ));
+        }
         let timeline = timeline(&data, format)?.map(Arc::new);
         let frames = timeline.as_ref().map_or(1, |t| t.delays.len() as u32);
         let mut p = Player {

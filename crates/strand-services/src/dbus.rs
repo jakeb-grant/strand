@@ -387,10 +387,13 @@ impl Daemon {
         })
     }
 
-    /// Add the signals `rule` matches, under `key` (replacing a
-    /// subscription of the same key).
+    /// Add the daemon's signals that `rule` matches, under `key` (replacing
+    /// a subscription of the same key). (final-review) The rule names the
+    /// daemon, so the bus sends no other program's.
     pub async fn subscribe(&mut self, key: &str, rule: MatchRule<'_>) -> zbus::Result<()> {
-        let stream = MessageStream::for_match_rule(rule.to_owned(), &self.conn, Some(256)).await?;
+        let rule = format!("{rule},sender='{}'", self.name);
+        let rule = MatchRule::try_from(rule.as_str())?.to_owned();
+        let stream = MessageStream::for_match_rule(rule, &self.conn, Some(256)).await?;
         self.unsubscribe(key);
         self.subscriptions.push((key.to_string(), stream));
         Ok(())
@@ -574,5 +577,66 @@ mod tests {
         assert_eq!(number(&p, "e"), None);
         assert_eq!(number(&p, "missing"), None);
         assert_eq!(boolean(&p, "e"), Some(true));
+    }
+
+    /// (final-review) The bus sends the daemon's signals and no other
+    /// program's: a flood of the same signal from another costs nothing
+    /// here.
+    #[test]
+    fn another_programs_signals_are_not_sent_to_us() {
+        let Some(bus) = crate::testing::PrivateBus::start() else {
+            return;
+        };
+        let address = bus.env()[0].1.clone();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let connect = || async {
+                zbus::connection::Builder::address(address.as_str())
+                    .unwrap()
+                    .build()
+                    .await
+                    .unwrap()
+            };
+            let (us, daemon, other) = (connect().await, connect().await, connect().await);
+            daemon.request_name("org.example.Daemon").await.unwrap();
+            let mut all = MessageStream::from(&us);
+            let mut d = Daemon::follow(&us, "org.example.Daemon", "/org/example")
+                .await
+                .unwrap();
+            let none = HashMap::<&str, zbus::zvariant::Value>::new();
+            for (from, iface) in [(&other, "a.Stranger"), (&daemon, "a.Daemon")] {
+                from.emit_signal(
+                    None::<BusName>,
+                    "/org/example/x",
+                    PROPERTIES,
+                    "PropertiesChanged",
+                    &(iface, &none, Vec::<&str>::new()),
+                )
+                .await
+                .unwrap();
+                // Sent in this order: the bus answered a call made after.
+                let _ = from.request_name("org.example.Done").await;
+                let _ = from.release_name("org.example.Done").await;
+            }
+            let Some(DaemonEvent::Signal(m)) = d.next().await else {
+                panic!("no signal");
+            };
+            assert!(d.from_owner(&m));
+            let stranger = other.unique_name().unwrap().as_str().to_owned();
+            loop {
+                let m = std::future::poll_fn(|cx| all.poll_next(cx))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let sender = m.header().sender().map(|s| s.to_string());
+                assert_ne!(sender.as_deref(), Some(stranger.as_str()), "{m:?}");
+                if d.from_owner(&m) {
+                    break;
+                }
+            }
+        });
     }
 }
