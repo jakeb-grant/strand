@@ -1321,10 +1321,24 @@ impl Vm {
 
     /// [`Vm::fallback_passwords`] with the fallback on `output`.
     fn fallback_passwords_on(&mut self, output: &str) {
-        self.keys.enter(WRONG);
-        self.until_locked(output, "the wrong password refused", true, |s| {
-            near(s.corner(), FALLBACK_BG) && near(s.field(), FIELD_REFUSED)
-        });
+        // A strand that came back to its lock makes the lock's surface anew
+        // as its config loads, and what is typed just then goes with the
+        // first one: typed again, as a person would (GitHub's lock VM, run
+        // 52485962151).
+        let refused = |s: &Shot| near(s.corner(), FALLBACK_BG) && near(s.field(), FIELD_REFUSED);
+        'typed: for _ in 0..3 {
+            self.keys.enter(WRONG);
+            let again = Instant::now() + Duration::from_secs(8);
+            while Instant::now() < again {
+                let shot = self.sway.shot(output);
+                assert!(shot.desktop_anywhere().is_none(), "unlocked by {WRONG}");
+                if refused(&shot) {
+                    break 'typed;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        self.until_locked(output, "the wrong password refused", true, refused);
         self.keys.enter(PASSWORD);
         self.until(output, "unlocked by the right password", Shot::desktop);
     }

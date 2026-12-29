@@ -135,6 +135,9 @@ pub enum Cmd {
     /// Removes seat `n`'s global (by the order they were offered), as a
     /// seat going away would.
     RemoveSeat(usize),
+    /// (review) Every seat's pointer is unplugged: its capability goes, and
+    /// no leave is sent.
+    UnplugPointer,
     /// Sends `ext_background_effect_manager_v1.capabilities` with these
     /// flags (1: blur) to every bound manager.
     SetEffectCapabilities(u32),
@@ -303,6 +306,8 @@ struct Server {
     wlr_requests: Arc<Mutex<Vec<String>>>,
     /// The seat globals, by index; `None` once removed.
     seat_globals: Vec<Option<GlobalId>>,
+    /// The `wl_seat`s bound ([`Cmd::UnplugPointer`]).
+    seats: Vec<wl_seat::WlSeat>,
     /// The surface side ([`SurfaceGlobals`]).
     surf: surfaces::Surfaces,
     /// Every client's shm buffer, by object (capture frames write them).
@@ -604,6 +609,11 @@ impl Server {
             Cmd::RemoveSeat(n) => {
                 if let Some(id) = self.seat_globals.get_mut(n).and_then(Option::take) {
                     dh.remove_global::<Server>(id);
+                }
+            }
+            Cmd::UnplugPointer => {
+                for s in &self.seats {
+                    s.capabilities(wl_seat::Capability::Keyboard);
                 }
             }
             Cmd::RemoveWorkspace(name) => {
@@ -971,6 +981,7 @@ impl GlobalDispatch<wl_seat::WlSeat, usize> for Server {
         init: &mut DataInit<'_, Self>,
     ) {
         let seat = init.init(resource, *n);
+        state.seats.push(seat.clone());
         let pointer = state.surf.globals.as_ref().is_some_and(|g| g.pointer);
         seat.capabilities(if pointer {
             wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer

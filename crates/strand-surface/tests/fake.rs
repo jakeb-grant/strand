@@ -1653,6 +1653,23 @@ fn click_panel(fake: &Fake, mgr: &mut SurfaceManager<TestHost>) -> u32 {
         .expect("a press serial")
 }
 
+/// (review) A mouse unplugged while it is over the panel leaves it: the
+/// compositor sends no leave for a pointer that is gone, and what was under
+/// it stayed hovered.
+#[test]
+fn an_unplugged_pointer_leaves_what_it_was_over() {
+    use strand_scene::InputEvent;
+    let (fake, mut mgr, id) = seated(false, true);
+    click_panel(&fake, &mut mgr);
+    let left = InputEvent::PointerLeave { surface: id };
+    assert!(!mgr.state().host().input.contains(&left));
+    fake.cmd(Cmd::UnplugPointer);
+    let ok = mgr
+        .dispatch_until(WAIT, |s| s.host().input.contains(&left))
+        .unwrap();
+    assert!(ok, "no leave: {:?}", mgr.state().host().input);
+}
+
 /// Asks a token for `serial` on `id` and dispatches until it is answered.
 fn token(mgr: &mut SurfaceManager<TestHost>, id: SurfaceId, serial: u32) -> Option<String> {
     let got = std::rc::Rc::new(std::cell::RefCell::new(None));

@@ -404,8 +404,19 @@ impl<H: SurfaceHost + 'static> SeatHandler for State<H> {
         capability: Capability,
     ) {
         if capability == Capability::Pointer {
+            // (review) The compositor owes no leave for a pointer that is
+            // gone: what it was over would stay hovered.
+            let on: Vec<_> = self
+                .pointers
+                .iter()
+                .filter(|p| p.seat == seat)
+                .filter_map(|p| p.on)
+                .collect();
             // Dropping a themed pointer releases it.
             self.pointers.retain(|p| p.seat != seat);
+            for surface in on {
+                self.send_input(InputEvent::PointerLeave { surface });
+            }
         }
         if capability == Capability::Keyboard {
             let gone: Vec<ObjectId> = self
