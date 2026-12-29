@@ -3,6 +3,10 @@
 
 enum Ask { nothing, restart, power_off, log_out }
 
+// Suspend asks for the lock, and sleeps once that has had a second to come up
+state sleeping = false
+on change sleeping after 1s { if sleeping { sleeping = false; session.suspend() } }
+
 component PowerPage {
   state ask = Ask.nothing
   state trouble = ""
@@ -12,7 +16,7 @@ component PowerPage {
     if ask == Ask.nothing {
       col { gap: 2
         Line "Lock" { glyph: "lock"; on click { control.open = false; session.lock() } }
-        if session.can_suspend { Line "Suspend" { glyph: "bedtime"; on click { control.open = false; session.suspend() } } }
+        if session.can_suspend { Line "Suspend" { glyph: "bedtime"; on click { control.open = false; sleeping = true; session.lock() } } }
         Line "Log out…" { glyph: "logout"; on click { ask = Ask.log_out } }
         if session.can_reboot { Line "Restart…" { glyph: "restart_alt"; on click { ask = Ask.restart } } }
         if session.can_power_off { Line "Power off…" { glyph: "power_settings_new"; on click { ask = Ask.power_off } } }

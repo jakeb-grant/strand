@@ -46,6 +46,7 @@ export state view: View = home
 export state query = ""
 state armed = ""                // the power command that needs one more Enter
 state lock_next = false         // Lock chosen: it locks once the launcher is off the screen
+state sleep_next = false        // Suspend chosen: it sleeps once the lock is up
 export state problem = ""              // the last thing that failed, shown in the hint row
 state asking = ""               // the Wi-Fi network whose password is being typed
 state secret = ""               // that password, only ever sent to the network
@@ -237,6 +238,7 @@ on change open after turn { if open { dropped = true } else { wide = false } }
 on change open after fold { if !open { shown = false } }
 // a click away or losing focus takes the surface at once
 on change shown { if !shown { open = false; if lock_next { lock_next = false; session.lock() } } }
+on change sleep_next after 1500ms { if sleep_next { sleep_next = false; session.suspend() } }
 
 on network.failed(ssid, error) {
   problem = (ssid != "" ? ssid + ": " : "") + error
@@ -985,7 +987,7 @@ component PowerRow(m: Match<Command>) {
       if m.item.id == "lock" { lock_next = true; open = false }
       else if !asks { armed = m.item.id }
       else {
-        if m.item.id == "suspend" { session.suspend() }
+        if m.item.id == "suspend" { lock_next = true; sleep_next = true }
         if m.item.id == "reboot" { session.reboot() }
         if m.item.id == "off" { session.power_off() }
         open = false

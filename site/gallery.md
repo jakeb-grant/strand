@@ -146,7 +146,7 @@ features the latest release does not have yet. If
 `strand check strand/examples/island` reports errors, install the newest
 build from [the edge channel](start/install.md#releases-and-edge).
 
-To keep a shell, copy its folder to `~/.config/strand`. Strand loads every
+To keep a shell, copy what is in its folder to `~/.config/strand`. Strand loads every
 `.strand` file in that folder as one shell, so move any config you already
 have there somewhere else first. [Running a shell](start/running.md) shows
 how to start it with your session and bind its keys.
