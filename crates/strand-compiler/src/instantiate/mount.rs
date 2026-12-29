@@ -845,15 +845,14 @@ impl Ctx {
                 // Same path and a codec that reads the same: the handle
                 // is kept and told the new default.
                 (Some(p), true) => {
-                    p.path() == path && start.is_some() && {
-                        from.as_ref().is_some_and(|from| {
-                            let cur = sig.get_untracked(rt).unwrap_or(Value::Null);
-                            crate::vm::value::translate(&cur, &from.types, &prog.types)
-                                .is_some_and(|(_, changed)| !changed)
-                                && crate::vm::value::translate(&default, &prog.types, &from.types)
-                                    .is_some_and(|(_, changed)| !changed)
-                        })
-                    }
+                    // (review) By the types, not by the value it has now:
+                    // the codec stays with the handle, and an empty list
+                    // says nothing of what is put in it later.
+                    p.path() == path
+                        && start.is_some()
+                        && from
+                            .as_ref()
+                            .is_some_and(|from| prog.types.same_layout_of(&from.types, &info.ty))
                 }
                 _ => false,
             };

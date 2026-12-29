@@ -40,6 +40,8 @@ fn script(user: &str) -> Vec<(&'static str, &'static str)> {
         "alice" => vec![("info", "Welcome, alice"), ("secret", "Password: ")],
         "bob" => vec![("visible", "Token: "), ("secret", "Password: ")],
         "erin" => vec![("visible", "Code: ")],
+        "fred" => vec![("info", "Place your finger"), ("secret", "Password: ")],
+        "gina" => vec![("info", "The system is going down.")],
         _ => vec![("secret", "Password: ")],
     }
 }
@@ -170,6 +172,12 @@ fn serve(mut s: UnixStream, log: &Mutex<Vec<Value>>, hold_start: &AtomicBool) {
                 Some(c) => {
                     let (kind, text) = script(&c.user)[c.step];
                     let ok = match kind {
+                        // pam_nologin: told, then refused.
+                        "info" if text.contains("going down") => false,
+                        "info" if text.contains("finger") => {
+                            std::thread::sleep(Duration::from_millis(400));
+                            true
+                        }
                         "info" | "error" => req["response"].is_null(),
                         _ => req["response"].as_str() == Some(right(text)),
                     };
@@ -497,6 +505,51 @@ fn an_answer_typed_early_answers_a_secret_first_question() {
         ]
     );
     assert!(w.state().prompt.is_empty() && !w.state().failed);
+    w.services.shutdown();
+}
+
+/// (review) A password typed while PAM waits for a finger answers the
+/// question that follows; it was dropped, and had to be typed again.
+#[test]
+fn an_answer_typed_while_pam_waits_for_a_finger_is_kept() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let g = FakeGreetd::start();
+    let w = World::start(Some(g.path.clone()));
+    w.until("connected", |w| w.state().available);
+    w.act("login", &[text("fred")]);
+    w.until("the finger", |w| w.state().message == "Place your finger");
+    w.act("submit", &[text("right")]);
+    w.until("answered", |_| g.seen().len() == 3);
+    w.settle();
+    assert_eq!(
+        g.seen()[2],
+        json!({"type": "post_auth_message_response", "response": "right"})
+    );
+    assert!(w.state().prompt.is_empty() && !w.state().failed);
+    w.services.shutdown();
+}
+
+/// (review) A user PAM refuses without a question is asked again after a
+/// while, not as fast as greetd answers.
+#[test]
+fn a_refusal_without_a_question_is_not_tried_again_at_once() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let g = FakeGreetd::start();
+    let w = World::start(Some(g.path.clone()));
+    w.until("connected", |w| w.state().available);
+    w.act("login", &[text("gina")]);
+    let creates = || g.types().iter().filter(|t| *t == "create_session").count();
+    w.until("refused", |w| w.state().failed);
+    let refused = std::time::Instant::now();
+    assert_eq!(w.state().message, "The system is going down.");
+    w.until("asked again", |_| creates() == 2);
+    assert!(refused.elapsed() > Duration::from_secs(2));
+    // Another login does not wait for it.
+    w.until("refused again", |_| g.types().len() == 6);
+    let at = std::time::Instant::now();
+    w.act("login", &[text("dave")]);
+    w.until("asked", |w| w.state().prompt == "Password: ");
+    assert!(at.elapsed() < Duration::from_secs(2));
     w.services.shutdown();
 }
 

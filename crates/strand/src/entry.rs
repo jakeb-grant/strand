@@ -304,10 +304,9 @@ pub fn main() -> ExitCode {
         let color = std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
         let style = if color { Style::Color } else { Style::Plain };
         // (review) These read a config that may be a stranger's.
-        strand_core::limits::hold(if args[0] == "fmt" {
-            "strand fmt"
-        } else {
-            "strand check"
+        strand_core::limits::hold(match args[0].as_str() {
+            "fmt" => "strand fmt",
+            _ => "strand check",
         });
         let _work = strand_core::limits::working();
         let (text, ok) = tool(&args[1..], style);
@@ -319,6 +318,11 @@ pub fn main() -> ExitCode {
         };
     }
     if let Some(command) = args.first().and_then(|a| one_shot(a)) {
+        // (review) It reads a config that may be a stranger's too.
+        let _work = (args[0] == "compositor-rules").then(|| {
+            strand_core::limits::hold("strand compositor-rules");
+            strand_core::limits::working()
+        });
         return match command(&args[1..]) {
             Ok(text) => print_out(&text),
             Err(e) => {

@@ -2063,7 +2063,11 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   (decisions.md m6-w2-surface, 2026-10-14)
 - **Events go to the innermost node with a handler** for them.
   `propagate()` in a handler passes the event on to the next enclosing
-  handler.
+  handler. A click on an `input`, or on a `slider` or `segmented` whose
+  `value` is two-way, is its own: it runs the control's own `on click` if
+  there is one, never that of an element around it, and does not activate
+  the `list` row it is in (a reply field in a notification's card does not
+  open the notification).
 - **`nav: id`** on an `input` routes arrow keys to the list with that
   `id`; Return activates the selected row (`on activate`). It names the
   list as it is once each change is done: one that mounts later (in an
@@ -3157,7 +3161,7 @@ new program with the running one.
   text (beyond either the oldest closes as expired), `popups` at most
   100 (one more ends the oldest there, kept in `all`), and the history
   file about 16 MiB (one past 17 MiB is not read). What a sender sends is
-  cut as it arrives, at a character boundary: a body to 64 KiB, a
+  cut as it arrives, at a character boundary: a body to 8 KiB, a
   summary and app name to 1 KiB, the icon and text hints to 1 KiB, each
   action's label to 256 bytes, and the buttons to 16; an action whose
   key is longer than 256 bytes is left out, since its key is what the

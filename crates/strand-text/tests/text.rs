@@ -308,7 +308,7 @@ fn worker_skips_cancelled_requests() {
     for k in 2..20 {
         w.request(request(k, "12:59", 13.0, Scale::ONE)).unwrap();
         if k < 19 {
-            w.cancel(TextKey(k)).unwrap();
+            w.cancel(TextKey(k));
         }
     }
     let mut got = Vec::new();
@@ -603,4 +603,29 @@ fn caret_stops_follow_the_advances() {
     let l = e.layout(&request(2, "héllo", 13.0, Scale::ONE));
     let bytes: Vec<u32> = l.carets.iter().map(|c| c.byte).collect();
     assert_eq!(bytes, [0, 1, 3, 4, 5, 6]);
+}
+
+/// (review) A line's caret stops are its characters' once, however many
+/// spans cut it: each span used to add the whole line's again, so a
+/// notification of many small links took gigabytes.
+#[test]
+fn caret_stops_do_not_repeat_for_spans() {
+    let mut e = TextEngine::new(config());
+    let plain = e.layout(&request(1, "one two three", 13.0, Scale::ONE));
+    let text = "one two three".to_string();
+    let mut r = request(2, &text, 13.0, Scale::ONE);
+    r.style.spans = vec![
+        TextSpan {
+            range: 4..7,
+            underline: true,
+            ..TextSpan::default()
+        },
+        TextSpan {
+            range: 8..9,
+            underline: true,
+            ..TextSpan::default()
+        },
+    ];
+    let l = e.layout(&r);
+    assert_eq!(l.carets, plain.carets);
 }

@@ -135,16 +135,17 @@ pub fn readable(text: &str, path: &Path) -> Result<(), Error> {
 /// `${XDG_CACHE_HOME:-~/.cache}/strand-eval/scenarios/local/`. Both are
 /// local places: a scenario there may name the bundle.
 pub fn local_dir() -> PathBuf {
-    checkout()
-        .map(|c| c.join("eval"))
-        .unwrap_or_else(|| {
-            crate::scenario::cache_root(
-                std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
-                std::env::var_os("HOME").map(PathBuf::from),
-            )
-        })
-        .join("scenarios")
-        .join("local")
+    root_dir().join("scenarios").join("local")
+}
+
+/// The `eval/` a replay works in: the [`checkout`]'s, else the cache's.
+fn root_dir() -> PathBuf {
+    checkout().map(|c| c.join("eval")).unwrap_or_else(|| {
+        crate::scenario::cache_root(
+            std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
+            std::env::var_os("HOME").map(PathBuf::from),
+        )
+    })
 }
 
 /// (review) The strand checkout a replay works in, as
@@ -250,7 +251,8 @@ pub fn replay(
     let checked = crate::check_with(
         &sc,
         &run_opts,
-        crate::refs::for_scenario(&sc, &crate::refs::dir(), false),
+        // (review) Never those of the current folder (see [`checkout`]).
+        crate::refs::for_scenario(&sc, &root_dir().join("refs"), false),
     )?;
     let fid = fidelity::compare(&b, &plan, &checked.run);
     let mut verdict = drawn::compare(&b, &plan, &checked.run);

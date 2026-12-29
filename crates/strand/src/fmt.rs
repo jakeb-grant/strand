@@ -10,6 +10,7 @@
 //! `MOVED_TO` (design.md, "Watch directories, not files").
 
 use std::fmt::Write as _;
+use std::fs::{File, OpenOptions, Permissions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -176,15 +177,17 @@ fn fmt_file(path: &Path, check: bool, style: Style) -> Result<bool, String> {
         return Ok(false);
     }
     if !check {
-        write_replacing(path, &out).map_err(|e| format!("error: {name}: cannot write: {e}\n"))?;
+        write_replacing(path, &src, &out)
+            .map_err(|e| format!("error: {name}: cannot write: {e}\n"))?;
     }
     Ok(true)
 }
 
 /// Writes `text` to the file `path` resolves to, through a temporary file
 /// renamed over it: a symlink stays a link, permissions are kept, and a
-/// reader never sees half a file.
-fn write_replacing(path: &Path, text: &str) -> std::io::Result<()> {
+/// reader never sees half a file. (review) Not when it no longer holds `src`:
+/// an editor saved it meanwhile.
+fn write_replacing(path: &Path, src: &str, text: &str) -> std::io::Result<()> {
     let target = std::fs::canonicalize(path)?;
     let dir = target
         .parent()
@@ -193,19 +196,43 @@ fn write_replacing(path: &Path, text: &str) -> std::io::Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let tmp = dir.join(format!(".{file_name}.strand-fmt-{}", std::process::id()));
     let perms = std::fs::metadata(&target)?.permissions();
+    let (tmp, mut f) = temp_beside(dir, &file_name, perms)?;
     let result = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
-        std::fs::set_permissions(&tmp, perms)?;
+        if std::fs::read(&target)? != src.as_bytes() {
+            return Err(std::io::Error::other(
+                "it was saved while it was being formatted, run it again",
+            ));
+        }
         std::fs::rename(&tmp, &target)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+/// (review) A new file beside `name` in `dir`, with the mode `perms`. Never one
+/// that is there: the folder may be a stranger's, and hold a link under the
+/// name this process would take, to a file of the user's.
+fn temp_beside(dir: &Path, name: &str, perms: Permissions) -> std::io::Result<(PathBuf, File)> {
+    let mut n = 0;
+    loop {
+        let tmp = dir.join(format!(".{name}.strand-fmt-{}-{n}", std::process::id()));
+        match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(f) => {
+                if let Err(e) = f.set_permissions(perms) {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(e);
+                }
+                return Ok((tmp, f));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 64 => n += 1,
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -249,6 +276,50 @@ mod tests {
 
     fn args(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// (review) A file saved while it is being formatted keeps the save.
+    #[test]
+    fn a_file_saved_meanwhile_is_not_written_over() {
+        let t = TempDir::new();
+        let bar = t.write("bar.strand", "saved since\n");
+        let e = write_replacing(&bar, MESSY, TIDY).unwrap_err();
+        assert!(e.to_string().contains("run it again"), "{e}");
+        assert_eq!(t.read("bar.strand"), "saved since\n");
+        assert_eq!(std::fs::read_dir(&t.0).unwrap().count(), 1);
+    }
+
+    /// (review) A folder somebody sent holds links under the names the
+    /// formatter's own file may take: what they lead to is left alone, and
+    /// the config is formatted as a file of its own.
+    #[test]
+    fn a_link_under_the_temporary_name_is_not_written_through() {
+        let t = TempDir::new();
+        let mine = t.write("mine/.bashrc", "precious\n");
+        let bar = t.write("cfg/bar.strand", MESSY);
+        let pid = std::process::id();
+        let links = |to: &Path| {
+            for tail in ["", "-0", "-1", "-2"] {
+                let name = format!("cfg/.bar.strand.strand-fmt-{pid}{tail}");
+                std::os::unix::fs::symlink(to, t.0.join(name)).unwrap();
+            }
+        };
+        links(&mine);
+        let (text, ok) = run(&args(&[bar.to_str().unwrap()]), Style::Plain);
+        assert!(ok, "{text}");
+        assert_eq!(t.read("mine/.bashrc"), "precious\n");
+        assert_eq!(t.read("cfg/bar.strand"), TIDY);
+        assert!(std::fs::symlink_metadata(&bar).unwrap().is_file());
+        // Every name taken: said, and nothing written.
+        std::fs::write(&bar, MESSY).unwrap();
+        for n in 3..=64 {
+            let name = format!("cfg/.bar.strand.strand-fmt-{pid}-{n}");
+            std::os::unix::fs::symlink(&mine, t.0.join(name)).unwrap();
+        }
+        let (text, ok) = run(&args(&[bar.to_str().unwrap()]), Style::Plain);
+        assert!(!ok && text.contains("cannot write"), "{text}");
+        assert_eq!(t.read("cfg/bar.strand"), MESSY);
+        assert_eq!(t.read("mine/.bashrc"), "precious\n");
     }
 
     #[test]

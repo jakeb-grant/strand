@@ -100,12 +100,13 @@ pub const KEPT: usize = 1000;
 /// `for p in notifications.popups { … }` in `on notifications.received`).
 pub const SHOWN: usize = 100;
 
-/// The most bytes of a `body` kept: what the text engine shapes
-/// (strand-text `MAX_TEXT_BYTES`). Like the other caps below, a bound on
+/// The most bytes of a `body` kept: over a thousand words ((review) it was
+/// the 64 KiB the text engine shapes, and a hundred popups of that length
+/// took gigabytes to draw). Like the other caps below, a bound on
 /// what one bus peer may make the shell hold (design.md: limits against
 /// input that would grow memory without end stay), applied as a
 /// notification arrives and cut at a char boundary.
-pub const MAX_BODY: usize = 64 * 1024;
+pub const MAX_BODY: usize = 8 * 1024;
 /// The most bytes of a `summary` and of an app name kept.
 pub const MAX_TEXT: usize = 1024;
 /// The most bytes of `app_icon` and of a string hint (`category`,
@@ -125,10 +126,12 @@ pub const KEPT_BYTES: usize = 16 << 20;
 /// written by [`history_text`], which keeps it under [`KEPT_BYTES`]).
 const HISTORY_FILE_MAX: u64 = (KEPT_BYTES as u64) + (1 << 20);
 
-/// [`clipped`], in place.
+/// [`clipped`], in place ((review) giving back what it cut: a text of 100
+/// MB cut to 64 KB held the 100).
 fn clip(mut s: String, max: usize) -> String {
     let cut = clipped(&s, max).len();
     s.truncate(cut);
+    s.shrink_to_fit();
     s
 }
 
@@ -159,6 +162,12 @@ fn over_kept(all: &[Notification]) -> usize {
     }
     over
 }
+
+/// (review) The bytes of notifications that may wait to be shown: while
+/// more do (a program sends faster than the shell draws), `Notify` is
+/// answered with an error. The bus hands a program's calls over however
+/// far behind the shell is, so what waits here is the shell's memory.
+pub const WAITING_BYTES: usize = 16 << 20;
 
 /// How many `image-data` pictures may wait to be written: beyond it a
 /// new notification's picture is left out.
@@ -324,7 +333,9 @@ pub struct Notification {
     pub id: i64,
     pub app: NotificationApp,
     pub summary: String,
-    pub body: String,
+    /// Shared: the lists are copied at each change, and the longest text
+    /// with them otherwise.
+    pub body: Arc<str>,
     pub image: Option<String>,
     pub urgency: Urgency,
     pub timeout: Option<Duration>,
@@ -338,21 +349,30 @@ pub struct Notification {
     pub can_activate: bool,
 }
 
+/// The notification an action is of. (review) By its id alone: a config
+/// that answers each arrival with an action on every popup showing queued
+/// a copy of a notification with each.
+#[derive(crate::Data, Clone, Copy, Debug, PartialEq)]
+#[data(name = "Notification", key = id)]
+pub struct NotificationId {
+    pub id: i64,
+}
+
 /// `notifications`' actions.
 #[derive(Call, Debug)]
 pub enum NotificationsAction {
     /// `notifications.clear()`.
     Clear,
     /// `n.expire()`.
-    Expire { item: Notification },
+    Expire { item: NotificationId },
     /// `n.dismiss()`.
-    Dismiss { item: Notification },
+    Dismiss { item: NotificationId },
     /// `n.activate()`.
-    Activate { item: Notification },
+    Activate { item: NotificationId },
     /// `a.invoke()`.
     Invoke { item: NotificationAction },
     /// (services-round) `n.reply(text)`.
-    Reply { item: Notification, text: String },
+    Reply { item: NotificationId, text: String },
 }
 
 /// See the module docs.
@@ -462,8 +482,26 @@ struct Arrival {
 /// From the bus to the service body.
 #[derive(Debug)]
 enum FromBus {
-    Notify(Box<Arrival>),
+    Notify(Box<Arrival>, Waiting),
     Close(u32),
+}
+
+/// (review) A notification's share of [`WAITING_BYTES`], given back when
+/// this goes.
+#[derive(Debug)]
+struct Waiting(Arc<AtomicUsize>, usize);
+
+impl Waiting {
+    fn new(all: &Arc<AtomicUsize>, bytes: usize) -> Self {
+        all.fetch_add(bytes, Ordering::AcqRel);
+        Waiting(all.clone(), bytes)
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.0.fetch_sub(self.1, Ordering::AcqRel);
+    }
 }
 
 /// The hints a sender names a popup of its own to replace by, without
@@ -535,6 +573,8 @@ struct Server {
     tx: mpsc::UnboundedSender<FromBus>,
     /// Pictures queued for the body, not written yet.
     images: Arc<AtomicUsize>,
+    /// The bytes of those queued for the body ([`WAITING_BYTES`]).
+    waiting: Arc<AtomicUsize>,
 }
 
 /// A hint's text.
@@ -670,7 +710,7 @@ impl Server {
                     icon,
                 },
                 summary: clip(summary, MAX_TEXT),
-                body: clip(body, MAX_BODY),
+                body: clipped(&body, MAX_BODY).into(),
                 image: match &image {
                     Image::Path(p) => Some(p.clone()),
                     _ => None,
@@ -717,6 +757,11 @@ impl Server {
         #[zbus(header)] header: zbus::message::Header<'_>,
     ) -> zbus::fdo::Result<u32> {
         let stopped = || zbus::fdo::Error::Failed("the notification server is stopping".into());
+        if self.waiting.load(Ordering::Acquire) >= WAITING_BYTES {
+            return Err(zbus::fdo::Error::LimitsExceeded(
+                "too many notifications wait to be shown".into(),
+            ));
+        }
         let a = self
             .arrival(
                 app_name,
@@ -749,7 +794,8 @@ impl Server {
             }
         }
         let from = a.sender.clone();
-        if self.tx.send(FromBus::Notify(Box::new(a))).is_err() {
+        let waiting = Waiting::new(&self.waiting, text_bytes(&a.n) + size_of::<Arrival>());
+        if (self.tx.send(FromBus::Notify(Box::new(a), waiting))).is_err() {
             // The body is gone: no id is handed out for a notification
             // nobody shows.
             if let Ok(mut ids) = self.ids.lock() {
@@ -947,6 +993,7 @@ impl Notifications {
                     ids: ids.clone(),
                     tx,
                     images: images.clone(),
+                    waiting: Arc::default(),
                 },
             )
             .await?;
@@ -1029,7 +1076,9 @@ impl Notifications {
             ids: ids.clone(),
         };
         loop {
-            cx.room().await;
+            // Only what the bus sends waits for the shell: its own actions
+            // (a click on `dismiss()`) are taken meanwhile.
+            let room = cx.room_for(cx.state().all.iter().map(text_bytes).sum());
             // `all` changed: saved a moment after the last change.
             let mut touched = false;
             tokio::select! {
@@ -1042,13 +1091,13 @@ impl Notifications {
                 () = conn.closed() => {
                     return Err(ServiceError("the session bus went away".into()));
                 }
-                m = rx.recv() => {
+                m = async { room.await; rx.recv().await } => {
                     touched = true;
                     let Some(m) = m else {
                         return Err(ServiceError("the notification server stopped".into()));
                     };
                     match m {
-                        FromBus::Notify(a) => {
+                        FromBus::Notify(a, _waiting) => {
                             let Arrival { mut n, image, mut replaces, resident, default, transient, sender: from } = *a;
                             // It replaced one the body closed meanwhile: a
                             // new notification under that id, open again
@@ -1391,7 +1440,7 @@ fn history_text(all: &[Notification], transient: &HashSet<i64>, ours: &HashSet<i
             app_name: n.app.name.clone(),
             app_icon: n.app.icon.clone(),
             summary: n.summary.clone(),
-            body: n.body.clone(),
+            body: n.body.to_string(),
             image: n.image.clone().filter(|_| !ours.contains(&n.id)),
             urgency: match n.urgency {
                 Urgency::Low => "low",
@@ -1483,7 +1532,7 @@ fn restore(text: &str, exists: impl Fn(&Path) -> bool) -> Result<Vec<Notificatio
                 icon: clip(s.app_icon, MAX_HINT),
             },
             summary: clip(s.summary, MAX_TEXT),
-            body: clip(s.body, MAX_BODY),
+            body: clipped(&s.body, MAX_BODY).into(),
             image: s.image.map(|i| clip(i, MAX_HINT)).and_then(picture),
             urgency: match s.urgency.as_str() {
                 "low" => Urgency::Low,
@@ -1957,6 +2006,56 @@ async fn invoked(conn: &zbus::Connection, to: &str, id: i64, key: &str, token: O
 mod tests {
     use super::*;
 
+    /// (review) A flood of texts: once [`WAITING_BYTES`] wait for the body,
+    /// `Notify` is an error, until the body has taken some; and a text cut
+    /// to its bound holds no more than it.
+    #[tokio::test]
+    async fn texts_waiting_to_be_shown_are_bounded() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let server = Server {
+            ids: Arc::default(),
+            tx,
+            images: Arc::default(),
+            waiting: Arc::default(),
+        };
+        let call = zbus::message::Message::method_call(PATH, "Notify")
+            .unwrap()
+            .build(&())
+            .unwrap();
+        let send = |body: String| {
+            let (app, icon, summary) = ("app".into(), String::new(), "s".into());
+            let hints = Hints::new(HashMap::new(), HashMap::new());
+            server.notify(
+                app,
+                0,
+                icon,
+                summary,
+                body,
+                vec![],
+                hints,
+                -1,
+                call.header(),
+            )
+        };
+        let mut sent = 0;
+        while send("x".repeat(4 * MAX_BODY)).await.is_ok() {
+            sent += 1;
+            assert!(sent < 10_000, "no bound");
+        }
+        assert_eq!(
+            sent,
+            WAITING_BYTES / (MAX_BODY + 4 + size_of::<Arrival>()) + 1
+        );
+        assert_eq!(server.ids.lock().unwrap().live.len(), sent);
+        let Some(FromBus::Notify(a, waiting)) = rx.recv().await else {
+            panic!("nothing waits");
+        };
+        assert_eq!(a.n.body.len(), MAX_BODY);
+        assert!(clip("x".repeat(1 << 20), MAX_TEXT).capacity() <= 2 * MAX_TEXT);
+        drop(waiting);
+        send("x".into()).await.unwrap();
+    }
+
     /// A flood of pictures: once [`IMAGES_QUEUED`] wait to be written,
     /// a new notification arrives without its picture (or with its
     /// `image-path`), and the count of those waiting stays bounded.
@@ -1967,6 +2066,7 @@ mod tests {
             ids: Arc::default(),
             tx,
             images: Arc::new(AtomicUsize::new(0)),
+            waiting: Arc::default(),
         };
         let pixels = || {
             let d: ImageData = (1, 1, 4, true, 8, 4, vec![1, 2, 3, 4]);
@@ -2035,6 +2135,7 @@ mod tests {
             ids: Arc::default(),
             tx,
             images: Arc::new(AtomicUsize::new(0)),
+            waiting: Arc::default(),
         };
         // Three-byte chars, so no cap falls on a char boundary.
         let big = |bytes: usize| "€".repeat(bytes / 3 + 1);
@@ -2097,7 +2198,7 @@ mod tests {
             .unwrap()
             .n;
         assert_eq!((n.app.name.as_str(), n.summary.as_str()), ("Mail", "s"));
-        assert_eq!(n.body, "b");
+        assert_eq!(&*n.body, "b");
         assert_eq!(n.actions.len(), 1);
     }
 
@@ -2106,8 +2207,17 @@ mod tests {
     /// the remembered history is at most that much JSON.
     #[test]
     fn the_kept_history_is_bounded_in_bytes() {
+        let button = NotificationAction {
+            id: "x".repeat(MAX_ACTION_TEXT),
+            label: "x".repeat(MAX_ACTION_TEXT),
+            notification: 0,
+        };
+        let hint = Some("x".repeat(MAX_HINT));
         let large = |id: i64| Notification {
-            body: "\u{1}".repeat(MAX_BODY),
+            body: "\u{1}".repeat(MAX_BODY).into(),
+            actions: vec![button.clone(); MAX_ACTIONS],
+            category: hint.clone(),
+            desktop_entry: hint.clone(),
             ..sent(id, &format!("n{id}"), None)
         };
         let all: Vec<Notification> = (1..=KEPT as i64).map(large).collect();
@@ -2585,6 +2695,7 @@ mod tests {
             ids: Arc::default(),
             tx,
             images: Arc::new(AtomicUsize::new(0)),
+            waiting: Arc::default(),
         };
         let arrive = |hints: HashMap<String, OwnedValue>| {
             let hints = Hints::new(hints, HashMap::new());

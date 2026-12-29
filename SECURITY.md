@@ -190,11 +190,11 @@ They can still cause three things:
   service's state at that moment (window titles, notification texts,
   network and device names, the host name and addresses, and what your
   own services and actions printed), the picture files your config
-  draws and a recording of your recent input. The recording counts
-  typed characters and does not keep them, and nothing is recorded
-  while a lock, an admin password dialog or a login screen shows. The
-  pictures show each surface as it was, with any text then in an
-  ordinary field. A surface with a password field on it, or that shows
+  draws (those in an open clipboard history among them) and a recording
+  of your recent input. The recording counts typed characters and does
+  not keep them, and nothing is recorded while a lock, an admin password
+  dialog or a login screen shows. The pictures show each surface as it
+  was, with any text then in an ordinary field. A surface with a password field on it, or that shows
   what one holds, is not pictured. Read a report before you attach it
   to a public issue.
 - A report redacts typed text and not what a config makes of it. A

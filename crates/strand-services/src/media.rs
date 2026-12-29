@@ -1478,6 +1478,10 @@ fn art_file(kept: &mut Kept, url: Option<String>, now: Instant, fetch: bool) -> 
     None
 }
 
+/// (review) The most players followed at once: one connection may own any
+/// number of names, and each change looks at every player.
+pub const PLAYERS: usize = 64;
+
 /// A player appeared (or restarted): follow it and read it whole.
 fn arrived(
     conn: &zbus::Connection,
@@ -1486,6 +1490,10 @@ fn arrived(
     name: String,
     owner: String,
 ) {
+    if players.by_name.len() >= PLAYERS && !players.by_name.contains_key(&name) {
+        log::debug!("media: {name} is one player too many");
+        return;
+    }
     let p = Player {
         owner: owner.clone(),
         root_asked: 1,

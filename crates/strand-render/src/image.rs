@@ -81,8 +81,8 @@ const MAX_SOURCE_PIXELS: usize = MAX_DECODE_BYTES / 4;
 const MAX_WHOLE_JPEG: u64 = 512 << 20;
 
 /// Largest source reduced as it is decoded (a non-interlaced PNG), in
-/// pixels: only one row is held at full resolution, and the reduced
-/// pixels are held to [`MAX_SOURCE_PIXELS`] like a full decode.
+/// pixels: only one row is held at full resolution, and it and the
+/// reduced pixels are held to [`MAX_SOURCE_PIXELS`] like a full decode.
 const MAX_STREAMED_PIXELS: usize = 1 << 30;
 
 /// Largest drawn size of one image, pixels per side.
@@ -710,7 +710,8 @@ fn decode_png(data: &[u8], want: (u32, u32), fit: Fit) -> Result<Raster, ImageEr
         }
         return Ok(Raster::new(w, h, rgba));
     }
-    if pixels > MAX_STREAMED_PIXELS {
+    // (review) A row is held whole, so it is as bounded as a full decode.
+    if pixels > MAX_STREAMED_PIXELS || sw as usize > MAX_SOURCE_PIXELS {
         return Err(ImageError::TooLarge);
     }
     // Cover keeps only the window the box shows: whole blocks each side
@@ -2659,6 +2660,21 @@ mod tests {
             decode_png(&thin_png(8200, 8200), (4100, 4100), Fit::Cover),
             Err(ImageError::TooLarge)
         ));
+    }
+
+    /// (review) One row is held at full resolution, so its width is bounded
+    /// too: a picture of 130 KB and one row 2^30 pixels wide took
+    /// gigabytes. Refused from its header, before a row is read.
+    #[test]
+    fn a_very_wide_png_is_refused() {
+        let wide = MAX_SOURCE_PIXELS as u32 + 1;
+        for fit in [Fit::Contain, Fit::Fill] {
+            assert!(matches!(
+                decode_png(&thin_png(wide, 1), (36, 36), fit),
+                Err(ImageError::TooLarge)
+            ));
+        }
+        assert!(decode_png(&thin_png(200_000, 1), (36, 36), Fit::Contain).is_ok());
     }
 
     /// (audit-png-bound) A photo drawn cover in a box of another aspect

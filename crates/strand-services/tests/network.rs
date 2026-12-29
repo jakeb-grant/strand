@@ -752,6 +752,55 @@ fn enterprise_networks_join_only_through_a_saved_profile() {
     s.shutdown();
 }
 
+/// (review) An open network nearer than the real one, under its name: the
+/// list says the name is secured, and a password joins the one it is for.
+#[test]
+fn an_open_twin_does_not_stand_in_the_way() {
+    use zbus::zvariant::OwnedObjectPath;
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let conn = connect(&tokio, &bus.address);
+    let Some(_nm) = DbusMock::start(&bus, "networkmanager", true, None, NM) else {
+        return;
+    };
+    let (dev, _) = wifi_home(&tokio, &conn);
+    add_ap_at(&tokio, &conn, &dev, "Mock_A", "Cafe", 95, 2412, 0);
+    let real = add_ap_at(&tokio, &conn, &dev, "Mock_B", "Cafe", 40, 2437, 0x100);
+    add_ap_at(&tokio, &conn, &dev, "Mock_C", "Cafe", 90, 2462, 0);
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    let failures = failures_of(&b);
+    b.network.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+    b.network.acquire_field(field("access_points"));
+    until(&rt, &s, "the access points", || names(&b, &rt).len() == 2);
+    let points = b.network.cells().access_points.get_untracked(&rt).unwrap();
+    let cafe = points.items().iter().find(|(_, a)| a.ssid == "Cafe");
+    let cafe = cafe.unwrap().1.clone();
+    assert!(cafe.secure, "{cafe:?}");
+    b.network
+        .dynamic()
+        .action(
+            &rt,
+            "connect_with",
+            Some(&cafe.to_data()),
+            &[Data::Text("hunter22".into())],
+            Default::default(),
+        )
+        .unwrap();
+    until(&rt, &s, "the join", || {
+        !failures.lock().unwrap().is_empty()
+            || !mock_calls(&tokio, &conn, NM, ROOT, "AddAndActivateConnection").is_empty()
+    });
+    assert_eq!(*failures.lock().unwrap(), []);
+    let calls = mock_calls(&tokio, &conn, NM, ROOT, "AddAndActivateConnection");
+    let ap: OwnedObjectPath = calls[0][2].try_clone().unwrap().try_into().unwrap();
+    assert_eq!(ap.as_str(), real);
+    s.shutdown();
+}
+
 /// (m6-services, services-r3-3) A key retyped for a saved shared-key WEP
 /// network is saved into its profile's security section, which keeps
 /// what else it said: its `auth-alg` and transmit key (the key written at

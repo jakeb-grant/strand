@@ -1,9 +1,9 @@
 //! The text worker thread: requests in, layouts out, over channels.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Duration;
 use strand_scene::time::Instant;
@@ -144,14 +144,24 @@ impl std::fmt::Display for TextError {
 impl std::error::Error for TextError {}
 
 enum Msg {
-    Layout(Box<TextRequest>),
-    /// The requester no longer wants this key: skip it if still queued.
-    Cancel(TextKey),
+    /// The request of this key, if it still waits ([`Waiting`]).
+    Layout(TextKey),
     /// No output uses this scale any more: free its atlas.
     DropScale(Scale),
     /// The installed fonts changed: a fresh engine, and a reset layout
     /// (key 0) telling the receiver every layout and page is stale.
     ReloadFonts,
+}
+
+/// (review) The requests not started yet. A cancelled one leaves at once:
+/// one that stayed queued until the worker came to it held its text, and
+/// a program changing long texts faster than they are shaped filled the
+/// memory with them.
+type Waiting = Arc<Mutex<HashMap<TextKey, TextRequest>>>;
+
+/// [`Waiting`], also after a panic elsewhere (nothing panics holding it).
+fn locked(w: &Waiting) -> MutexGuard<'_, HashMap<TextKey, TextRequest>> {
+    w.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Called on the worker thread after each layout is sent, so the render
@@ -163,6 +173,7 @@ pub type Waker = Box<dyn Fn() + Send + 'static>;
 /// [`crate::MAX_TEXT_BYTES`]); queued requests are discarded.
 pub struct TextWorker {
     requests: Option<Sender<Msg>>,
+    waiting: Waiting,
     layouts: Receiver<TextLayout>,
     thread: Option<JoinHandle<()>>,
     /// The waker, shared with other workers of the render loop (images).
@@ -172,15 +183,6 @@ pub struct TextWorker {
 impl std::fmt::Debug for TextWorker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TextWorker").finish_non_exhaustive()
-    }
-}
-
-fn enqueue(m: Msg, queue: &mut VecDeque<Msg>, cancelled: &mut HashSet<TextKey>) {
-    match m {
-        Msg::Cancel(k) => {
-            cancelled.insert(k);
-        }
-        m => queue.push_back(m),
     }
 }
 
@@ -196,69 +198,48 @@ impl TextWorker {
         let waker = shared.clone();
         let (req_tx, req_rx) = mpsc::channel::<Msg>();
         let (out_tx, out_rx) = mpsc::channel::<TextLayout>();
+        let waiting = Waiting::default();
+        let asked = waiting.clone();
         let thread = std::thread::Builder::new()
             .name("strand-text".into())
             .spawn(move || {
                 let mut engine = TextEngine::new(config.clone());
-                let mut queue: VecDeque<Msg> = VecDeque::new();
-                // Keys cancelled while their request is still queued.
-                let mut cancelled: HashSet<TextKey> = HashSet::new();
                 let mut gate = HookGate::default();
                 loop {
-                    if queue.is_empty() {
-                        // Whatever arrived while the last request was
-                        // being shaped is the same burst: drain it before
-                        // calling the worker idle.
-                        loop {
-                            match req_rx.try_recv() {
-                                Ok(m) => enqueue(m, &mut queue, &mut cancelled),
-                                Err(TryRecvError::Empty) => break,
-                                Err(TryRecvError::Disconnected) => return,
-                            }
-                        }
-                    }
-                    if queue.is_empty() {
-                        // A cancel always follows its request on the
-                        // channel, so with nothing queued every
-                        // remembered cancel is for a finished request.
-                        cancelled.clear();
-                        let wait = IDLE_HOOK
-                            .get()
-                            .and_then(|hook| gate.drained(Instant::now(), hook));
-                        let next = match wait {
-                            None => req_rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                            Some(d) => req_rx.recv_timeout(d),
-                        };
-                        match next {
-                            Ok(m) => enqueue(m, &mut queue, &mut cancelled),
-                            // Quiet: the owed hook, then block.
-                            Err(RecvTimeoutError::Timeout) => {
-                                if let Some(hook) = IDLE_HOOK.get() {
-                                    gate.quiet(Instant::now(), hook);
+                    // Whatever arrived while the last request was being
+                    // shaped is the same burst: taken before calling the
+                    // worker idle.
+                    let msg = match req_rx.try_recv() {
+                        Ok(m) => m,
+                        Err(TryRecvError::Disconnected) => return,
+                        Err(TryRecvError::Empty) => {
+                            let wait = IDLE_HOOK
+                                .get()
+                                .and_then(|hook| gate.drained(Instant::now(), hook));
+                            let next = match wait {
+                                None => req_rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                                Some(d) => req_rx.recv_timeout(d),
+                            };
+                            match next {
+                                Ok(m) => m,
+                                // Quiet: the owed hook, then block.
+                                Err(RecvTimeoutError::Timeout) => {
+                                    if let Some(hook) = IDLE_HOOK.get() {
+                                        gate.quiet(Instant::now(), hook);
+                                    }
+                                    continue;
                                 }
-                                continue;
+                                Err(RecvTimeoutError::Disconnected) => return,
                             }
-                            Err(RecvTimeoutError::Disconnected) => return,
                         }
-                    }
-                    // Fold in whatever arrived meanwhile before each
-                    // request, so a cancel sent while a long batch is
-                    // being shaped still skips the superseded ones.
-                    // A closed channel means the handle was dropped: stop
-                    // without shaping the rest of the queue.
-                    loop {
-                        match req_rx.try_recv() {
-                            Ok(m) => enqueue(m, &mut queue, &mut cancelled),
-                            Err(TryRecvError::Empty) => break,
-                            Err(TryRecvError::Disconnected) => return,
-                        }
-                    }
-                    let Some(msg) = queue.pop_front() else {
-                        continue;
                     };
                     gate.worked();
                     let req = match msg {
-                        Msg::Layout(req) if !cancelled.remove(&req.key) => req,
+                        // Gone: cancelled, or the handle was dropped.
+                        Msg::Layout(key) => match locked(&asked).remove(&key) {
+                            Some(req) => req,
+                            None => continue,
+                        },
                         Msg::DropScale(s) => {
                             engine.drop_scale(s);
                             continue;
@@ -278,7 +259,6 @@ impl TextWorker {
                             }
                             continue;
                         }
-                        _ => continue,
                     };
                     let layout = match catch_unwind(AssertUnwindSafe(|| engine.layout(&req))) {
                         Ok(l) => l,
@@ -305,6 +285,7 @@ impl TextWorker {
             .map_err(TextError::Spawn)?;
         Ok(Self {
             requests: Some(req_tx),
+            waiting,
             layouts: out_rx,
             thread: Some(thread),
             waker: shared,
@@ -325,13 +306,16 @@ impl TextWorker {
 
     /// Queues a request. Never blocks.
     pub fn request(&self, req: TextRequest) -> Result<(), TextError> {
-        self.send(Msg::Layout(Box::new(req)))
+        let key = req.key;
+        locked(&self.waiting).insert(key, req);
+        self.send(Msg::Layout(key))
+            .inspect_err(|_| self.cancel(key))
     }
 
     /// Withdraws a queued request: if the worker has not started it, it is
     /// skipped and no layout is sent for `key`. Never blocks.
-    pub fn cancel(&self, key: TextKey) -> Result<(), TextError> {
-        self.send(Msg::Cancel(key))
+    pub fn cancel(&self, key: TextKey) {
+        locked(&self.waiting).remove(&key);
     }
 
     /// Frees the atlas for `scale`. Requests sent afterwards rasterise and
@@ -384,7 +368,9 @@ impl TextWorker {
 
 impl Drop for TextWorker {
     fn drop(&mut self) {
-        // Closing the request channel ends the worker loop.
+        // Closing the request channel ends the worker loop, past the
+        // requests that waited.
+        locked(&self.waiting).clear();
         self.requests.take();
         if let Some(t) = self.thread.take() {
             let _ = t.join();
@@ -398,6 +384,32 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    /// (review) A cancelled request frees its text at once, not when the
+    /// worker comes to it.
+    #[test]
+    fn a_cancelled_request_holds_nothing() {
+        let w = TextWorker::spawn(FontConfig::default()).unwrap();
+        for k in 0..100 {
+            let style = crate::TextStyle::default();
+            let req = TextRequest {
+                key: TextKey(k),
+                text: "long ".repeat(10_000),
+                style,
+                max_width: Some(300.0),
+                scale: Scale::ONE,
+            };
+            w.request(req).unwrap();
+            if k > 0 {
+                w.cancel(TextKey(k - 1));
+            }
+            assert!(locked(&w.waiting).len() <= 1);
+        }
+        // The one still wanted is shaped.
+        let last = std::iter::from_fn(|| w.recv_timeout(Duration::from_secs(30)).unwrap())
+            .find(|l| l.key == TextKey(99));
+        assert!(last.is_some_and(|l| l.glyphs().count() > 0));
     }
 
     /// A stream of drains (keystrokes 100 ms apart for 20 s) runs the

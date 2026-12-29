@@ -315,10 +315,16 @@ impl TextEngine {
             baseline.get_or_insert(line.metrics().baseline / s);
             // Caret stops: each cluster's start, then the line's end.
             let mut end: Option<(u32, f32)> = None;
+            // (review) A span cuts a run into glyph runs, each of which
+            // names the whole run: read once, at the first.
+            let mut read = None;
             for item in line.items() {
                 let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
                     continue;
                 };
+                if read.replace(glyph_run.run().index()) == Some(glyph_run.run().index()) {
+                    continue;
+                }
                 let mut x = glyph_run.offset();
                 for c in glyph_run.run().visual_clusters() {
                     let r = c.text_range();

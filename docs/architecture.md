@@ -651,7 +651,10 @@ name them.
   most and wakes the loop for the rest; logic pumps nothing while more
   than 32 diffs wait for main (`run/drawn.rs`, `Live::drawn`); and a
   service that takes what programs send awaits `Cx::room` before the
-  next, which waits while more than 64 of its updates are not applied.
+  next, which waits while more than 64 of its updates are not applied
+  (fewer for one whose updates are large, `Cx::room_for`). The bus hands
+  `Notify` calls over all the same, so past 16 MiB of them waiting a call
+  is answered with an error.
   Input, requests and frames go on meanwhile.
 
 **`strand-compiler` `Instance` inspection** (read-only, never read by
@@ -2327,10 +2330,10 @@ Contracts render relies on:
   a page a live layout draws from), and `atlas_pages` (the scale's live
   pages, so the mirror drops trimmed ones). Page generations are unique
   per process.
-- The request channel also carries, in order, `cancel(key)` (skip a
-  still-queued request) and `drop_scale(scale)` (free a scale's atlas;
-  render drops its mirror pages at the same time). The worker drains
-  its queue and folds in cancels before shaping.
+- The request channel also carries, in order, `drop_scale(scale)` (free
+  a scale's atlas; render drops its mirror pages at the same time). The
+  requests themselves wait in a map beside it, so `cancel(key)` frees one
+  that has not started at once, its text with it.
 - A panicking request does not kill the worker: it starts a fresh engine
   and answers with a layout whose `is_reset()` is true, on which render
   drops its mirror and every layout and re-requests. `reload_fonts()`
@@ -2524,7 +2527,8 @@ Interface (main thread; `SurfaceManager<H>` owns the calloop
   (`State::set_popup_cause`, from `SceneDiff::press`) is the seat's last
   press and within `GRAB_WINDOW` (500 ms), never under a non-grabbing
   parent popup, never for `trigger: hover` or a tooltip
-  (`Stats::grabs`). Only a grabbing popup dismisses other grabbing
+  (`Stats::grabs`). One made again for a new size (`xdg_wm_base` below 3)
+  grabs again with the press it had, at any age. Only a grabbing popup dismisses other grabbing
   chains, makes its layer surface `exclusive`
   (`State::holds_keyboard_for_popup`) and takes the keys (with
   `KeyboardEnter`/`KeyboardLeave` as focus moves). `popup_done` is sent

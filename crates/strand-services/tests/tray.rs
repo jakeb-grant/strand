@@ -689,6 +689,53 @@ impl OtherWatcher {
     }
 }
 
+/// (review) What programs register is bounded: each item more tells every
+/// host the whole list, so 512 names of 16 KB took gigabytes.
+#[test]
+fn so_many_items_and_no_long_names_are_registered() {
+    let Some(bus) = strand_services::testing::PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    b.tray.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+    assert!(bus.wait_for_name(WATCHER, Duration::from_secs(5)));
+    let conn = connect(&tokio, &bus.address);
+    let register = |name: String| {
+        tokio
+            .block_on(conn.call_method(
+                Some(WATCHER),
+                WATCHER_PATH,
+                Some(WATCHER),
+                "RegisterStatusNotifierItem",
+                &(name,),
+            ))
+            .unwrap();
+    };
+    let listed = || -> Vec<String> {
+        let reply = tokio
+            .block_on(conn.call_method(
+                Some(WATCHER),
+                WATCHER_PATH,
+                Some("org.freedesktop.DBus.Properties"),
+                "Get",
+                &(WATCHER, "RegisteredStatusNotifierItems"),
+            ))
+            .unwrap();
+        let v: OwnedValue = reply.body().deserialize().unwrap();
+        v.try_into().unwrap()
+    };
+    register(format!("/{}", "a".repeat(2_000)));
+    assert_eq!(listed(), Vec::<String>::new(), "named too long");
+    for i in 0..200 {
+        register(format!("/item{i}"));
+    }
+    assert!(listed().len() <= 128, "{} listed", listed().len());
+    s.shutdown();
+}
+
 #[test]
 fn the_tray_hosts_for_the_sessions_watcher() {
     let Some(bus) = strand_services::testing::PrivateBus::start() else {

@@ -766,6 +766,10 @@ impl Nm {
                     .entry(name)
                     .and_modify(|e| {
                         e.active |= ap.active;
+                        // (review) Anyone near can put up an open network
+                        // of any name: the one with a key is the one shown
+                        // and joined ([`connect`]).
+                        e.secure |= ap.secure;
                         if ap.strength > e.strength {
                             e.strength = ap.strength;
                         }
@@ -2533,7 +2537,10 @@ fn fingerprint(password: Option<&str>) -> u64 {
     h.finish()
 }
 
-/// Join the network named `ssid`: its strongest access point, with a
+/// Join the network named `ssid`: its strongest access point ((review) of
+/// those secured, unless the connection saved for it is an open one and no
+/// password is given: an open one put up under the same name is stronger
+/// when it is nearer, and stood in the way of the real one), with a
 /// saved connection for that name if there is one (given `password`, it
 /// is saved in it first), else a new one. The active connection
 /// NetworkManager made for it. Runs as a task of its own (every call
@@ -2549,7 +2556,12 @@ async fn connect(
     use zbus::zvariant::ObjectPath;
     // The devices' access point lists and the access points read now:
     // outside a scan neither is followed (the menu may just have closed).
-    let mut best: Option<(String, String, Props, f64)> = None;
+    let saved = saved_connection(conn, name).await?;
+    let open = password.is_none()
+        && saved
+            .as_ref()
+            .is_some_and(|(_, s)| !s.contains_key("802-11-wireless-security"));
+    let mut best: Option<(String, String, Props, (bool, f64))> = None;
     for dev in &known.devices {
         let listed = match dbus::get(conn, NM, dev, WIRELESS, "AccessPoints").await {
             Ok(v) => v.try_into().map(dbus::paths).unwrap_or_default(),
@@ -2568,7 +2580,7 @@ async fn connect(
             if ssid(&p).as_deref() != Some(name) {
                 continue;
             }
-            let s = strength(&p);
+            let s = ((kind(&p) == Kind::Open) == open, strength(&p));
             if best.as_ref().is_none_or(|b| s > b.3) {
                 best = Some((dev.clone(), ap, p, s));
             }
@@ -2580,7 +2592,6 @@ async fn connect(
     let kind = kind(&ap_props);
     let dev = ObjectPath::try_from(dev.as_str())?;
     let ap = ObjectPath::try_from(ap.as_str())?;
-    let saved = saved_connection(conn, name).await?;
     if let Some(why) = refusal(name, kind, saved.is_some(), password.is_some()) {
         return Err(zbus::Error::Failure(why));
     }

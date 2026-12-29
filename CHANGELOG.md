@@ -46,6 +46,10 @@ Keys and focus:
   `on click`.
 - One press of Return is one `on activate` on an `input` and a `list`. A
   held Return no longer repeats.
+- A click in an `input`, or on a `slider` or `segmented` whose `value` is
+  two-way, no longer runs the `on click` of the element around it, nor
+  activates the `list` row it is in. For both, give the control
+  `on click { propagate() }`.
 - `apps.search` has no operators: `!`, `^`, `$` and `'` are plain
   characters.
 
@@ -263,6 +267,18 @@ Tools:
 - Suspend in the Desktop and Island examples locks the screen first.
 - Strand ends within ten seconds of being told to when the config is on a
   network folder that has gone.
+- A setting changed at the moment another program saves the same file no
+  longer empties the file or drops the other program's change.
+- On sway 1.9 and older, Escape or a click on a window closes a popup.
+  Most stayed open, tray menus among them.
+- Editing an `enum` or a `type` while Strand runs no longer loses values
+  saved with `persist`: a variant or field you had just added was saved
+  as nothing until a restart.
+- A Wi-Fi password joins the secured network when an open one of the same
+  name is nearer (NetworkManager).
+- On the login screen, a password typed while a fingerprint is awaited is
+  used, and an account the system refuses without asking anything is
+  tried every three seconds and no longer without a pause.
 - The launcher shows an app installed into an applications folder that
   was not there when Strand started.
 - What was under the pointer no longer stays hovered when the mouse is
@@ -337,10 +353,17 @@ Tools:
   media player's names and texts up to 16 KB. A menu without an end or
   an icon name of thousands of dashes could make the shell hold more
   than half a gigabyte.
-- A program that sends thousands of notifications at once, or a media
-  player that never stops changing its title, no longer freezes the
-  shell or fills its memory. `notifications.popups` holds at most 100,
-  and `notifications.all` the rest.
+- `strand fmt` no longer writes through a link that a config folder from
+  someone else holds beside the file, which could overwrite any file of
+  yours.
+- One notification with thousands of short links or underlines in it no
+  longer ends the shell.
+- A program that sends thousands of notifications at once, registers
+  hundreds of tray items or opens hundreds of media players, or a player
+  that never stops changing its title, no longer freezes the shell or
+  fills its memory. `notifications.popups` holds at most 100, and
+  `notifications.all` the rest. A notification's `body` holds at most
+  8 KB, down from 64 KB.
 - On the login screen, a click on an error of the greeter's config no
   longer opens an editor.
 - A PipeWire node with malformed volume properties, or an error message

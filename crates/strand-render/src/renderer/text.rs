@@ -27,8 +27,7 @@ impl TextBackend {
     /// Withdraws a request that is no longer wanted.
     pub(super) fn cancel(&self, key: TextKey) {
         if let TextBackend::Worker(w) = self {
-            // A gone worker has nothing queued.
-            let _ = w.cancel(key);
+            w.cancel(key);
         }
     }
 

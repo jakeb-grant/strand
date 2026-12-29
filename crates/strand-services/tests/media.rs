@@ -1600,6 +1600,46 @@ impl serde::Serialize for Meta<'_> {
     }
 }
 
+/// (review) One program may own any number of player names: `media`
+/// follows so many, and one that restarts among them is followed again.
+#[test]
+fn so_many_players_are_followed() {
+    let Some(bus) = strand_services::testing::PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let (conn, _) = player(&tokio, &bus.address, "a0", "Playing", "First", 0);
+    let own = |name: String| tokio.block_on(conn.request_name(name)).unwrap();
+    for i in 1..50 {
+        own(format!("{}a{i}", media::PREFIX));
+    }
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    b.media.acquire(&rt);
+    b.media.acquire_field(
+        media::Media::FIELDS
+            .iter()
+            .position(|f| f.name == "players")
+            .unwrap(),
+    );
+    let count = || {
+        let m = b.media.cells().snapshot(&rt);
+        m.map_or(0, |m| m.players.len())
+    };
+    until(&rt, &s, "those there at the start", || count() == 50);
+    for i in 50..100 {
+        own(format!("{}a{i}", media::PREFIX));
+    }
+    until(&rt, &s, "as many as are followed", || {
+        count() == media::PLAYERS
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    s.pump(&rt);
+    assert_eq!(count(), media::PLAYERS);
+    assert_eq!(media::PLAYERS, 64);
+    s.shutdown();
+}
+
 /// (review) What a player sends is held to what `media` reads: bytes in
 /// its metadata cost no `Value` each (sixty times their size, on the
 /// thread every service shares), and a property nobody reads is not kept,

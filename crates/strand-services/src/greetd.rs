@@ -327,9 +327,18 @@ enum Out {
 enum Sent {
     Create,
     Answer,
+    /// (review) A text of PAM's acknowledged ([`Out::Answer`] of `None`):
+    /// nobody answered anything.
+    Ack,
     Start,
     Cancel,
 }
+
+/// (review) How long a user is not asked again after PAM refused them
+/// without a question ("The system is going down", an account locked for a
+/// while): it would refuse them again at once, and each try starts a session
+/// worker of greetd's.
+const AGAIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The login's progress.
 #[derive(Default)]
@@ -339,6 +348,8 @@ struct Flow {
     /// answer is not shown.
     stale: bool,
     outbox: VecDeque<Out>,
+    /// (review) A `Create` in `outbox` waits until then ([`AGAIN`]).
+    again_at: Option<tokio::time::Instant>,
     /// greetd waits on a question.
     asking: bool,
     /// An answer sent before greetd asked: it answers the first question
@@ -352,6 +363,8 @@ struct Flow {
     configuring: bool,
     /// The user being logged in, asked again after a refused answer.
     user: String,
+    /// (review) Something was answered since this login's `Create`.
+    answered: bool,
     /// (public-release review) The last `login` or `cancel` that arrived
     /// while `start_session` was in flight. greetd may already have
     /// scheduled the session, which no request takes back, so that
@@ -367,10 +380,28 @@ impl Flow {
             || self.outbox.iter().any(|o| matches!(o, Out::Create(_)))
     }
 
+    /// (review) PAM told the user something and goes on, or waits for a
+    /// finger or a key: its next question is still to come.
+    fn told(&self) -> bool {
+        (self.inflight == Some(Sent::Ack) && !self.stale)
+            || self.outbox.iter().any(|o| matches!(o, Out::Answer(None)))
+    }
+
+    /// The next request to send now, if any.
+    fn next(&mut self) -> Option<Out> {
+        if self.inflight.is_some()
+            || (self.again_at.is_some() && matches!(self.outbox.front(), Some(Out::Create(_))))
+        {
+            return None;
+        }
+        self.outbox.pop_front()
+    }
+
     /// Drops the login under way (its answers wiped), queueing greetd's
     /// cancel when it has one.
     fn drop_login(&mut self) {
         self.outbox.clear();
+        self.again_at = None;
         self.held_answer = None;
         self.held_start = None;
         self.asking = false;
@@ -469,9 +500,7 @@ impl Greetd {
         let mut flow = Flow::default();
         loop {
             // Send the next request when none is in flight.
-            if flow.inflight.is_none()
-                && let Some(out) = flow.outbox.pop_front()
-            {
+            if let Some(out) = flow.next() {
                 let (frame, sent) = match &out {
                     Out::Create(user) => (
                         proto::encode(&Request::CreateSession { username: user }),
@@ -481,7 +510,7 @@ impl Greetd {
                         proto::encode(&Request::PostAuthMessageResponse {
                             response: a.as_ref(),
                         }),
-                        Sent::Answer,
+                        if a.is_some() { Sent::Answer } else { Sent::Ack },
                     ),
                     Out::Start(cmd) => {
                         let words: Vec<String> = cmd.iter().map(|w| proto::shell_word(w)).collect();
@@ -494,8 +523,10 @@ impl Greetd {
                 };
                 // The answer is wiped here, its frame when sent.
                 drop(out);
-                if sent == Sent::Create {
-                    flow.configuring = true;
+                match sent {
+                    Sent::Create => (flow.configuring, flow.answered) = (true, false),
+                    Sent::Answer => flow.answered = true,
+                    _ => {}
                 }
                 w.write_all(&frame)
                     .await
@@ -504,7 +535,14 @@ impl Greetd {
                 flow.inflight = Some(sent);
                 continue;
             }
+            let again = flow.again_at;
             tokio::select! {
+                () = async {
+                    match again {
+                        Some(t) => tokio::time::sleep_until(t).await,
+                        None => std::future::pending().await,
+                    }
+                } => flow.again_at = None,
                 got = responses.recv() => {
                     let got = got.unwrap_or_else(|| Err("greetd's socket closed".into()));
                     let response = got.map_err(ServiceError)?;
@@ -610,12 +648,15 @@ fn answered(cx: &mut Cx<Greetd>, flow: &mut Flow, config: &GreetdConfig, r: Resp
                 // cancelled, so the next login starts afresh.
                 flow.outbox.push_back(Out::Cancel);
                 // A refused answer: the same user is asked again, as the
-                // lock asks again (`failed` stays until the next answer).
-                if sent == Sent::Answer
+                // lock asks again (`failed` stays until the next answer);
+                // refused with no question asked, after a while.
+                if matches!(sent, Sent::Answer | Sent::Ack)
                     && error_type == proto::ErrorType::AuthError
                     && !flow.user.is_empty()
                 {
                     flow.outbox.push_back(Out::Create(flow.user.clone()));
+                    flow.again_at = (sent == Sent::Ack && !flow.answered)
+                        .then(|| tokio::time::Instant::now() + AGAIN);
                 }
             }
             cx.update(|s| {
@@ -721,8 +762,9 @@ fn act(cx: &mut Cx<Greetd>, flow: &mut Flow, a: GreetdAction) -> bool {
                     s.error.clear();
                 });
             }
-            // Typed before greetd asked: it answers the first question.
-            if flow.logging_in() && flow.held_answer.is_none() {
+            // Typed before greetd asked: it answers the first question,
+            // (review) also while PAM waits for a finger before it asks.
+            if (flow.logging_in() || flow.told()) && flow.held_answer.is_none() {
                 flow.held_answer = Some(answer);
                 return cx.update(|s| s.busy = true);
             }

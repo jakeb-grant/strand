@@ -7,6 +7,7 @@
 //! builtin [`Schema`](crate::schema::Schema) and the user's declarations,
 //! and [`Ty`] refers to them by id.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
@@ -238,7 +239,7 @@ impl TypeTable {
     /// service items: `Window`, `App`); any other record is data when every
     /// field is.
     pub fn is_data(&self, ty: &Ty) -> bool {
-        self.data_walk(ty, true, &mut Walk::default())
+        self.data_walk(ty, true, &mut HashSet::new())
     }
 
     /// True if values of this type can identify the items of a `for`
@@ -246,7 +247,7 @@ impl TypeTable {
     /// opaque values and fonts compare, functions and pending loads do
     /// not.
     pub fn is_comparable(&self, ty: &Ty) -> bool {
-        self.data_walk(ty, false, &mut Walk::default())
+        self.data_walk(ty, false, &mut HashSet::new())
     }
 
     /// True if values of this type can key a dictionary (`[K: V]`):
@@ -261,7 +262,11 @@ impl TypeTable {
         )
     }
 
-    fn data_walk(&self, ty: &Ty, stored: bool, seen: &mut Walk) -> bool {
+    /// `seen`: the records met so far, those being walked among them (a
+    /// recursive type, `type Node { kids: [Node] }`): the walk under way
+    /// decides, and one walked already was `true`, since a `false` ends
+    /// the whole walk. So a type reached by many paths costs one walk.
+    fn data_walk(&self, ty: &Ty, stored: bool, seen: &mut HashSet<RecordId>) -> bool {
         match ty {
             Ty::Error | Ty::Null | Ty::Enum(_) => true,
             Ty::Prim(p) => {
@@ -272,11 +277,7 @@ impl TypeTable {
                     )
             }
             Ty::Record(r) => {
-                if seen.path.contains(r) || seen.done.contains(r) {
-                    // A recursive type (`type Node { kids: [Node] }`):
-                    // the fields already being walked decide. A record
-                    // already walked to `true` is not walked again, so a
-                    // type reached by many paths costs one walk.
+                if !seen.insert(*r) {
                     return true;
                 }
                 let rec = self.record(*r);
@@ -287,17 +288,11 @@ impl TypeTable {
                 {
                     return false;
                 }
-                seen.path.push(*r);
-                let ok = rec
-                    .fields
-                    .iter()
-                    .all(|f| self.data_walk(&f.ty, stored, seen));
-                seen.path.pop();
-                // Only `true` is kept: a `false` ends the whole walk.
-                if ok {
-                    seen.done.insert(*r);
-                }
-                ok
+                crate::check::grow(|| {
+                    rec.fields
+                        .iter()
+                        .all(|f| self.data_walk(&f.ty, stored, seen))
+                })
             }
             Ty::List(t, _) | Ty::Optional(t) => self.data_walk(t, stored, seen),
             Ty::Dict(k, v) => self.data_walk(k, stored, seen) && self.data_walk(v, stored, seen),
@@ -306,14 +301,6 @@ impl TypeTable {
             Ty::Any | Ty::Unit | Ty::EnumType(_) | Ty::Async(_) | Ty::Fn(_) | Ty::Union(_) => false,
         }
     }
-}
-
-/// The records of one [`TypeTable::data_walk`]: those on the path being
-/// walked, and those already walked to `true`.
-#[derive(Default)]
-struct Walk {
-    path: Vec<RecordId>,
-    done: std::collections::HashSet<RecordId>,
 }
 
 /// A function or method signature.
@@ -511,7 +498,24 @@ pub struct EnumDef {
     pub home: Option<Home>,
 }
 
+impl RecordDef {
+    /// One name, file, key and list of fields (names, types and order).
+    fn same_layout(&self, b: &RecordDef) -> bool {
+        let field = |(a, b): (&FieldDef, &FieldDef)| a.name == b.name && a.ty == b.ty;
+        self.name == b.name
+            && self.home == b.home
+            && self.key == b.key
+            && self.fields.len() == b.fields.len()
+            && self.fields.iter().zip(&b.fields).all(field)
+    }
+}
+
 impl EnumDef {
+    /// One name, file and list of variants.
+    fn same_layout(&self, b: &EnumDef) -> bool {
+        self.name == b.name && self.home == b.home && self.variants == b.variants
+    }
+
     pub fn variant(&self, name: &str) -> Option<u32> {
         self.variants
             .iter()
@@ -558,21 +562,43 @@ impl TypeTable {
     /// differ so cannot hand a kept handler's tasks over: they run the old
     /// program's bytecode and table against the new program's values.
     pub fn same_layout(&self, other: &TypeTable) -> bool {
-        let field = |a: &FieldDef, b: &FieldDef| a.name == b.name && a.ty == b.ty;
         self.records.len() == other.records.len()
             && self.enums.len() == other.enums.len()
-            && self.records.iter().zip(&other.records).all(|(a, b)| {
-                a.name == b.name
-                    && a.home == b.home
-                    && a.key == b.key
-                    && a.fields.len() == b.fields.len()
-                    && a.fields.iter().zip(&b.fields).all(|(x, y)| field(x, y))
-            })
-            && self
-                .enums
-                .iter()
-                .zip(&other.enums)
-                .all(|(a, b)| a.name == b.name && a.home == b.home && a.variants == b.variants)
+            && (self.records.iter().zip(&other.records)).all(|(a, b)| a.same_layout(b))
+            && (self.enums.iter().zip(&other.enums)).all(|(a, b)| a.same_layout(b))
+    }
+
+    /// (review) [`TypeTable::same_layout`] of the types a value of `ty`
+    /// may hold: whether what reads and writes one by `other` does it as
+    /// this table would.
+    pub fn same_layout_of(&self, other: &TypeTable, ty: &Ty) -> bool {
+        let mut seen = HashSet::new();
+        let mut left = vec![ty];
+        while let Some(ty) = left.pop() {
+            let same = match ty {
+                Ty::Enum(e) => (self.get_enum(*e).zip(other.get_enum(*e)))
+                    .is_some_and(|(a, b)| a.same_layout(b)),
+                Ty::Record(r) if seen.insert(*r) => (self.get_record(*r))
+                    .zip(other.get_record(*r))
+                    .is_some_and(|(a, b)| {
+                        left.extend(a.fields.iter().map(|f| &f.ty));
+                        a.same_layout(b)
+                    }),
+                Ty::Optional(t) | Ty::List(t, _) => {
+                    left.push(t);
+                    true
+                }
+                Ty::Dict(k, v) => {
+                    left.extend([&**k, &**v]);
+                    true
+                }
+                _ => true,
+            };
+            if !same {
+                return false;
+            }
+        }
+        true
     }
 
     pub fn add_record(&mut self, def: RecordDef) -> RecordId {

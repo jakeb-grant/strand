@@ -90,3 +90,20 @@ fn token_cycle() {
     let out = compile_on_small_stack(src);
     assert_eq!(codes(&out), ["check::cycle"]);
 }
+
+/// (review) Whether a value may be saved, compared or read asks its type's
+/// fields, and theirs.
+#[test]
+fn type_chain() {
+    const TYPES: usize = 20_000;
+    let mut src = String::new();
+    for i in 0..TYPES {
+        src.push_str(&format!("type T{i} {{ x: T{} }}\n", i + 1));
+    }
+    src.push_str(&format!(
+        "type T{TYPES} {{ x: int }}\nstate s: [T0] = [] persist\n"
+    ));
+    src.push_str("state a: T0? = null\nlet same = a == null\n");
+    let out = compile_on_small_stack(src);
+    assert_eq!(codes(&out), Vec::<&str>::new());
+}

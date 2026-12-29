@@ -1,6 +1,7 @@
 //! Trees: components, surfaces, elements and their props, `when`, `if`,
 //! `for`, `match`, poses, `state`/`let` placement, keyframes and services.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::collect::first_program;
@@ -3501,9 +3502,9 @@ impl<'a> Checker<'a> {
                     None => (None, vec![f.name.name.clone()]),
                 },
             };
-            if holds_dict(&self.types, &ty, &mut Vec::new()) {
+            if holds_dict(&self.types, &ty, &mut HashSet::new()) {
                 self.dict_service(&ty, f.ty.span, "a service field");
-            } else if !readable(&self.types, &ty, &mut Vec::new()) {
+            } else if !readable(&self.types, &ty, &mut HashSet::new()) {
                 self.error(
                     "check::type_mismatch",
                     format!(
@@ -3596,18 +3597,14 @@ const DOCUMENT_RECORDS: &[&str] = &["File", "Date"];
 pub(super) fn holds_dict(
     types: &crate::ty::TypeTable,
     ty: &Ty,
-    seen: &mut Vec<crate::ty::RecordId>,
+    seen: &mut HashSet<crate::ty::RecordId>,
 ) -> bool {
     match ty {
         Ty::Dict(..) => true,
         Ty::Optional(t) | Ty::List(t, _) | Ty::Async(t) => holds_dict(types, t, seen),
-        Ty::Record(r) if !seen.contains(r) => {
-            seen.push(*r);
-            types
-                .record(*r)
-                .fields
-                .iter()
-                .any(|f| holds_dict(types, &f.ty, seen))
+        Ty::Record(r) if seen.insert(*r) => {
+            let fields = &types.record(*r).fields;
+            super::grow(|| fields.iter().any(|f| holds_dict(types, &f.ty, seen)))
         }
         _ => false,
     }
@@ -3628,7 +3625,7 @@ pub(super) fn dict_entry_on_path(h: &hir::Expr) -> bool {
 pub(super) fn readable(
     types: &crate::ty::TypeTable,
     ty: &Ty,
-    seen: &mut Vec<crate::ty::RecordId>,
+    seen: &mut HashSet<crate::ty::RecordId>,
 ) -> bool {
     match ty {
         Ty::Error | Ty::Any | Ty::Enum(_) => true,
@@ -3647,7 +3644,7 @@ pub(super) fn readable(
         ),
         Ty::Optional(inner) | Ty::List(inner, _) => readable(types, inner, seen),
         Ty::Record(r) => {
-            if seen.contains(r) {
+            if !seen.insert(*r) {
                 return true;
             }
             let def = types.record(*r);
@@ -3663,8 +3660,7 @@ pub(super) fn readable(
             {
                 return false;
             }
-            seen.push(*r);
-            def.fields.iter().all(|f| readable(types, &f.ty, seen))
+            super::grow(|| def.fields.iter().all(|f| readable(types, &f.ty, seen)))
         }
         _ => false,
     }

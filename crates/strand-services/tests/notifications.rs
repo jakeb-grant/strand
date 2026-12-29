@@ -231,7 +231,7 @@ fn the_server_serves_the_spec_and_the_store() {
     let n = popups(&b, &rt).remove(0);
     assert_eq!(n.id, i64::from(id));
     assert_eq!(n.summary, "Hello");
-    assert_eq!(n.body, "You have <b>mail</b>");
+    assert_eq!(&*n.body, "You have <b>mail</b>");
     assert_eq!(n.app.name, "Mail");
     assert_eq!(n.app.icon, "mail-unread");
     assert_eq!(n.urgency, Urgency::Critical);
@@ -1239,6 +1239,37 @@ fn heard_of(heard: &Arc<Mutex<Vec<String>>>, id: u32) -> Vec<String> {
         .filter(|l| l.split(' ').nth(1) == Some(&id.to_string()))
         .cloned()
         .collect()
+}
+
+/// (review) What the bus sends waits while the shell is behind; the
+/// shell's own actions do not.
+#[test]
+fn an_action_is_taken_while_arrivals_wait() {
+    let _serial = serial();
+    history_in(None);
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let conn = connect(&tokio, &bus.address);
+    let heard = hear(&tokio, &conn);
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    b.notifications.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+    assert!(bus.wait_for_name(NAME, Duration::from_secs(5)));
+    // No pump from here on: the shell is busy, and falls behind.
+    for i in 0..100 {
+        let summary = format!("n{i}");
+        notify(&tokio, &conn, 0, &summary, &[], HashMap::new(), -1);
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    b.notifications
+        .dynamic()
+        .action(&rt, "clear", None, &[], Default::default())
+        .unwrap();
+    wait_heard(&heard, "Closed 1 2");
+    s.shutdown();
 }
 
 /// (M5, S-platform) Spec 1.2: an `invoke` or `activate` from a handler

@@ -2685,3 +2685,47 @@ fn a_keyed_boot_report_is_a_baseline() {
     shell.at(2.0);
     assert_eq!(shell.scene.texts(), ["1 1"]);
 }
+
+/// (review) A saved value kept by a reload that changes its type is saved
+/// as the new type from then on: a variant or a field the reload added
+/// reaches the file, and an enum whose place moved is found.
+#[test]
+fn a_kept_value_is_saved_as_the_reloads_type() {
+    let cases = [
+        // A variant added.
+        (
+            "enum L { a, b }\nstate l: L = a persist\nbar T { text l == b ? \"B\" : \"A\" {} }\n",
+            "enum L { a, b, c }\nstate l: L = a persist\nbar T { text l == c ? \"new\" : \"old\" { on click { l = c } } }\n",
+        ),
+        // A field added to a list's type while the list is empty.
+        (
+            "type D { t: text }\nstate l: [D] = [] persist\nbar T { text l.len == 0 ? \"old\" : \"some\" }\n",
+            "type D { t: text; done: bool }\nstate l: [D] = [] persist\nbar T { text l.any(d => d.done) ? \"new\" : \"old\" { on click { l = [D(t: \"x\", done: true)] } } }\n",
+        ),
+        // Another enum declared before it.
+        (
+            "enum V { list, grid }\nstate l: V? = null persist\nbar T { text l == grid ? \"new\" : \"old\" }\n",
+            "enum S { small, large }\nenum V { list, grid }\nstate l: V? = null persist\nbar T { text l == grid ? \"new\" : \"old\" { on click { l = grid } } }\n",
+        ),
+    ];
+    for (i, (first, next)) in cases.iter().enumerate() {
+        let dir =
+            std::env::temp_dir().join(format!("strand-reload-type-{}-{i}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let storage = Storage::in_dirs(dir.join("state"), dir.join("config"));
+        let mut shell = boot_with(&[("t.strand", first)], storage.clone(), &["DP-1"]);
+        shell.reload(&[("t.strand", next)]);
+        click_text(&mut shell, "old");
+        assert!(shell.scene.find_text("new").is_some(), "{i}");
+        // Past the persist debounce.
+        shell.at(1.0);
+        drop(shell);
+        let shell = boot_with(&[("t.strand", next)], storage, &["DP-1"]);
+        assert!(
+            shell.scene.find_text("new").is_some(),
+            "{i}: {:?}",
+            shell.scene.texts()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

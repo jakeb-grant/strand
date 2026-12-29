@@ -1,5 +1,5 @@
 //! (review) What a command may take that only reads a config: `strand
-//! check`, `strand fmt`, `strand rules` and the language server.
+//! check`, `strand fmt`, `strand compositor-rules` and the language server.
 //!
 //! A config somebody was sent is opened before it is trusted. The checks on
 //! what is in it each keep their own work bounded; this is for what they

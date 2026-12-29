@@ -842,8 +842,13 @@ enum Registry {
 }
 
 /// (review) The most items registered at once: each one more tells every
-/// host the whole list.
-const ITEMS: usize = 512;
+/// host the whole list, and those signals wait in memory together (512
+/// names of 16 KB took gigabytes).
+pub const ITEMS: usize = 128;
+
+/// (review) The longest name of an item, its path included: a bus name has
+/// at most 255 bytes.
+const MAX_NAME: usize = 1024;
 
 /// Our own `org.kde.StatusNotifierWatcher`, when the session has none.
 struct Watcher {
@@ -869,7 +874,7 @@ impl Watcher {
             if items.contains(&id) {
                 return;
             }
-            if items.len() >= ITEMS || id.len() > dbus::MAX_TEXT {
+            if items.len() >= ITEMS || id.len() > MAX_NAME {
                 log::debug!("tray: an item of {sender} is one too many, or named too long");
                 return;
             }
