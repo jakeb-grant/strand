@@ -288,3 +288,159 @@ fn without_logind_session_is_unavailable_and_its_actions_fail_as_events() {
         "{failed:?}"
     );
 }
+
+/// Sends each of `to` (unique names) a signal whose header has something
+/// the specification does not define yet and says to ignore, a flag or a
+/// field. Any user may send one on the system bus. Written to the socket
+/// by hand: no library sends such a message. False when the bus refuses
+/// it and drops the sender (dbus-daemon 1.14 and a field; dbus-broker
+/// passes one on).
+fn send_undefined(address: &str, to: &[String], kind: &str) -> bool {
+    const SEND: &str = r#"
+import os, socket, sys
+from gi.repository import Gio
+address, kind, *to = sys.argv[1:]
+s = socket.socket(socket.AF_UNIX)
+s.connect(dict(p.split('=', 1) for p in address.split(':', 1)[1].split(','))['path'])
+s.sendall(b'\0AUTH EXTERNAL ' + str(os.getuid()).encode().hex().encode() + b'\r\n')
+assert s.recv(1024).startswith(b'OK')
+s.sendall(b'BEGIN\r\n')
+def blob(m, serial):
+    m.set_serial(serial)
+    return bytearray(m.to_blob(Gio.DBusCapabilityFlags.NONE))
+s.sendall(blob(Gio.DBusMessage.new_method_call('org.freedesktop.DBus',
+    '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello'), 1))
+assert s.recv(4096)
+for n, name in enumerate(to):
+    m = Gio.DBusMessage.new_signal('/x', 'a.b', 'C')
+    m.set_destination(name)
+    if kind == 'field':
+        m.set_error_name('a.b')
+    b = blob(m, n + 2)
+    if kind == 'field':
+        assert b.count(b'\x04\x01s\0') == 1
+        b = b.replace(b'\x04\x01s\0', b'\x0a\x01s\0')
+    else:
+        b[2] |= 0x80
+    s.sendall(b)
+    s.settimeout(0.3)
+    try:
+        while s.recv(4096): pass
+        sys.exit('refused')
+    except TimeoutError:
+        pass
+"#;
+    let py = strand_services::testing::dbusmock_python().unwrap();
+    let out = std::process::Command::new(py)
+        .args(["-c", SEND, address, kind])
+        .args(to)
+        .output()
+        .unwrap();
+    let refused = String::from_utf8_lossy(&out.stderr).trim() == "refused";
+    assert!(out.status.success() || refused, "{out:?}");
+    !refused
+}
+
+/// (review) A message with a header flag or field nobody has defined yet
+/// closed the connection every service on the bus shares, so any user of
+/// the machine could keep the screen from locking: logind's `Lock` came
+/// while the services waited to connect again.
+#[test]
+fn an_undefined_header_does_not_cost_the_connection() {
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let tokio = tokio();
+    let conn = connect(&tokio, &bus.address);
+    let Some(_logind) = DbusMock::start(&bus, "logind", true, None, LOGIND) else {
+        return;
+    };
+    let session: String = mock(
+        &tokio,
+        &conn,
+        LOGIND,
+        MANAGER,
+        "AddSession",
+        &("c2", "seat0", 1000u32, "user", true),
+    )
+    .body()
+    .deserialize()
+    .unwrap();
+    mock(
+        &tokio,
+        &conn,
+        LOGIND,
+        MANAGER,
+        "AddMethod",
+        &(
+            MANAGER_IFACE,
+            "GetSession",
+            "s",
+            "o",
+            "ret = '/org/freedesktop/login1/session/c2'",
+        ),
+    );
+    let rt = Runtime::new();
+    let (s, b) = services(&rt, bus.buses());
+    let locks = Arc::new(Mutex::new(0));
+    let seen = locks.clone();
+    b.session.dynamic().observe(Box::new(move |_, a| {
+        if let Applied::Event { event, .. } = a
+            && <session::Session as Store>::EVENTS[*event].name == "lock_requested"
+        {
+            *seen.lock().unwrap() += 1;
+        }
+    }));
+    b.session.acquire(&rt);
+    assert!(s.wait_ready(&rt, Duration::from_secs(10)));
+
+    let own = conn.unique_name().unwrap().to_string();
+    let mut lost = Vec::new();
+    for (n, kind) in ["none", "flag", "field"].into_iter().enumerate() {
+        if kind != "none" {
+            // The mock's connection and the services' own.
+            let names: Vec<String> = call(
+                &tokio,
+                &conn,
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "ListNames",
+                &(),
+            )
+            .body()
+            .deserialize()
+            .unwrap();
+            let to: Vec<String> = names
+                .into_iter()
+                .filter(|n| n.starts_with(':') && *n != own)
+                .collect();
+            if to.len() < 2 {
+                lost.push(kind);
+                continue;
+            }
+            let sent = send_undefined(&bus.address, &to, kind);
+            assert!(sent || kind == "field", "the bus refused a {kind}");
+            s.pump(&rt);
+        }
+        call(
+            &tokio,
+            &conn,
+            LOGIND,
+            &session,
+            "org.freedesktop.login1.Session",
+            "Lock",
+            &(),
+        );
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while *locks.lock().unwrap() <= n - lost.len() {
+            if std::time::Instant::now() > deadline {
+                lost.push(kind);
+                break;
+            }
+            s.pump(&rt);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    assert!(lost.is_empty(), "no lock_requested after: {lost:?}");
+}
