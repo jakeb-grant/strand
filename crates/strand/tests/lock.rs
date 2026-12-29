@@ -2569,7 +2569,7 @@ fn a_connection_closed_on_a_hung_logic_brings_the_field_back() {
     let mut strand = Strand::prepare(&sway, &proxy.name(), "logic_hang", CONFIG);
     strand.supervised = true;
     strand.run();
-    let mut vm = Vm {
+    let vm = Vm {
         sway,
         _desktop: desktop,
         keys,
