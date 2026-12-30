@@ -91,13 +91,13 @@ impl<H: SurfaceHost + 'static> State<H> {
             let Role::Layer(layer) = &s.role else {
                 continue;
             };
-            apply_layer_config(layer, &config);
+            apply_layer_config(layer, &config, Some(&s.config));
             // A pose in flight keeps its offset (M4, `pose.rs`).
             if s.pose.offset != LogicalPoint::new(0.0, 0.0) {
                 let [t, r, b, l] = crate::placement::posed_margin(&config, s.pose.offset);
                 layer.set_margin(t, r, b, l);
             }
-            if self.grab_keyboard.get(&id) == Some(&true) {
+            if self.grab_keyboard.get(&id) == Some(&true) && s.config.keyboard != config.keyboard {
                 layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
             }
             s.config = config;
@@ -203,7 +203,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             Some(config.namespace.clone()),
             output.as_ref(),
         );
-        apply_layer_config(&layer, &config);
+        apply_layer_config(&layer, &config, None);
         // A viewport whenever the viewporter is there: the fractional
         // path sizes the surface with it, and a pose's scale (M4) sets
         // its destination on either path.
@@ -383,7 +383,8 @@ pub(super) fn to_sctk_layer(layer: Layer) -> wlr_layer::Layer {
     }
 }
 
-pub(super) fn apply_layer_config(layer: &LayerSurface, c: &LayerConfig) {
+/// Sends `c`, over the config `was` the surface has.
+pub(super) fn apply_layer_config(layer: &LayerSurface, c: &LayerConfig, was: Option<&LayerConfig>) {
     let mut anchor = wlr_layer::Anchor::empty();
     anchor.set(wlr_layer::Anchor::TOP, c.anchors.top);
     anchor.set(wlr_layer::Anchor::BOTTOM, c.anchors.bottom);
@@ -394,6 +395,12 @@ pub(super) fn apply_layer_config(layer: &LayerSurface, c: &LayerConfig) {
     layer.set_exclusive_zone(c.exclusive_zone);
     let [t, r, b, l] = c.margin;
     layer.set_margin(t, r, b, l);
+    // (final-review) Said again unchanged, labwc takes the keyboard from an
+    // `on_demand` surface: a panel with `open: <-> x` closed as it changed
+    // its size.
+    if was.is_some_and(|w| w.keyboard == c.keyboard) {
+        return;
+    }
     layer.set_keyboard_interactivity(match c.keyboard {
         Keyboard::None => KeyboardInteractivity::None,
         Keyboard::OnDemand => KeyboardInteractivity::OnDemand,
@@ -423,6 +430,7 @@ impl<H: SurfaceHost + 'static> LayerShellHandler for State<H> {
         configure: LayerSurfaceConfigure,
         _: u32,
     ) {
+        self.arranged = Some(Instant::now());
         if let Some(id) = self.catcher_for(layer.wl_surface()) {
             self.configure_catcher(id, layer.wl_surface(), configure.new_size);
             return;

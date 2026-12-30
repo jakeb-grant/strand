@@ -174,6 +174,9 @@ pub enum Cmd {
     /// Takes keyboard focus away (`wl_keyboard.leave` for the surface
     /// that had it), as a lock or another exclusive surface would.
     KeyboardLeave,
+    /// The same as sway does it when it arranges its layers: every layer
+    /// surface is configured again first, at the size it has.
+    KeyboardTakenBack,
     /// A key (evdev code; 1 is Escape, the keymap's one key) pressed
     /// (true) or released on every bound keyboard.
     Key(u32, bool),
@@ -586,6 +589,10 @@ impl Server {
                 }
             }
             Cmd::KeyboardLeave => self.keyboard_leave(),
+            Cmd::KeyboardTakenBack => {
+                self.surf.configure_layers();
+                self.keyboard_leave();
+            }
             Cmd::HoldTokens(hold) => self.hold_tokens = hold,
             Cmd::Click(namespace) => {
                 let Some(to) = self.surf.layer_surface(namespace) else {

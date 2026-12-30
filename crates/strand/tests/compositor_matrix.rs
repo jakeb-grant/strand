@@ -2928,6 +2928,83 @@ fn a_panels_menus_take_turns_and_leave_it_open() {
     }
 }
 
+/// (final-review) A panel opened by a click while another program's window
+/// has the keyboard, on every compositor of the matrix: it stays (sway gives
+/// an `on_demand` one the keyboard and takes it back at once, which closed
+/// it as a click away), and stays as it is used and changes size (sway
+/// arranges its layers then). One that takes the keyboard has it from the
+/// start and closes at a click on the window.
+#[test]
+fn a_panel_opened_over_a_window_stays() {
+    let Ok(kind) = std::env::var("STRAND_MATRIX") else {
+        skipped("the test of a panel over a window");
+        return;
+    };
+    for keyboard in ["on_demand", "exclusive", "none"] {
+        let name = format!("strand-matrix-app-{}-{keyboard}", std::process::id());
+        let app_dir = std::env::temp_dir().join(name);
+        let app_src = "window App { open: true; width: 500; height: 400; bg: #c03080 }\n";
+        let sock = app_dir.join("strand.sock").into_os_string();
+        let (_app, _, _bus) = launch_strand(
+            &app_dir,
+            &[("app.strand", app_src)],
+            &[("STRAND_SOCKET", sock)],
+        );
+        let src = format!(
+            "export state p = false\n\
+             export state tall = false\n\
+             export state typed = \"\"\n\
+             panel Top {{ anchor: top_left; width: 200; height: 48; bg: #204060\n\
+               box {{ width: 100; height: 40; bg: #20c050; on click {{ p = !p }} }}\n\
+             }}\n\
+             panel Control {{ open: <-> p; keyboard: {keyboard}; anchor: top_right; layer: overlay\n\
+               box {{ width: 200; height: tall ? 240 : 160; bg: #3050e0; on click {{ tall = !tall }}\n\
+                 input {{ width: 100; focus: true; text: <-> typed }}\n\
+               }}\n\
+             }}\n"
+        );
+        let Some(mut c) = Clicked::start(&kind, &src) else {
+            return;
+        };
+        let app = c.middle_of("the window", [0xc0, 0x30, 0x80]);
+        let button = c.middle_of("the button", [0x20, 0xc0, 0x50]);
+        c.click(app);
+        std::thread::sleep(Duration::from_millis(300));
+        let (_, _, w, h) = c.layout;
+        c.pointer.motion(button.0 + 5, button.1, w, h);
+        std::thread::sleep(Duration::from_millis(300));
+
+        c.click(button);
+        let panel = c.middle_of("the panel", [0x30, 0x50, 0xe0]);
+        c.stays("menu.p", "true");
+        let keys = keyboard != "none";
+        if keys {
+            c.keyboard.type_text("ab");
+            c.d.reads("menu.typed", "ab");
+        }
+        for tall in ["true", "false"] {
+            c.click(panel);
+            c.d.reads("menu.tall", tall);
+            c.stays("menu.p", "true");
+        }
+        if keys {
+            c.keyboard.type_text("cd");
+            c.d.reads("menu.typed", "abcd");
+            c.click(app);
+            c.d.reads("menu.p", "false");
+        }
+        // Its button closes it too, and it opens again.
+        if keys {
+            c.click(button);
+            c.stays("menu.p", "true");
+        }
+        c.click(button);
+        c.stays("menu.p", "false");
+        eprintln!("matrix: {kind}: `keyboard: {keyboard}`: the panel stays over a window");
+        let _ = std::fs::remove_dir_all(&app_dir);
+    }
+}
+
 /// (oi-window) `w.move()` and `w.resize(bottom_right)` against every
 /// compositor of the matrix, on a floating `window` of strand's own: a
 /// press held on it (a virtual pointer's) asks the compositor's

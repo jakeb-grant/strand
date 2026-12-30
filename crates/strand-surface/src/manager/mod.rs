@@ -1023,6 +1023,12 @@ pub struct State<H: SurfaceHost + 'static> {
     /// with the keyboard, and when: the compositor gives it back to that
     /// surface, an enter that is still on its way.
     returning: Option<(SurfaceId, Instant)>,
+    /// (final-review) Open `on_demand` panels the compositor took the
+    /// keyboard from as it arranged its layers: `exclusive` until they
+    /// close ([`State::keep_keyboard`]).
+    keeping: BTreeSet<NodeId>,
+    /// When it last configured a layer surface.
+    arranged: Option<Instant>,
     /// The grabbing popup keys go to while its layer surface has keyboard
     /// focus (told a `KeyboardEnter` of its own).
     grab_focus: Option<SurfaceId>,
@@ -1306,6 +1312,8 @@ impl<H: SurfaceHost + 'static> SurfaceManager<H> {
             held_leave: None,
             turned_back: None,
             returning: None,
+            keeping: BTreeSet::new(),
+            arranged: None,
             grab_focus: None,
             dismissed: BTreeSet::new(),
             popup_cause: HashMap::new(),
@@ -1616,6 +1624,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             .flatten();
         match change {
             SurfaceChange::Created(spec) => {
+                let spec = self.kept(node, spec);
                 self.specs.insert(node, spec);
                 self.reconcile(node);
             }
@@ -1623,6 +1632,7 @@ impl<H: SurfaceHost + 'static> State<H> {
                 if recreate {
                     self.destroy_node_surfaces(node);
                 }
+                let spec = self.kept(node, spec);
                 self.specs.insert(node, spec);
                 self.reconfigure(node);
                 self.reconcile(node);
@@ -1630,6 +1640,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             SurfaceChange::Removed => {
                 self.destroy_node_surfaces(node);
                 self.specs.remove(&node);
+                self.keeping.remove(&node);
                 self.dismissed.remove(&node);
                 self.regrab.remove(&node);
                 if self.opening.remove(&node).is_some() {

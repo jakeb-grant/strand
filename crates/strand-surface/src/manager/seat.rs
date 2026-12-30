@@ -1,6 +1,7 @@
 //! Seats: pointer and keyboard input, key repeat and the events sent to
 //! the host.
 
+use super::catcher::wants_catcher;
 use super::compose::{self, KeyText};
 use super::*;
 use zeroize::Zeroizing;
@@ -669,21 +670,69 @@ impl<H: SurfaceHost + 'static> State<H> {
         Some(left)
     }
 
-    /// Holds the leave of surface `id` ([`State::held_leave`]); until it
-    /// is settled the surface counts as focused.
-    fn hold_leave(&mut self, id: SurfaceId) {
+    /// `spec`, `exclusive` while `node` keeps the keyboard that way
+    /// ([`State::keep_keyboard`]), which ends as it closes.
+    pub(super) fn kept(&mut self, node: NodeId, mut spec: SurfaceSpec) -> SurfaceSpec {
+        if !spec.open || spec.keyboard != Keyboard::OnDemand {
+            self.keeping.remove(&node);
+        } else if self.keeping.contains(&node) {
+            spec.keyboard = Keyboard::Exclusive;
+        }
+        spec
+    }
+
+    /// (final-review) The keyboard leaves `id` as the compositor arranges its
+    /// layers, which a configure along with the leave says: nobody clicked
+    /// away. sway takes it from an `on_demand` surface each time one maps,
+    /// changes its size or goes, and gives it to the window that had it, so a
+    /// panel with `open: <-> x` closed as it opened, or as a notification
+    /// came. Such a panel is `exclusive` until it closes, with the catchers
+    /// that make a click elsewhere one away. True if it is now, and the
+    /// keyboard comes.
+    fn keep_keyboard(&mut self, id: SurfaceId) -> bool {
+        let Some(s) = self.surfaces.get(&id) else {
+            return false;
+        };
+        let node = s.node;
+        let arranged = self.arranged.is_some_and(|at| at.elapsed() < HELD_LEAVE);
+        if !arranged || self.grab_keyboard.contains_key(&id) || self.keeping.contains(&node) {
+            return false;
+        }
+        let Some(mut spec) = self.specs.get(&node).cloned() else {
+            return false;
+        };
+        if spec.keyboard != Keyboard::OnDemand {
+            return false;
+        }
+        spec.keyboard = Keyboard::Exclusive;
+        if !wants_catcher(&spec) {
+            return false;
+        }
+        log::debug!("{id:?}: the keyboard went as the layers were arranged: kept until it closes");
+        self.keeping.insert(node);
+        self.specs.insert(node, spec.clone());
+        // In place: `reconfigure` would make the surface again for them.
+        for id in self.surfaces_of(node) {
+            self.recreate_catcher(id, &spec);
+        }
+        self.reconfigure(node);
+        true
+    }
+
+    /// Holds the leave of surface `id` ([`State::held_leave`]) for `wait`;
+    /// until it is settled the surface counts as focused.
+    fn hold_leave(&mut self, id: SurfaceId, wait: Duration) {
         self.drop_held_leave();
-        let timer = self.handle.insert_source(
-            Timer::from_duration(HELD_LEAVE),
-            |_, _, state: &mut State<H>| {
-                // The timer goes with this return: not removed twice.
-                if let Some((left, _)) = state.held_leave.take() {
-                    log::trace!("keyboard leave {left:?} held, not stale");
-                    state.keyboard_left(left);
-                }
-                TimeoutAction::Drop
-            },
-        );
+        let timer =
+            self.handle
+                .insert_source(Timer::from_duration(wait), |_, _, state: &mut State<H>| {
+                    // The timer goes with this return: not removed twice.
+                    if let Some((left, _)) = state.held_leave.take() {
+                        log::trace!("keyboard leave {left:?} held, not stale");
+                        state.keyboard_left(left);
+                    }
+                    TimeoutAction::Drop
+                });
         match timer {
             Ok(t) => self.held_leave = Some((id, t)),
             Err(e) => {
@@ -814,7 +863,12 @@ impl<H: SurfaceHost + 'static> KeyboardHandler for State<H> {
                 || self.topmost_grab(r).is_some()
         });
         if hold {
-            self.hold_leave(id);
+            let wait = if self.keep_keyboard(id) {
+                KEYBOARD_WAIT
+            } else {
+                HELD_LEAVE
+            };
+            self.hold_leave(id, wait);
         } else {
             self.keyboard_left(id);
         }

@@ -657,6 +657,20 @@ impl Surfaces {
         }
     }
 
+    /// Configures every layer surface again, at the size it has.
+    pub(crate) fn configure_layers(&mut self) {
+        let Ok(records) = self.records.lock() else {
+            return;
+        };
+        for live in self.live.values_mut() {
+            let size = records.get(live.index).and_then(|r| r.configured);
+            if let (Some(layer), Some((w, h))) = (&live.layer, size) {
+                live.serial += 1;
+                layer.configure(live.serial, w, h);
+            }
+        }
+    }
+
     /// The live layer surface with `namespace`, if any.
     pub(crate) fn layer_surface(&self, namespace: &str) -> Option<wl_surface::WlSurface> {
         let records = self.records.lock().ok()?;

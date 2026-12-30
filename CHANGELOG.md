@@ -301,6 +301,9 @@ Tools:
   Escape on sway.
 - A panel with `keyboard: on_demand` that closes when it loses the
   keyboard stays open when you click in it, or in a menu of its own.
+- On sway such a panel closed as it opened when a window had the keyboard,
+  and when a notification came. On labwc it closed when it changed its
+  size.
 - A click on an entry of the Desktop example's tray menu was sent to the
   app twice.
 - On sway 1.9 and older, Escape or a click on a window closes a popup.
