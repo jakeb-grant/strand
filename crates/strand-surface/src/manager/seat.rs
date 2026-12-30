@@ -693,12 +693,7 @@ impl<H: SurfaceHost + 'static> State<H> {
     /// that closes as it loses the keyboard is `exclusive`, with the catchers
     /// that make a click elsewhere one away.
     pub(super) fn shown(&self, mut spec: SurfaceSpec) -> SurfaceSpec {
-        if self.takes_keyboard_back
-            && spec.layer.is_some()
-            && spec.kind != NodeKind::Bar
-            && spec.open_two_way
-            && spec.keyboard == Keyboard::OnDemand
-        {
+        if self.takes_keyboard_back && spec.on_demand_panel() {
             spec.keyboard = Keyboard::Exclusive;
         }
         spec

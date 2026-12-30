@@ -353,6 +353,16 @@ fn sendable(text: &str) -> String {
 }
 
 impl SurfaceSpec {
+    /// (final-review) A panel with `keyboard: on_demand` that closes as it
+    /// loses the keyboard. sway takes the keyboard back from such a surface,
+    /// so there it is shown, and closes, as an `exclusive` one.
+    pub fn on_demand_panel(&self) -> bool {
+        self.layer.is_some()
+            && self.kind != NodeKind::Bar
+            && self.open_two_way
+            && self.keyboard == Keyboard::OnDemand
+    }
+
     /// Resolves the spec of a `kind` node from its props, read through
     /// `get` (which must already have resolved token references). Unset,
     /// mistyped or unknown values take the kind's defaults.

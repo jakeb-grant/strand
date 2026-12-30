@@ -869,8 +869,13 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
     #[cfg(feature = "gpu")]
     let mut gpu = gpu::GpuHost::new(gpu_ping);
     let mut gpu_status = gpu::StatusForward::default();
+    let takes_keyboard_back = matches!(
+        strand_services::wm::detect(),
+        Some(strand_services::wm::Backend::Sway { .. })
+    );
     let mut host = Host::new(renderer, log.damage)
         .forwarding(to_logic.clone())
+        .takes_keyboard_back(takes_keyboard_back)
         .waking(wake);
     host.kept_file = Some(kept_file);
     // (M4) Spectrum bands from the audio thread and window frames from
@@ -878,10 +883,7 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
     let (feeds_tx, feeds_rx) = calloop::channel::channel::<feeds::Fed>();
     host.feeds = Some(feeds::Feeds::new(feeds_tx));
     let config = Config {
-        takes_keyboard_back: matches!(
-            strand_services::wm::detect(),
-            Some(strand_services::wm::Backend::Sway { .. })
-        ),
+        takes_keyboard_back,
         ..Config::default()
     };
     let mut mgr = SurfaceManager::connect(host, config)?;

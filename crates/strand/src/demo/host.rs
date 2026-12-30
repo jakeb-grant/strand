@@ -646,6 +646,14 @@ impl Host {
         }
     }
 
+    /// (final-review) See [`Router::set_takes_keyboard_back`].
+    pub(crate) fn takes_keyboard_back(mut self, on: bool) -> Self {
+        if let Some(logic) = &mut self.logic {
+            logic.router.set_takes_keyboard_back(on);
+        }
+        self
+    }
+
     /// Forward monitors, surface sizes and surface input to a logic
     /// thread (`strand run`).
     pub fn forwarding(mut self, tx: Sender<ToLogic>) -> Self {

@@ -2942,7 +2942,8 @@ fn a_panels_menus_take_turns_and_leave_it_open() {
 /// it as a click away), and stays as it is used and changes size (sway
 /// arranges its layers then). One that takes the keyboard has it from the
 /// start and closes at a click on the window, at a click on its button, held
-/// for any time, and as another panel or a launcher opens, which stays.
+/// for any time, and as another panel or a launcher opens, which stays. A
+/// menu opened from the bar over it takes the keys.
 #[test]
 fn a_panel_opened_over_a_window_stays() {
     let Ok(kind) = std::env::var("STRAND_MATRIX") else {
@@ -2968,10 +2969,17 @@ fn a_panel_opened_over_a_window_stays() {
              export state typed = \"\"\n\
              export state q = false\n\
              export state launch = false\n\
+             export state m = false\n\
+             export state mtyped = \"\"\n\
              bar Top {{ screens: {on}; edge: top; height: 48; bg: #204060\n\
                row {{ gap: 50\n\
                  box {{ width: 100; height: 40; bg: #20c050; on click {{ p = !p }} }}\n\
                  box {{ width: 100; height: 40; bg: #c0a020; on click {{ q = !q }} }}\n\
+                 box {{ width: 100; height: 40; bg: #a04040; on click {{ m = !m }}\n\
+                   popup {{ open: <-> m; width: 120; height: 100; bg: #40a0a0\n\
+                     input {{ width: 100; focus: true; text: <-> mtyped }}\n\
+                   }}\n\
+                 }}\n\
                }}\n\
              }}\n\
              panel Other {{ screens: {on}; open: <-> q; keyboard: {keyboard}; anchor: bottom_right; layer: overlay\n\
@@ -3047,6 +3055,19 @@ fn a_panel_opened_over_a_window_stays() {
             c.d.reads("menu.p", "false");
             assert!(c.d.cli(&["set", path, "false"]).is_some(), "set {path}");
             c.stays(path, "false");
+        }
+        if keyboard == "on_demand" {
+            let menus = c.middle_of("the menu's button", [0xa0, 0x40, 0x40]);
+            c.click(button);
+            c.stays("menu.p", "true");
+            c.click_for(menus, 90);
+            c.middle_of("the bar's menu", [0x40, 0xa0, 0xa0]);
+            c.stays("menu.m", "true");
+            c.d.reads("menu.p", "false");
+            c.keyboard.type_text("ef");
+            c.d.reads("menu.mtyped", "ef");
+            c.keyboard.press("Escape");
+            c.d.reads("menu.m", "false");
         }
         eprintln!("matrix: {kind}: `keyboard: {keyboard}`: the panel stays over a window");
         let _ = std::fs::remove_dir_all(&app_dir);

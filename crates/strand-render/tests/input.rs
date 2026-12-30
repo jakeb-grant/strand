@@ -836,7 +836,9 @@ fn a_panel_without_a_keyboard_stays_as_its_menu_closes() {
 /// click-away catcher does not cover) closes every open `keyboard:
 /// exclusive` surface with a two-way `open`, and still reaches the bar;
 /// a surface with a one-way `open` or no exclusive keyboard stays open,
-/// and a press on the launcher itself closes nothing.
+/// and a press on the launcher itself closes nothing. Where the compositor
+/// takes the keyboard back from an `on_demand` panel (sway), it closes that
+/// one too: a menu opened from the bar over it got no keys.
 #[test]
 fn a_press_on_the_bar_closes_an_exclusive_launcher() {
     use strand_scene::{NodeKind, SceneDiff};
@@ -845,34 +847,37 @@ fn a_press_on_the_bar_closes_an_exclusive_launcher() {
         std::sync::Arc::new(data),
     ]));
     let mut r = Renderer::new(TextBackend::Inline(Box::new(engine)));
-    let (bar, launcher, oneway, toasts) = (
+    let (bar, launcher, oneway, toasts, control) = (
         NodeId::new(0, 0),
         NodeId::new(1, 0),
         NodeId::new(2, 0),
         NodeId::new(3, 0),
+        NodeId::new(4, 0),
     );
     let two_way = PropValue::List(vec![PropValue::Keyword("open".into())]);
     let mut d = SceneDiff::new();
     d.create(bar, NodeKind::Bar, None, 0)
         .set(bar, Prop::Height, PropValue::Number(30.0));
-    for (p, exclusive, two) in [
-        (launcher, true, true),
-        (oneway, true, false),
-        (toasts, false, true),
+    for (p, keyboard, two) in [
+        (launcher, "exclusive", true),
+        (oneway, "exclusive", false),
+        (toasts, "none", true),
+        (control, "on_demand", true),
     ] {
         d.create(p, NodeKind::Panel, None, 0)
             .set(p, Prop::Size, PropValue::Number(50.0))
-            .set(p, Prop::Open, PropValue::Bool(true));
-        if exclusive {
-            d.set(p, Prop::Keyboard, PropValue::Keyword("exclusive".into()));
-        }
+            .set(p, Prop::Open, PropValue::Bool(true))
+            .set(p, Prop::Keyboard, PropValue::Keyword(keyboard.into()));
         if two {
             d.set(p, Prop::TwoWay, two_way.clone());
         }
     }
     assert!(r.apply(d).is_empty());
     let mut f = R::default();
-    for (i, n) in [bar, launcher, oneway, toasts].into_iter().enumerate() {
+    for (i, n) in [bar, launcher, oneway, toasts, control]
+        .into_iter()
+        .enumerate()
+    {
         f.attached(SurfaceId(i as u32 + 1), n);
     }
     let press = |s, state| InputEvent::PointerButton {
@@ -904,6 +909,14 @@ fn a_press_on_the_bar_closes_an_exclusive_launcher() {
             event: NodeEvent::Click
         }),
         "the press still reaches the bar: {out:?}"
+    );
+    f.router.set_takes_keyboard_back(true);
+    f.input(&press(1, ButtonState::Pressed), &mut r);
+    f.input(&press(1, ButtonState::Released), &mut r);
+    let away = |node| Intent::PressAway { node, on: bar };
+    assert_eq!(
+        f.drain().iter().filter(closes).collect::<Vec<_>>(),
+        [&away(launcher), &away(control)]
     );
 }
 

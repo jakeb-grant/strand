@@ -2456,6 +2456,11 @@ Interface (main thread; `SurfaceManager<H>` owns the calloop
   `panel` or `osd` with no `screens:`, or `focused` written) is the
   compositor's to place, focus set or not. An `osd` has an empty input
   region.
+  (final-review) `SurfaceSpec::on_demand_panel` marks a panel with
+  `keyboard: on_demand` that closes as it loses the keyboard. On sway the
+  binary sets `Config::takes_keyboard_back` and
+  `Router::set_takes_keyboard_back`, and such a panel is shown and closed
+  as an `exclusive` one.
 - **Placement** (`strand_scene::placement`, clamped to ±`MAX_LOGICAL`).
   A spec's `overhang` grows the buffer and moves the margins out,
   keeping margin + exclusive zone; the input region is the box inside

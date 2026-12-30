@@ -220,6 +220,12 @@ pub trait InputScene {
         let _ = root;
         false
     }
+    /// (final-review) True if surface node `root` is an open
+    /// [`strand_scene::SurfaceSpec::on_demand_panel`].
+    fn on_demand_open(&self, root: NodeId) -> bool {
+        let _ = root;
+        false
+    }
     /// (final-review) True if surface node `root` is a layer surface with
     /// `keyboard: none`: it has the keyboard only while a menu inside it
     /// takes the keys.
@@ -331,6 +337,10 @@ impl InputScene for Renderer {
         self.surface_spec(root).is_some_and(|s| {
             s.open && s.open_two_way && s.keyboard == strand_scene::Keyboard::Exclusive
         })
+    }
+    fn on_demand_open(&self, root: NodeId) -> bool {
+        self.surface_spec(root)
+            .is_some_and(|s| s.open && s.on_demand_panel())
     }
     fn keyboard_none(&self, root: NodeId) -> bool {
         self.surface_spec(root).is_some_and(|s| {
@@ -550,6 +560,8 @@ type StillRefusal = (
 /// last wrote.
 #[derive(Debug, Default)]
 pub struct Router {
+    /// See [`Router::set_takes_keyboard_back`].
+    takes_keyboard_back: bool,
     /// The node each surface shows.
     surfaces: HashMap<SurfaceId, NodeId>,
     /// The hovered chain per surface (innermost first).
@@ -756,6 +768,14 @@ fn opened_from(tree: &SceneTree, popup: NodeId) -> Option<NodeId> {
 impl Router {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// (final-review) The compositor takes the keyboard back from an
+    /// `on_demand` surface (sway), so a panel that closes as it loses the
+    /// keyboard is shown as an `exclusive` one: a press on the bar is a click
+    /// away from it too. The other compositors move the keyboard at the press.
+    pub fn set_takes_keyboard_back(&mut self, on: bool) {
+        self.takes_keyboard_back = on;
     }
 
     /// `surface` shows the surface node `node`.
@@ -3013,7 +3033,8 @@ impl Router {
         let tree = scene.tree();
         // `Some(true)`: away from it, unless logic says otherwise.
         let away = |r: NodeId| {
-            if scene.exclusive_open(r) {
+            let on_demand = self.takes_keyboard_back && scene.on_demand_open(r);
+            if on_demand || scene.exclusive_open(r) {
                 return (!tree.is_some_and(|t| t.is_ancestor(r, root))).then_some(true);
             }
             let t = tree.filter(|_| scene.popup_open(r))?;
