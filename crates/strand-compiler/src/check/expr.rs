@@ -3308,7 +3308,7 @@ impl<'a> Checker<'a> {
         let l = self.expr(lhs, expected.map(|t| t.clone().optional()).as_ref());
         let inner = match &l.ty {
             Ty::Optional(t) | Ty::Async(t) => (**t).clone(),
-            Ty::Null => expected.cloned().unwrap_or(Ty::Error),
+            Ty::Null => expected.map_or(Ty::Error, unsoft),
             t => t.clone(),
         };
         let by_value = hint(&inner, rhs);
@@ -3431,7 +3431,14 @@ impl<'a> Checker<'a> {
         let beside = |c: &Self, h: &hir::Expr, e: &ast::Expr| {
             let by = if sum { c.beside(h, e) } else { hint(&h.ty, e) };
             match place {
-                Some(p) if by.as_ref().is_none_or(|t| *innermost(t) == Ty::INT) => Some(p.clone()),
+                Some(p)
+                    if by.as_ref().is_none_or(|t| match innermost(t) {
+                        t if *t == Ty::PERCENT => matches!(p.non_null(), Ty::List(..)),
+                        t => *t == Ty::INT,
+                    }) =>
+                {
+                    Some(p.clone())
+                }
                 _ => by,
             }
         };
@@ -3467,6 +3474,10 @@ impl<'a> Checker<'a> {
             self.arith(op, &l, &r, span)
         };
         if matches!(ty, Ty::List(..)) {
+            if let Some(t) = expected {
+                self.made_elsewhere(&l, t);
+                self.made_elsewhere(&r, t);
+            }
             self.mixed(expected, &ty, &[(&l.ty, l.span), (&r.ty, r.span)]);
         }
         (l, r, ty)

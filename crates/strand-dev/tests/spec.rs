@@ -539,6 +539,42 @@ fn a_number_that_may_be_no_fraction_keeps_the_percentage() {
         assert!(scene.contains("opacity=0.8"), "{decl}: {body}: {scene}");
         assert_eq!(codes(&src), codes_are, "{decl}: {body}");
     }
+    // Percentages made elsewhere stay so where `float`s are declared, which
+    // the check says once.
+    for (decl, read) in [
+        ("let xs: [float] = ps", "xs[0] ?? 0"),
+        ("let xs: [float] = on ? ps : [0.5]", "xs[0] ?? 0"),
+        ("let xs: [float] = none ?? ps", "xs[0] ?? 0"),
+        ("let xs: [float] = ps + [50%]", "xs[0] ?? 0"),
+        ("fn first(xs: [float]) -> float { xs[0] ?? 0 }", "first(ps)"),
+        ("fn same(x: float) -> float { x }", "ps.map(same)[0] ?? 0"),
+        ("", "ps.map((x: float) => x)[0] ?? 0"),
+    ] {
+        let src = format!(
+            "state on = true\nlet none: [percent]? = null\nlet ps = [20%, 70%]\n{decl}\n\
+             bar Top {{ text num({read}, 1) }}\n"
+        );
+        assert_eq!(codes(&src), warned, "{decl}: {read}");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        assert_eq!(shell.scene.texts(), ["20.0"], "{decl}: {read}");
+        drop(shell.rt);
+    }
+    for decl in [
+        "let xs: [float] = [20%, 70%]",
+        "let xs: [float] = ps.map(p => p / 100%)",
+        "let xs: [float] = on ? [20%] : [0.5]",
+        "let xs = on ? [0.2] : ([50%] + [n])",
+    ] {
+        let src = format!(
+            "state on = true\nstate n = 30.5\nlet ps = [20%, 70%]\n{decl}\n\
+             bar Top {{ text num(xs[0] ?? 0, 1) }}\n"
+        );
+        let mixed = if decl.contains('+') { warned } else { &[] };
+        assert_eq!(codes(&src), mixed, "{decl}");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        assert_eq!(shell.scene.texts(), ["0.2"], "{decl}");
+        drop(shell.rt);
+    }
     // A pattern, and an item looked for, are read as the value is.
     for (decl, value) in [
         (

@@ -176,12 +176,12 @@ impl<'a> Checker<'a> {
         match &h.kind {
             ExprKind::Null => return Reads::Either,
             ExprKind::Number { value, unit: None } => {
-                return if self.decimals.contains(&(self.file(), h.span)) {
+                return if *value != 0.0 && value.abs() < 1.0
+                    || self.decimals.contains(&(self.file(), h.span))
+                {
                     Reads::Fraction
                 } else if *value == 0.0 || *value == 1.0 {
                     Reads::Either
-                } else if value.abs() < 1.0 {
-                    Reads::Fraction
                 } else {
                     Reads::Number
                 };
@@ -320,7 +320,45 @@ impl<'a> Checker<'a> {
     pub(super) fn fitted(&mut self, h: hir::Expr, ty: &Ty) -> hir::Expr {
         match ty.non_null() {
             Ty::Prim(Prim::Float) => self.fraction(h),
+            Ty::List(..) | Ty::Dict(..) | Ty::Fn(_) => {
+                self.made_elsewhere(&h, ty);
+                h
+            }
             _ => h,
+        }
+    }
+
+    /// Warns of percentages that go where `float`s are declared and cannot be
+    /// made fractions there: the items of a list that was made elsewhere, or
+    /// what a list gives a function (`[5%].map((x: float) => …)`).
+    pub(super) fn made_elsewhere(&mut self, h: &hir::Expr, ty: &Ty) {
+        // Each part was looked at by itself.
+        let parts = matches!(
+            h.kind,
+            ExprKind::Ternary { .. } | ExprKind::Match { .. } | ExprKind::Binary { .. }
+        );
+        let stays =
+            |from: &Ty, to: &Ty| *innermost(from) == Ty::PERCENT && *innermost(to) == Ty::FLOAT;
+        let stay = match (ty.non_null(), h.ty.non_null()) {
+            (Ty::Fn(gives), Ty::Fn(takes)) => {
+                let mut both = gives.params.iter().zip(&takes.params);
+                both.any(|(g, t)| stays(&g.ty, &t.ty))
+            }
+            (to, from) => stays(from, to),
+        };
+        if stay && !parts {
+            self.warning(
+                WARNING,
+                "percentages for numbers declared `float`",
+                h.span,
+                "each stays a percentage",
+            )
+            .help = Some(
+                "`50%` is 50 there: declare the numbers `float` where they are written, or make \
+                 each its fraction, `.map(p => p / 100%)`; a function that takes percentages \
+                 declares `percent`"
+                    .into(),
+            );
         }
     }
 
