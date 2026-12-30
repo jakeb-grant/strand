@@ -927,8 +927,9 @@ jobs:
               - 'scripts/container/run.sh'
               - '.cargo/config.toml'
               # package.sh, smoke.sh, test-install.sh, test-publish.sh,
-              # test-licenses.sh, test-aur.sh, publish.sh, aur.sh, licenses.py,
-              # about.toml, the installer and the AUR recipe.
+              # test-licenses.sh, test-aur.sh, test-downloads.sh, publish.sh,
+              # aur.sh, downloads.sh, licenses.py, about.toml, the installer and
+              # the AUR recipe.
               - 'scripts/release/**'
               - 'packaging/aur/**'
               - 'scripts/install.sh'
@@ -995,6 +996,8 @@ jobs:
       - run: scripts/container/run.sh scripts/release/test-publish.sh
         if: steps.run.outputs.go == 'true'
       - run: scripts/container/run.sh scripts/release/test-aur.sh
+        if: steps.run.outputs.go == 'true'
+      - run: scripts/container/run.sh scripts/release/test-downloads.sh
         if: steps.run.outputs.go == 'true'
       - run: scripts/container/run.sh scripts/release/test-licenses.sh
         if: steps.run.outputs.go == 'true'

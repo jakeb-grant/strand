@@ -148,8 +148,8 @@ step "scripts/container/test-check-tree-sitter.sh" 5 scripts/container/test-chec
 step "scripts/container/test-ledger.sh" 5 scripts/container/test-ledger.sh
 # Here in lint, since it needs nothing but a shell; on GitHub it runs in
 # the package job, which skips a branch push that leaves its inputs alone.
-step "scripts/release/test-publish.sh, test-aur.sh, test-licenses.sh" 5 \
-  bash -c "scripts/release/test-publish.sh && scripts/release/test-aur.sh && scripts/release/test-licenses.sh"
+step "scripts/release/test-publish.sh, test-aur.sh, test-downloads.sh, test-licenses.sh" 5 \
+  bash -c "scripts/release/test-publish.sh && scripts/release/test-aur.sh && scripts/release/test-downloads.sh && scripts/release/test-licenses.sh"
 step "scripts/container/test-gpu-measure.sh" 5 scripts/container/test-gpu-measure.sh
 step "scripts/test-size-report.sh" 5 scripts/test-size-report.sh
 step "scripts/container/test-tests-ran.sh" 5 scripts/container/test-tests-ran.sh
@@ -257,8 +257,8 @@ step "a glitch report replayed end to end (test-report-view.sh --e2e)" 30 bash s
 # wasm-opt, and its browser check is a container of its own. Run it on
 # the host with scripts/wasm/ci.sh.
 # GitHub's `package` job (the release archive and the installer in
-# fresh containers) has no step here but test-publish.sh, test-aur.sh
-# and test-licenses.sh, which run in lint above: its smoke test runs
+# fresh containers) has no step here but test-publish.sh, test-aur.sh,
+# test-downloads.sh and test-licenses.sh, which run in lint above: its smoke test runs
 # containers of its own. Run it on the host with scripts/release/ci.sh.
 job=site
 step "strand-site build --strand (the CLI page held to the binary)" 30 bash -c '

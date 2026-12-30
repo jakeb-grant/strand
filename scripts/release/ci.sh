@@ -19,4 +19,5 @@ id=edge-$(git rev-parse --short=12 HEAD)
 scripts/container/run.sh bash -c "PATH=\$PWD/$TOOLS/bin:\$PATH scripts/release/package.sh $id target/container/dist"
 scripts/release/test-publish.sh
 scripts/release/test-aur.sh
+scripts/release/test-downloads.sh
 scripts/release/smoke.sh target/container/dist

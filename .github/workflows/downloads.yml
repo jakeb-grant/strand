@@ -1,0 +1,31 @@
+name: Downloads
+
+# GitHub's own download counts of each release, saved once a day to
+# downloads.csv on the `stats` branch (scripts/release/downloads.sh).
+# Strand reports nothing, and only these totals are kept.
+on:
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: downloads
+  cancel-in-progress: false
+
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # To write the file on `stats`.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/release/downloads.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

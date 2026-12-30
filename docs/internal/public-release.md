@@ -127,8 +127,8 @@ Read 2026-12-24. What each read found and what was done about it is in
       (2026-12-28, `scripts/site/brand.sh`)
 - [x] The launch film on the site's home page (2026-12-28,
       `site/assets/film.mp4`)
-- [ ] The new `site/assets/social.png` uploaded in the repository's
-      settings, in place of the one from 2026-12-25 (the owner's to do)
+- [x] The new `site/assets/social.png` uploaded in the repository's
+      settings, in place of the one from 2026-12-25 (2026-12-30)
 - [x] `CHANGELOG.md`, with breaking language changes called out
 
 ## 4. Distribution
@@ -138,8 +138,8 @@ Read 2026-12-24. What each read found and what was done about it is in
       `packaging/aur/strand-bin`; `strand` finds its helper in
       `/usr/lib/strand` and the lock gets `/etc/pam.d/strand`)
 - [ ] CI updates it at each release (the `aur` job,
-      `scripts/release/aur.sh`). **Needs the maintainer:** the secret
-      `AUR_SSH_PRIVATE_KEY` in the repository's settings
+      `scripts/release/aur.sh`; the secret is set, 2026-12-30). Tick
+      this once the next release's run has pushed it
 - [x] A release with this work in it: 0.2.0 (2026-12-30), what the
       installer gives by default. 0.1.0 has none of the security fixes
       the changelog lists
