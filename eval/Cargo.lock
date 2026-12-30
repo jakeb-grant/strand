@@ -2062,7 +2062,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "strand-auth"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "zeroize",
@@ -2070,7 +2070,7 @@ dependencies = [
 
 [[package]]
 name = "strand-compiler"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "chrono",
@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "strand-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "foldhash",
  "rustix",
@@ -2099,7 +2099,7 @@ dependencies = [
 
 [[package]]
 name = "strand-eval"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64",
  "blake3",
@@ -2134,7 +2134,7 @@ dependencies = [
 
 [[package]]
 name = "strand-fake-wayland"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rustix",
  "tempfile",
@@ -2145,7 +2145,7 @@ dependencies = [
 
 [[package]]
 name = "strand-fuzzy"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "nucleo-matcher",
  "unicode-segmentation",
@@ -2153,7 +2153,7 @@ dependencies = [
 
 [[package]]
 name = "strand-gpu"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "log",
  "pollster",
@@ -2166,11 +2166,11 @@ dependencies = [
 
 [[package]]
 name = "strand-icons"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "strand-render"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "gif",
  "image-webp",
@@ -2190,7 +2190,7 @@ dependencies = [
 
 [[package]]
 name = "strand-scene"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "log",
  "rustix",
@@ -2199,11 +2199,11 @@ dependencies = [
 
 [[package]]
 name = "strand-services-schema"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "strand-surface"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "calloop",
  "log",
@@ -2221,11 +2221,11 @@ dependencies = [
 
 [[package]]
 name = "strand-test-support"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "strand-text"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "parley",
  "png",
@@ -2237,7 +2237,7 @@ dependencies = [
 
 [[package]]
 name = "strand-theme"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "getrandom",

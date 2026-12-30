@@ -210,10 +210,10 @@ dependency's license in `THIRD-PARTY-LICENSES.txt`):
   tag is not the workspace's version, and the `release` job publishes
   the release `vX`. Its notes say how to install it; edit them on
   GitHub to say what changed. Before step 1, move `CHANGELOG.md`'s
-  "Unreleased" entries under a heading for X. After the release is
-  published, set `pkgver` and the archive's `sha256sums` in
-  `packaging/aur/strand-bin/PKGBUILD` (the checksum is the release's
-  `.sha256` file) and publish that to the AUR.
+  "Unreleased" entries under a heading for X. Then the `aur` job
+  (`scripts/release/aur.sh`) fills X and the archive's checksum in to
+  `packaging/aur/strand-bin/PKGBUILD`, builds, installs and starts that
+  on Arch, and pushes it to the AUR as `strand-bin`.
 
 The archive's layout (one `strand-<version>/` directory holding the four
 programs) is what every installer reads, the one on the site and those

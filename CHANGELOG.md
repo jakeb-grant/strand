@@ -4,7 +4,10 @@ Newest first. A change that can stop a config from working as it did on
 the release before is listed under **Changed, and may need an edit**.
 The language may still change before 1.0.
 
-## Unreleased
+## 0.2.1 (2026-12-30)
+
+Works with niri 26.12, and fixes window previews that stayed empty on
+sway, niri and labwc. No config needs an edit.
 
 ### Added
 

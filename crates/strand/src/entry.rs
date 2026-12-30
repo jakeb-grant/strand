@@ -154,8 +154,8 @@ fn help_asked(args: &[std::ffi::OsString]) -> Option<String> {
 /// built from (build.rs's `STRAND_COMMIT`, cut to 12 hex digits and
 /// keeping `-dirty`; left out when `unknown`), after the channel CI
 /// publishes it on when that is not a tagged release
-/// (`STRAND_CHANNEL`, scripts/release/package.sh): `strand 0.2.0 (edge,
-/// fe5a9463ace5)`, `strand 0.2.0 (fe5a9463ace5)`.
+/// (`STRAND_CHANNEL`, scripts/release/package.sh): `strand 0.2.1 (edge,
+/// fe5a9463ace5)`, `strand 0.2.1 (fe5a9463ace5)`.
 fn version(channel: Option<&str>, commit: &str) -> String {
     let v = env!("CARGO_PKG_VERSION");
     let short = match commit {
