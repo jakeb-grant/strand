@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Tests nightly-red.sh against a stand-in `gh`: the first red night opens the
-# issue, the next comments on it, only the jobs that went red are named, every
+# Tests nightly-red.sh against a stand-in `gh`: a job red two nights in a row
+# opens the issue and one red for the first time doesn't, a night before that
+# can't be read counts as red, only a job the open issue doesn't name comments
+# on it, only the jobs that went red are named, every
 # artifact's summary is quoted though they share a file name, or when the only
 # artifact found was put straight in the directory, and a failed call fails the
 # script.
@@ -21,6 +23,9 @@ cat >"$DIR/bin/gh" <<'STUB'
 echo "gh $*" >>"$DIR/calls"
 [ -z "${GH_FAIL:-}" ] || exit 1
 case "$1 $2" in
+  "run list") [ -z "${NO_RUNS:-}" ] || exit 1; echo 41 ;;
+  "run view") cat "$DIR/last" ;;
+  "issue view") cat "$DIR/told" ;;
   "label create") ;;
   "issue list") cat "$DIR/open" ;;
   "issue comment" | "issue create")
@@ -29,12 +34,20 @@ case "$1 $2" in
 esac
 STUB
 chmod +x "$DIR/bin/gh"
-export DIR PATH="$DIR/bin:$PATH" RUN_URL=https://example.invalid/run/1
+export DIR PATH="$DIR/bin:$PATH" RUN_URL=https://example.invalid/run/1 WORKFLOW=ci.yml
+printf '%s\n' stress "compositors (nightly: archlinux:latest niri)" "eval matrix and mutants" \
+  image-publish lock-vm >"$DIR/last"
+echo "- \`stress: failure\`" >"$DIR/told"
 run() { : >"$DIR/calls"; rm -f "$DIR/body"; "$HERE/nightly-red.sh" "$@" >/dev/null 2>&1; }
 
 : >"$DIR/open"
-run "stress: failure" "compositors: success"
-grep -q 'issue create.*--label nightly-red' "$DIR/calls" && ok "the first red night opens the issue" || no "no issue opened"
+run "validation: failure" "compositor-release: cancelled" && ok "a first red night is no error" || no "a first red night fails"
+grep -q 'issue' "$DIR/calls" && no "a first red night files an issue" || ok "and files nothing"
+NO_RUNS=1 run "validation: failure"
+grep -q 'issue create' "$DIR/calls" && ok "a night before that can't be read counts as red" || no "an unread night hid a failure"
+run "stress: failure" "compositors: success" "validation: failure"
+grep -q 'issue create.*--label nightly-red' "$DIR/calls" && ok "the second red night opens the issue" || no "no issue opened"
+grep -q 'validation' "$DIR/body" && no "a job red for the first time is named" || ok "without the job red for the first time"
 grep -q 'stress: failure' "$DIR/body" && ok "it names the job that failed" || no "stress not named"
 grep -q 'compositors' "$DIR/body" && no "a green job is named" || ok "it leaves out the green one"
 grep -q 'example.invalid/run/1' "$DIR/body" && ok "it links the run" || no "no link"
@@ -42,8 +55,11 @@ grep -q 'example.invalid/run/1' "$DIR/body" && ok "it links the run" || no "no l
 echo 7 >"$DIR/open"
 echo "| \`strand::demo x\` | 2/40 (5.0%) |" >"$DIR/summaries/nightly-summary-stress/summary.md"
 echo "the layer said nothing new" >"$DIR/summaries/nightly-summary-validation/summary.md"
-SUMMARIES=$DIR/summaries run "compositors: failure"
-grep -q 'issue comment 7' "$DIR/calls" && ok "the next comments on the open one" || no "no comment"
+run "stress: failure"
+grep -q 'issue \(comment\|create\)' "$DIR/calls" && no "a job the issue names is told again" || ok "a job the open issue names adds nothing"
+SUMMARIES=$DIR/summaries run "compositors: failure" "stress: failure"
+grep -q 'issue comment 7' "$DIR/calls" && ok "another job comments on the open one" || no "no comment"
+grep -q 'stress: failure' "$DIR/body" && no "with the job it names" || ok "and leaves out the one it names"
 grep -q 'issue create' "$DIR/calls" && no "a second issue" || ok "and opens no second"
 grep -q '2/40 (5.0%)' "$DIR/body" && ok "a summary is quoted" || no "no summary"
 grep -q 'the layer said' "$DIR/body" && ok "and the other job's, of the same name" || no "one summary lost"

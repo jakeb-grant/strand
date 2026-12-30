@@ -31,9 +31,9 @@ concurrency:
 
 # All the check jobs use: the checkout, and paths-filter's list of a pull
 # request's files. Written here so that changing the repository's default can't
-# hand every job, test code included, a token that writes. The four jobs that
-# write name their own scopes: image-publish, release, nightly-red and
-# prune-caches.
+# hand every job, test code included, a token that writes. The five jobs that
+# write name their own scopes: image-publish, release, compositor-release,
+# nightly-red and prune-caches.
 permissions:
   contents: read
   pull-requests: read
@@ -224,7 +224,7 @@ jobs:
       # git's index alone (its write made the next step rebuild the
       # binary), the job summary of the nextest run and the static half of
       # its filters' check, the stress and validation runs' summaries, the
-      # nightly-red issue, the Arch pin's date,
+      # nightly-red issue and a compositor's new release's, the Arch pin's date,
       # affected.sh's choice of
       # crates (the laptop's inner loop, CLAUDE.md), prune-rust-caches.sh
       # (the nightly cache pruning) and check-path-filters.sh, which then holds the lock-vm and package
@@ -245,6 +245,7 @@ jobs:
       - run: scripts/container/run.sh scripts/container/test-nextest-filters.sh
       - run: scripts/container/run.sh scripts/container/test-stress-summary.sh
       - run: scripts/container/run.sh scripts/container/test-nightly-red.sh
+      - run: scripts/container/run.sh scripts/container/test-compositor-releases.sh
       - run: scripts/container/run.sh scripts/container/test-validation-summary.sh
       - run: scripts/container/run.sh scripts/container/test-matrix-pin.sh
       - run: scripts/container/run.sh scripts/container/test-affected.sh
@@ -1316,16 +1317,44 @@ jobs:
           path: target/validation/summary.md
           if-no-files-found: ignore
 
-  # A red night, seen: one open issue labelled `nightly-red`, a comment on it per
-  # red night (scripts/container/nightly-red.sh says why not GitHub's mail). What
-  # runs only at night has no push to go red on. Runs on schedule, and on a
+  # A compositor's new release, seen: the night's versions against the ones the
+  # install page says Strand is tested with, and an issue for a newer one, whether
+  # it passed or not (scripts/container/compositor-releases.sh). `explained` says
+  # that such releases are all that failed the compositors job.
+  compositor-release:
+    needs: compositors
+    if: "!cancelled() && (needs.compositors.result == 'success' || needs.compositors.result == 'failure') && (github.event_name == 'schedule' || inputs.report_red == 'true')"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      explained: ${{ steps.releases.outputs.explained }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: nightly-summary-compositors
+          path: ${{ runner.temp }}/compositors
+      - id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/container/compositor-releases.sh "$RUNNER_TEMP/compositors/summary.md"
+
+  # A job red two nights in a row, seen: one open issue labelled `nightly-red`
+  # (scripts/container/nightly-red.sh says why not GitHub's mail, and why not the
+  # first night). What runs only at night has no push to go red on. Runs on schedule, and on a
   # dispatch that asks. `image` and `image-publish` are watched too, since all the
   # others skip when they fail, and a job at its own timeout ends `cancelled`;
   # `!cancelled()` is false only for a whole run cancelled by hand, which files
-  # nothing. eval-matrix.yml has the same job for its own night. The only jobs
-  # whose token may write issues.
+  # nothing. eval-matrix.yml has the same job for its own night. With
+  # compositor-release, the only jobs whose token may write issues.
   nightly-red:
-    needs: [image, image-publish, compositors, lock-vm, nightly, stress, validation, prune-caches]
+    needs: [image, image-publish, compositors, compositor-release, lock-vm, nightly, stress, validation, prune-caches]
     if: "!cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && (github.event_name == 'schedule' || inputs.report_red == 'true')"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1343,12 +1372,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ci.yml
           SUMMARIES: ${{ runner.temp }}/summaries
         run: >-
           scripts/container/nightly-red.sh
           "image: ${{ needs.image.result }}"
           "image-publish: ${{ needs.image-publish.result }}"
-          "compositors: ${{ needs.compositors.result }}"
+          "compositors: ${{ needs.compositor-release.outputs.explained == 'true' && 'a new release, which has its own issue' || needs.compositors.result }}"
+          "compositor-release: ${{ needs.compositor-release.result }}"
           "lock-vm: ${{ needs.lock-vm.result }}"
           "nightly: ${{ needs.nightly.result }}"
           "stress: ${{ needs.stress.result }}"

@@ -14,6 +14,8 @@
 #   scripts/container/niri-nested.sh strand run examples/rail
 # Env:   NIRI_CONFIG: a file of niri config added to the script's own.
 #        FONTS: a folder of fonts, mounted read-only.
+#        MATRIX_TODAY=1: today's niri, from the image matrix.sh built with the
+#        same variable, not the pinned one.
 #        Logs: target/niri-nested/{sway,niri}.log.
 
 set -euo pipefail
@@ -22,9 +24,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 [ "$#" -gt 0 ] || { sed -n '/^# Usage/,/^# *Logs/p' "$0" >&2; exit 2; }
 
-image=strand-niri-nested:$( (sha256sum "$HERE/Dockerfile.matrix" "$0"; id -u) | sha256sum | cut -c1-12)
+today=
+[ "${MATRIX_TODAY:-0}" != 1 ] || today=strand-matrix:today-$(date -u +%F)
+image=strand-niri-nested:${today:+today-}$( (echo "$today"; sha256sum "$HERE/Dockerfile.matrix" "$0"; id -u) | sha256sum | cut -c1-12)
 if ! docker image inspect "$image" >/dev/null 2>&1; then
-  base=$(STRAND_IMAGE_FILE=Dockerfile.matrix "$HERE/image.sh")
+  base=${today:-$(STRAND_IMAGE_FILE=Dockerfile.matrix "$HERE/image.sh")}
   # setcap -r: Docker's bounding set lacks the file capabilities they carry,
   # so exec(2) of them fails (compositor-matrix-ci.sh does the same).
   docker build -t "$image" - <<EOF

@@ -315,7 +315,14 @@ and `ext-workspace-v1`.
 ## Compositors
 
 Strand is tested on **sway**, **Hyprland**, **niri** and **labwc** on
-every change.
+every change. The newest version of each it has been tested with:
+
+| Compositor | Tested with |
+| --- | --- |
+| Hyprland | 0.57 |
+| niri | 26.12 |
+| sway | 1.12 |
+| labwc | 0.20 |
 
 <!-- repo-only -->
 ### Compositors CI runs on

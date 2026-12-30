@@ -5,8 +5,8 @@
 #
 # Usage: matrix-pin.sh check            says the pin's age, in the job summary too;
 #                                       fails past MAX_DAYS. ci.yml's compositors
-#                                       job runs it nightly, so past that the night
-#                                       goes red and files the nightly-red issue;
+#                                       job runs it nightly, so past that the nights
+#                                       go red and file the nightly-red issue;
 #                                       no push waits on it. MATRIX_PIN_NOTE names
 #                                       a file for the same words, which the
 #                                       issue quotes.

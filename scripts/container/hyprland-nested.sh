@@ -14,6 +14,8 @@
 # Usage: scripts/container/hyprland-nested.sh <command> [args...], e.g.
 #   scripts/container/hyprland-nested.sh target/container/debug/strand run examples/pocket
 # Env:   HYPR_OUTPUTS (default 2). MATRIX_REBUILD=1 rebuilds what this adds.
+#        MATRIX_TODAY=1: today's Hyprland, from the image matrix.sh built with
+#        the same variable, not the pinned one.
 #        Logs: target/hyprland-nested/{labwc,hyprland}.log.
 
 set -euo pipefail
@@ -23,10 +25,12 @@ ROOT=$(cd "$HERE/../.." && pwd)
 RENDER=/dev/dri/renderD128
 [ "$#" -gt 0 ] || { sed -n '14,17p' "$0" >&2; exit 2; }
 
-image=strand-hyprland-nested:$( (sha256sum "$HERE/Dockerfile.matrix" "$0"; id -u) | sha256sum | cut -c1-12)
+today=
+[ "${MATRIX_TODAY:-0}" != 1 ] || today=strand-matrix:today-$(date -u +%F)
+image=strand-hyprland-nested:${today:+today-}$( (echo "$today"; sha256sum "$HERE/Dockerfile.matrix" "$0"; id -u) | sha256sum | cut -c1-12)
 if [ "${MATRIX_REBUILD:-}" = 1 ] || ! docker image inspect "$image" >/dev/null 2>&1; then
   # The pinned image, as matrix.sh gets it: published, or built here if it isn't.
-  base=$(STRAND_IMAGE_FILE=Dockerfile.matrix "$HERE/image.sh")
+  base=${today:-$(STRAND_IMAGE_FILE=Dockerfile.matrix "$HERE/image.sh")}
   # setcap -r: Docker's bounding set lacks the file capabilities they carry,
   # so exec(2) of them fails (compositor-matrix-ci.sh does the same).
   docker build -t "$image" - <<EOF

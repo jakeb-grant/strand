@@ -17,6 +17,9 @@
 #        runs, Wayland protocol logs (scripts/compositor-matrix.sh), e.g.
 #        MATRIX_FILTER=window_state_actions_follow_the_compositor MATRIX_LOOP=100 \
 #          scripts/container/matrix.sh labwc
+#        MATRIX_TODAY=1: today's Arch packages, as the nightly tests, in place
+#        of the pinned ones: how a new compositor release is tried here. The
+#        image is built once a day, as strand-matrix:today-<date>.
 
 set -uo pipefail
 
@@ -26,7 +29,17 @@ KINDS=("$@")
 [ "${#KINDS[@]}" -gt 0 ] || KINDS=(sway niri hyprland labwc)
 RENDER=/dev/dri/renderD128
 
-ARCH_IMAGE=$(STRAND_IMAGE_FILE=Dockerfile.matrix "$HERE/image.sh") || exit 1
+if [ "${MATRIX_TODAY:-0}" = 1 ]; then
+  # The pinned file's packages (its last RUN) from archlinux:latest and its own
+  # mirrors; without MATRIX_PINNED, compositor-matrix-ci.sh says "latest".
+  ARCH_IMAGE=strand-matrix:today-$(date -u +%F)
+  docker image inspect "$ARCH_IMAGE" >/dev/null 2>&1 ||
+    sed -e 's/^FROM archlinux@.*/FROM archlinux:latest/' -e '/^ARG ARCH_DATE=/d' \
+      -e '/^ENV MATRIX_PINNED=/d' -e '/archive\.archlinux\.org/d' "$HERE/Dockerfile.matrix" |
+    docker build --pull -t "$ARCH_IMAGE" - || exit 1
+else
+  ARCH_IMAGE=$(STRAND_IMAGE_FILE=Dockerfile.matrix "$HERE/image.sh") || exit 1
+fi
 
 # The test, as CI builds it (its path from cargo's JSON messages).
 echo "=== building the compositor_matrix test"

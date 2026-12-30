@@ -334,9 +334,10 @@ digest to a dated archive snapshot, and nightly against `archlinux:latest`, so
 a new compositor release can fail a nightly run but never a push. The nightly
 run also fails once the pin is over 30 days old: move it with
 `scripts/container/matrix-pin.sh refresh`, then test it with `matrix.sh` and a
-push.
+push. ["A compositor's new release"](#a-compositors-new-release) says what to
+do about one.
 `scripts/container/matrix.sh` runs it locally (Hyprland only where it
-gets a KMS card), and `scripts/container/hyprland-nested.sh <command>` runs
+gets a KMS card), on today's packages with `MATRIX_TODAY=1`, and `scripts/container/hyprland-nested.sh <command>` runs
 a command against a real Hyprland nested in a headless labwc, with only the
 render node, for presenting that only shows there (its monitors are headless,
 not DRM). `scripts/container/niri-nested.sh <command>` does the same with a
@@ -360,9 +361,35 @@ here as `scripts/container/run.sh scripts/container/stress.sh`
 tier; `STRAND_STRESS_SEED` replays a night's choices). It holds up no push. A
 failure in a nightly run (`stress`, `nightly`, `lock-vm`, the
 compositors on today's packages, `validation`, and `eval-matrix.yml`'s matrix
-and mutants) shows on no push, so a red night, or one whose image never
-published, opens or comments on one issue (`gh issue list --label
-nightly-red`). Close it by hand once triaged.
+and mutants) shows on no push, so a job that is red two nights in a row opens
+an issue (`gh issue list --label nightly-red`). One red night opens none: it
+shows on the Actions page. While the issue is open, another job that goes red
+twice comments on it, and the same one adds nothing. Close it by hand once
+triaged.
+
+### A compositor's new release
+
+The table under "Compositors" in `site/start/install.md` says which version of
+each compositor Strand is tested with. When Arch ships a newer one (niri 26.12,
+Hyprland 0.58; not a point release), the night opens an issue for it, whether
+its tests passed or not (`gh issue list --label compositor-release`). For each:
+
+1. Read the release notes for what Strand uses: the IPC, new or changed
+   Wayland protocols, layer surfaces, and the syntax of the config lines the
+   docs give.
+2. Run `MATRIX_TODAY=1 scripts/container/matrix.sh <compositor>`, then the same
+   without `MATRIX_TODAY` for the version before. Both have to pass: people
+   don't all update on the same day.
+3. If its IPC changed, record it: `MATRIX_TODAY=1
+   scripts/container/capture-niri.sh`, or `scripts/capture-hyprland.sh`. The
+   recording goes in `crates/strand-services/tests/fixtures/` beside the older
+   ones, and the adapter's tests replay them all.
+4. Look at the example shells on it, with several windows open:
+   `MATRIX_TODAY=1 scripts/container/niri-nested.sh strand run examples/rail`,
+   or `hyprland-nested.sh`.
+5. Read the files the issue lists for what is no longer true.
+6. Move the pin with `matrix-pin.sh refresh` once Arch's archive has the
+   release, a day after it. Put the version in the table and close the issue.
 
 The nightly `validation` job runs the GPU tests under Khronos's validation
 layer on lavapipe, and a validation error fails the run:

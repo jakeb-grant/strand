@@ -24,7 +24,7 @@ body:
     id: compositor
     attributes:
       label: Compositor and version
-      placeholder: Hyprland 0.57, sway 1.11, niri 25.08, labwc 0.9
+      placeholder: Hyprland 0.57, sway 1.12, niri 26.12, labwc 0.20
     validations:
       required: true
   - type: textarea

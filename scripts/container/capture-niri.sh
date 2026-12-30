@@ -8,6 +8,8 @@
 # writes them.
 #
 # Usage: scripts/container/capture-niri.sh [OUT]   (default target/niri-capture)
+# Env:   MATRIX_TODAY=1: today's Arch packages, from the image matrix.sh built
+#        with the same variable, for a niri the pinned one does not have yet.
 # OUT gets events-stamped.txt and marks-stamped.txt (one timestamped line
 # each), the replies per checkpoint (boot/ opened/ moved/ closed/ end/)
 # and three raw action replies. The fixture's events.txt groups the
@@ -20,8 +22,9 @@ OUT=${1:-$ROOT/target/niri-capture}
 rm -rf "$OUT"; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 hash=$(sha256sum "$HERE/Dockerfile.matrix" | cut -c1-12)
 IMAGE=strand-matrix:$hash
+[ "${MATRIX_TODAY:-0}" != 1 ] || IMAGE=strand-matrix:today-$(date -u +%F)
 docker image inspect "$IMAGE" >/dev/null 2>&1 ||
-  docker build --pull -t "$IMAGE" -f "$HERE/Dockerfile.matrix" "$HERE"
+  { [ "${MATRIX_TODAY:-0}" != 1 ] && docker build --pull -t "$IMAGE" -f "$HERE/Dockerfile.matrix" "$HERE"; }
 docker run --rm --init -v "$HERE:/work:ro" -v "$OUT:/out" -e HOST_UID="$(id -u)" "$IMAGE" bash -c '
   set -uo pipefail
   sed -i "s/^CheckSpace/#CheckSpace/" /etc/pacman.conf

@@ -56,6 +56,8 @@ env:
 
 jobs:
   matrix:
+    # nightly-red.sh finds the night before's result by this name.
+    name: eval matrix and mutants
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -162,6 +164,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: eval-matrix.yml
           SUMMARIES: ${{ runner.temp }}/summaries
         run: >-
           scripts/container/nightly-red.sh
