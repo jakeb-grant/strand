@@ -40,6 +40,17 @@ sh install.sh
 Every release on GitHub carries the same script. `sh install.sh --help`
 lists its options.
 
+On Arch you can install the release from the AUR instead, as
+[`strand-bin`](https://aur.archlinux.org/packages/strand-bin):
+
+```sh
+yay -S strand-bin
+```
+
+That installs it for the whole system, and your AUR helper updates it.
+Use one or the other: with both installed, your `PATH` decides which
+`strand` runs.
+
 ## What you need
 
 - **Linux on x86\_64 with glibc 2.39 or newer**, such as Arch, Fedora 40

@@ -4662,6 +4662,12 @@ text   = "sh install.sh --from strand-0.2.0-x86_64-linux.tar.gz"
 source = ['scripts/install.sh "--from FILE     a release archive already downloaded, with FILE.sha256"']
 proof  = "scripts/release/test-install.sh (CI's package job) installs with --from"
 
+[[claim]]
+page   = "site/start/install.md"
+text   = "That installs it for the whole system, and your AUR helper updates it."
+source = ['packaging/aur/strand-bin/PKGBUILD "install -Dm755 strand "$pkgdir/usr/bin/strand""', '.github/workflows/ci.yml "- run: scripts/release/aur.sh push "$RUNNER_TEMP/aur""']
+proof  = "strand-bin 0.2.0 built from the AUR and started in a fresh Arch container (2026-12-30); scripts/release/test-aur.sh"
+
 # --- gallery ---
 [[claim]]
 page   = "site/gallery.md"
