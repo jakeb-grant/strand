@@ -4352,6 +4352,11 @@ fn pointer(live: &Live) -> Option<support::pointer::Pointer> {
 fn click_on(pointer: &mut support::pointer::Pointer, live: &Live, output: &str, x: u32, y: u32) {
     let (px, py, w, h) = live.layout_point(output, x, y);
     pointer.click(px, py, w, h);
+    move_away(pointer, live, output);
+}
+
+/// The pointer to `output`'s lower middle, off what is under test.
+fn move_away(pointer: &mut support::pointer::Pointer, live: &Live, output: &str) {
     let o = live
         .outputs()
         .into_iter()
@@ -4602,12 +4607,17 @@ fn a_launched_app_is_activated_with_its_token() {
         std::thread::sleep(Duration::from_millis(100));
     }
     bar.keep(&live.output, "launcher");
-    click_on(&mut pointer, &live, &live.output, 100, 20);
+    // The pointer stays until the app has its token: wlroots gives a
+    // token that activates nothing once the clicked surface has neither
+    // the pointer nor the keyboard.
+    let (px, py, w, h) = live.layout_point(&live.output, 100, 20);
+    pointer.click(px, py, w, h);
     assert!(
         wait_file(&helper.join("env")),
         "the app never started\n{}",
         bar.log_text()
     );
+    move_away(&mut pointer, &live, &live.output);
     let env = std::fs::read_to_string(helper.join("env")).unwrap();
     let mut lines = env.lines();
     let (token, startup) = (lines.next().unwrap_or(""), lines.next().unwrap_or(""));
