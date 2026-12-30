@@ -773,7 +773,7 @@ impl Router {
     /// (final-review) The compositor takes the keyboard back from an
     /// `on_demand` surface (sway), so a panel that closes as it loses the
     /// keyboard is shown as an `exclusive` one: a press on the bar is a click
-    /// away from it too. The other compositors move the keyboard at the press.
+    /// away from it too. A menu opened there took no keys from it otherwise.
     pub fn set_takes_keyboard_back(&mut self, on: bool) {
         self.takes_keyboard_back = on;
     }
