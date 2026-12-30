@@ -1233,7 +1233,7 @@ impl<'a> Checker<'a> {
         let mut arms = Vec::new();
         let mut pats = Vec::new();
         for arm in &m.arms {
-            let p = self.pattern(&arm.pattern, &scrutinee.ty);
+            let p = self.pattern(&arm.pattern, &scrutinee);
             pats.push((p.clone(), arm.pattern.span));
             let body = match &arm.body {
                 ast::ArmBody::Block(b) => {

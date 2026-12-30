@@ -766,7 +766,11 @@ impl<'a> Checker<'a> {
             ..Ctx::default()
         };
         let h = self.with_place(entry.module, 0, 0, ctx, |c| {
-            c.token_value(entry.value, want.as_ref(), &entry.path)
+            let h = c.token_value(entry.value, want.as_ref(), &entry.path);
+            if want.is_none() {
+                c.untyped_token(&entry.path, &h);
+            }
+            h
         });
         self.tokens.stack.pop();
         let ty = want.unwrap_or_else(|| h.ty.clone());
@@ -781,6 +785,17 @@ impl<'a> Checker<'a> {
     fn token_value(&mut self, value: &'a ast::Expr, want: Option<&Ty>, path: &str) -> hir::Expr {
         let what = format!("`${path}`");
         match want {
+            // Typed by another entry's value, not by the schema.
+            Some(t)
+                if !matches!(
+                    value.kind,
+                    ast::ExprKind::Commas(_) | ast::ExprKind::Spaced(_)
+                ) =>
+            {
+                let h = self.placed(value, t, self.token_reads(path));
+                self.require(&h, t, &what);
+                h
+            }
             Some(t) => self.prop_value(value, t, &what),
             None => match &value.kind {
                 ast::ExprKind::Spaced(items) => {

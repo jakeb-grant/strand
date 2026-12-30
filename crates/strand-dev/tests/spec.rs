@@ -460,6 +460,113 @@ fn a_number_that_may_be_no_fraction_keeps_the_percentage() {
         assert!(widths.iter().all(|w| w == is), "{decl}: {body}: {widths:?}");
         assert_eq!(codes(&src), codes_are, "{decl}: {body}");
     }
+    // A token's first value is its only type.
+    let token = |src: &str, path: &str| {
+        let shell = Shell::boot(&[("bar.strand", src)], Storage::none());
+        let value = format!("{:?}", shell.scene.tokens.lookup(path));
+        let scene = shell.scene.render();
+        drop(shell.rt);
+        (value, scene)
+    };
+    let set = |first: &str, then: &str| {
+        format!(
+            "component Pill() tokens {{ w: {first} }} {{ box {{ width: $Pill.w }} }}\n\
+             tokens base {{ gap: {first}; override Pill.w: {then} }}\nuse tokens base\n\
+             bar Top {{ Pill {{}}\n box {{ set {{ $gap: {then} }}; width: $gap }} }}\n"
+        )
+    };
+    for (first, codes_are) in [
+        ("300", &[][..]),
+        ("80%", &[]),
+        (
+            "0",
+            &["check::percent_or_number", "check::percent_or_number"],
+        ),
+    ] {
+        let src = set(first, "80%");
+        assert_eq!(codes(&src), codes_are, "{first}");
+        let (value, scene) = token(&src, "Pill.w");
+        assert_eq!(value, "Some(Length(Percent(80.0)))", "{first}");
+        assert!(scene.contains("80%"), "{first}: {scene}");
+    }
+    let (value, scene) = token(&set("0.5", "80%"), "Pill.w");
+    assert!(value.contains("0.8"), "{value}");
+    assert!(scene.contains("0.8"), "{scene}");
+    for (decl, body, codes_are) in [
+        // `reduce` goes on from its start.
+        (
+            "",
+            "box { width: [30%, 50%].reduce(0, (a, x) => a + x) }",
+            &[][..],
+        ),
+        (
+            "",
+            "box { width: [30%, 80%].reduce(300, (a, x) => x) }",
+            &[],
+        ),
+        // Whole numbers go with it where plain ones do.
+        ("", "Card { w: !on ? n * 40 : 80% }", warned),
+        (
+            "let ws: [float]? = null",
+            "box { width: 80%; opacity: (ws ?? (on ? [] : []))[0] ?? 1 }",
+            &[],
+        ),
+    ] {
+        let src = format!("{decls}{decl}\nbar Top {{ {body} }}\n");
+        assert_eq!(widths(&src), ["80%"], "{decl}: {body}");
+        assert_eq!(codes(&src), codes_are, "{decl}: {body}");
+    }
+    // Where a `float` is wanted, the sum is still one of percentages.
+    for (decl, body, codes_are) in [
+        (
+            "let by = on ? 20% : 0",
+            "box { opacity: 100% - by }",
+            warned,
+        ),
+        (
+            "component Dim(by = 0) { box { opacity: 100% - by } }",
+            "Dim { by: 20% }",
+            &["check::percent_or_number", "check::percent_or_number"],
+        ),
+        ("", "box { opacity: (on ? 100% : 0) - 20% }", &[]),
+        ("", "box { opacity: (on ? 300% : 0) - 220% }", &[]),
+        ("", "box { opacity: 1.0 - (on ? 20% : 0) }", &[]),
+    ] {
+        let src = format!("{decls}{decl}\nbar Top {{ {body} }}\n");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        let scene = shell.scene.render();
+        drop(shell.rt);
+        assert!(scene.contains("opacity=0.8"), "{decl}: {body}: {scene}");
+        assert_eq!(codes(&src), codes_are, "{decl}: {body}");
+    }
+    // A pattern, and an item looked for, are read as the value is.
+    for (decl, value) in [
+        (
+            "state w = 80%",
+            "match w { 80% => \"is\", _ => \"is not\" }",
+        ),
+        (
+            "let w = !on ? 300 : 80%",
+            "match w { 80% => \"is\", _ => \"is not\" }",
+        ),
+        (
+            "let w: float = 80%",
+            "match w { 80% => \"is\", _ => \"is not\" }",
+        ),
+        (
+            "let ws = !on ? [300] : [80%]",
+            "ws.contains(80%) ? \"is\" : \"is not\"",
+        ),
+        (
+            "let ws: [float] = [80%]",
+            "ws.contains(80%) ? \"is\" : \"is not\"",
+        ),
+    ] {
+        let src = format!("{decls}{decl}\nbar Top {{ text {value} }}\n");
+        let shell = Shell::boot(&[("bar.strand", &src)], Storage::none());
+        assert_eq!(shell.scene.texts(), ["is"], "{decl}: {value}");
+        drop(shell.rt);
+    }
     // Written to one in a handler.
     for (state, write, is, codes_are) in [
         ("state w = 300", "w = 80%", "80%", &[][..]),
@@ -467,6 +574,7 @@ fn a_number_that_may_be_no_fraction_keeps_the_percentage() {
         ("state w = 0", "w = 80%", "80%", warned),
         ("state w = 0", "w += 80%", "80%", warned),
         ("state w = 50.0", "w += 30%", "80%", &[]),
+        ("state w = 30%", "w += on ? 50% : 0", "80%", &[]),
         ("state ws = [300]", "ws = [80%]", "80%", &[]),
         ("state ws = [300]", "ws[0] = 80%", "80%", &[]),
         ("state ws = [300]", "ws = []; ws.push(80%)", "80%", &[]),
@@ -502,7 +610,8 @@ fn a_number_that_may_be_no_fraction_keeps_the_percentage() {
 fn a_fraction_is_one_through_names_lists_and_parameters() {
     let decls = "state level = 0.6\nlet cores: [float] = [0.6, 0.7]\nlet same = level\n\
                  component Mild(v = 0.6) { text v > 50% ? \"over\" : \"under\" }\n\
-                 fn of() { level * 1.0 }\ntype D { v: float }\nlet ds = [D(v: 0.6)]\n";
+                 fn of() { level * 1.0 }\n\
+                 fn declared() -> int { let x: float = 70%; x > 50% ? 1 : 0 }\ntype D { v: float }\nlet ds = [D(v: 0.6)]\n";
     let over = |c: &str| format!("text {c} ? \"over\" : \"under\"");
     for body in [
         over("same > 50%"),
@@ -518,6 +627,9 @@ fn a_fraction_is_one_through_names_lists_and_parameters() {
         over("cores.reduce(0, (n, c) => c > 50% ? n + 1 : n) == 2"),
         over("(ds.first?.v ?? 0) > 50%"),
         over("level > (level > 50% ? 50% : 70%)"),
+        over("cores.map((c: float) => c > 50%)[0] ?? false"),
+        over("cores.reduce(0, (a, c) => a + c) > 50%"),
+        over("declared() == 1"),
         "Meter { v: level }".to_string(),
         "Mild {}".to_string(),
         "Mild { v: 60% }".to_string(),

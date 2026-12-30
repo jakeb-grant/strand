@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::names::{Global, Want};
-use super::percent::{Beside, fitted, hint};
+use super::percent::{Beside, LambdaReads, Reads, hint, innermost, is_soft, plain, unsoft};
 use super::{Binding, Checker, NODE_BOOLS};
 use crate::diagnostic::suggest;
 use crate::hir::{self, CallArg, Callee, DefId, DefKind, ExprKind, LocalKind, Target};
@@ -99,11 +99,11 @@ impl<'a> Checker<'a> {
     /// Checks `e` and returns it typed. `expected` guides enum variants,
     /// lambda parameters, number literals and empty lists; mismatches are
     /// reported by [`Checker::require`]. Where it is a `float`, a percentage
-    /// is its fraction ([`fitted`]).
+    /// is its fraction ([`Checker::fitted`]).
     pub fn expr(&mut self, e: &'a ast::Expr, expected: Option<&Ty>) -> hir::Expr {
         let h = self.unfitted(e, expected);
         match expected {
-            Some(t) => fitted(h, t),
+            Some(t) => self.fitted(h, t),
             None => h,
         }
     }
@@ -201,7 +201,7 @@ impl<'a> Checker<'a> {
             ty,
             span,
         };
-        if n.fraction && n.unit.is_none() && n.value.fract() == 0.0 {
+        if n.fraction && n.unit.is_none() && matches!(n.value, 0.0 | 1.0) {
             self.decimal(&h, None);
         }
         h
@@ -2713,10 +2713,7 @@ impl<'a> Checker<'a> {
         };
         let label = path_text(recv_ast).map_or_else(|| n.to_string(), |p| format!("{p}.{n}"));
         if n == "reduce" {
-            let items = self.lambda_items.replace(self.reads(recv));
-            let reduced = self.reduce_call(&t, args, &label, span);
-            self.lambda_items = items;
-            return reduced;
+            return self.reduce_call(&t, args, &label, span, self.reads(recv));
         }
         if mutation
             && !self.action_check(&label, name.span)
@@ -2747,14 +2744,15 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         let given = self.given.len();
-        if matches!(n, "push" | "insert")
+        if matches!(n, "push" | "insert" | "contains")
             && let Some(at) = sig.params.iter().position(|p| p.name == "item")
         {
             self.placed_item(recv, args, at);
         }
-        let items = self.lambda_items.replace(self.reads(recv));
+        let items = LambdaReads::items(self.reads(recv));
+        let outer = self.lambda_reads.replace(items);
         let (out, ret) = self.call_args(&sig, args, &format!("`{label}`"), span);
-        self.lambda_items = items;
+        self.lambda_reads = outer;
         self.given.truncate(given);
         if let Some(item) = whole_item {
             let item_param = sig.params.iter().position(|p| p.name == "item");
@@ -3011,18 +3009,21 @@ impl<'a> Checker<'a> {
         args: &'a [ast::Arg],
         label: &str,
         span: Span,
+        items: Reads,
     ) -> (Vec<CallArg>, Ty) {
         let init = args
             .iter()
             .find(|a| matches!(&a.kind, ArgKind::Named(n) if n.name == "init"))
             .or_else(|| args.iter().find(|a| a.kind == ArgKind::Positional));
         let before = self.given.len();
+        let mut start = Reads::Either;
         let u = match init {
             // (review) Checked once, here, and given to the call: checked
             // again there, one `reduce` in another's `init` doubled the work.
             Some(a) if !takes_type(&a.value) => {
                 let h = self.expr(&a.value, None);
                 let ty = h.ty.clone();
+                start = self.reads(&h);
                 self.given.push((&a.value, h));
                 ty
             }
@@ -3036,6 +3037,7 @@ impl<'a> Checker<'a> {
                 // A whole number is an `int` here, as `state n = 0` is.
                 let whole = matches!(&a.value.kind, ast::ExprKind::Number(_));
                 let h = self.expr(&a.value, whole.then_some(&Ty::INT));
+                start = self.reads(&h);
                 self.speculating -= 1;
                 self.diags.truncate(mark.0);
                 self.refs.truncate(mark.1);
@@ -3076,7 +3078,18 @@ impl<'a> Checker<'a> {
         } else {
             vec![sig(&u)]
         };
+        // What it has so far is its start and what the items add to it.
+        let so_far = match innermost(&u) {
+            Ty::Prim(Prim::Int | Prim::Float | Prim::Percent) => start.with(items),
+            _ => start,
+        };
+        let outer = self.lambda_reads.replace(LambdaReads {
+            first: so_far,
+            items,
+            result: Some(so_far.named()),
+        });
         let (_, out, ret) = self.call_overloads(&sigs, args, label, span);
+        self.lambda_reads = outer;
         self.given.truncate(before);
         (out, ret)
     }
@@ -3298,7 +3311,12 @@ impl<'a> Checker<'a> {
             Ty::Null => expected.cloned().unwrap_or(Ty::Error),
             t => t.clone(),
         };
-        let hint = hint(&inner, rhs).or_else(|| expected.cloned());
+        let by_value = hint(&inner, rhs);
+        let hint = if by_value.as_ref().is_some_and(is_soft) {
+            expected.cloned().or(by_value)
+        } else {
+            by_value.or_else(|| expected.cloned())
+        };
         let r = self.expr(rhs, hint.as_ref());
         let ty = match self.types.join(&inner, &r.ty) {
             Some(t) => t,
@@ -3406,20 +3424,28 @@ impl<'a> Checker<'a> {
     ) -> (hir::Expr, hir::Expr, Ty) {
         let sum = matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Rem);
         // So many times a percentage is one: only a sum needs both alike.
+        // Where plain numbers go that nothing says more of, a percentage or
+        // a fraction on one side still does.
+        let place = expected.filter(|t| is_soft(t));
+        let expected = expected.filter(|t| !is_soft(t));
         let beside = |c: &Self, h: &hir::Expr, e: &ast::Expr| {
-            if sum { c.beside(h, e) } else { hint(&h.ty, e) }
+            let by = if sum { c.beside(h, e) } else { hint(&h.ty, e) };
+            match place {
+                Some(p) if by.as_ref().is_none_or(|t| *innermost(t) == Ty::INT) => Some(p.clone()),
+                _ => by,
+            }
         };
         // (flex, critic:int-literal-arith) A literal on the left that takes
         // its type from where it is (`2500 + n`, `[] + xs`) takes it from
         // the right operand, as the right one does from the left
         // (`n + 2500`): both are `int` for an `int` `n`.
         let (l, r) = if expected.is_none() && takes_type(lhs) && !takes_type(rhs) {
-            let r = self.unfitted(rhs, None);
+            let r = self.unfitted(rhs, place);
             let beside = beside(self, &r, lhs);
             let l = self.unfitted(lhs, beside.as_ref());
             (l, r)
         } else {
-            let l = self.unfitted(lhs, expected);
+            let l = self.unfitted(lhs, expected.or(place));
             let beside = expected.cloned().or_else(|| beside(self, &l, rhs));
             let r = self.unfitted(rhs, beside.as_ref());
             (l, r)
@@ -3536,7 +3562,7 @@ impl<'a> Checker<'a> {
         {
             return hir::Expr {
                 kind: ExprKind::Dict(Vec::new()),
-                ty: Ty::Dict(k.clone(), v.clone()),
+                ty: Ty::Dict(k.clone(), Box::new(unsoft(v))),
                 span,
             };
         }
@@ -3544,17 +3570,39 @@ impl<'a> Checker<'a> {
             Ty::List(e, _) => Some((**e).clone()),
             _ => None,
         });
+        // Plain numbers and percentages: the items say which.
+        let soft = want.clone().filter(is_soft);
+        if items.is_empty()
+            && let Some(w) = &soft
+        {
+            return hir::Expr {
+                kind: ExprKind::List(Vec::new()),
+                ty: Ty::list(unsoft(w)),
+                span,
+            };
+        }
+        let want = want.filter(|w| !is_soft(w));
         let mut parts = Vec::new();
         let mut ty: Option<Ty> = want.clone();
         for i in items {
             let h = match &want {
                 Some(w) => self.expect(i, w, "a list item"),
-                None => self.expr(i, ty.as_ref().and_then(|t| hint(t, i)).as_ref()),
+                None => {
+                    let hint = soft
+                        .clone()
+                        .or_else(|| ty.as_ref().and_then(|t| hint(t, i)));
+                    self.expr(i, hint.as_ref())
+                }
             };
             if want.is_none() {
+                let item = if soft.is_some() {
+                    plain(&h.ty)
+                } else {
+                    h.ty.clone()
+                };
                 ty = match ty.take() {
-                    None => Some(h.ty.clone()),
-                    Some(prev) => Some(match self.types.join(&prev, &h.ty) {
+                    None => Some(item),
+                    Some(prev) => Some(match self.types.join(&prev, &item) {
                         Some(t) => t,
                         None => {
                             let (a, b) = (self.show(&prev), self.show(&h.ty));
@@ -3655,6 +3703,9 @@ impl<'a> Checker<'a> {
             Ty::Dict(k, v) => Some(((**k).clone(), (**v).clone())),
             _ => None,
         });
+        // Plain numbers and percentages: the values say which.
+        let soft = want.clone().filter(|(_, v)| is_soft(v));
+        let want = want.filter(|(_, v)| !is_soft(v));
         let mut parts = Vec::new();
         let (mut key_ty, mut value_ty) = (None, None);
         let mut seen: Vec<(String, Span)> = Vec::new();
@@ -3665,13 +3716,25 @@ impl<'a> Checker<'a> {
                     self.expect(v, wv, "a dictionary value"),
                 ),
                 None => {
-                    let k_hint = super::whole_shape(k).or_else(|| key_ty.clone());
+                    let k_hint = soft
+                        .as_ref()
+                        .map(|(k, _)| k.clone())
+                        .or_else(|| super::whole_shape(k))
+                        .or_else(|| key_ty.clone());
                     let hk = self.expr(k, k_hint.as_ref());
-                    let v_hint = super::whole_shape(v)
+                    let v_hint = soft
+                        .as_ref()
+                        .map(|(_, v)| v.clone())
+                        .or_else(|| super::whole_shape(v))
                         .or_else(|| value_ty.as_ref().and_then(|t| hint(t, v)));
                     let hv = self.expr(v, v_hint.as_ref());
-                    key_ty = self.join_item(key_ty, &hk, "keys");
-                    value_ty = self.join_item(value_ty, &hv, "values");
+                    key_ty = self.join_item(key_ty, &hk.ty, hk.span, "keys");
+                    let value = if soft.is_some() {
+                        plain(&hv.ty)
+                    } else {
+                        hv.ty.clone()
+                    };
+                    value_ty = self.join_item(value_ty, &value, hv.span, "values");
                     (hk, hv)
                 }
             };
@@ -3730,17 +3793,17 @@ impl<'a> Checker<'a> {
 
     /// The type an untyped dictionary literal's keys (or values) have so
     /// far, joined with `h`'s, as a list literal joins its items.
-    fn join_item(&mut self, prev: Option<Ty>, h: &hir::Expr, what: &str) -> Option<Ty> {
+    fn join_item(&mut self, prev: Option<Ty>, ty: &Ty, span: Span, what: &str) -> Option<Ty> {
         Some(match prev {
-            None => h.ty.clone(),
-            Some(prev) => match self.types.join(&prev, &h.ty) {
+            None => ty.clone(),
+            Some(prev) => match self.types.join(&prev, ty) {
                 Some(t) => t,
                 None => {
-                    let (a, b) = (self.show(&prev), self.show(&h.ty));
+                    let (a, b) = (self.show(&prev), self.show(ty));
                     self.error(
                         "check::type_mismatch",
                         format!("dictionary {what} differ: `{a}` and `{b}`"),
-                        h.span,
+                        span,
                         format!("this is `{b}`"),
                     );
                     Ty::Error
@@ -3760,7 +3823,7 @@ impl<'a> Checker<'a> {
             Some(Ty::Fn(s)) => Some(s.clone()),
             _ => None,
         };
-        let items = self.lambda_items.take();
+        let reads = self.lambda_reads.take();
         self.push_scope();
         let mut locals = Vec::new();
         let mut tys = Vec::new();
@@ -3799,7 +3862,13 @@ impl<'a> Checker<'a> {
             };
             tys.push(ty.clone());
             let local = self.bind_local(&p.name.name, ty, p.name.span, LocalKind::LambdaParam);
-            if let Some(r) = items.filter(|_| p.ty.is_none()) {
+            if p.ty.is_none() {
+                let r = match reads {
+                    Some(r) if i == 0 => r.first,
+                    Some(r) => r.items,
+                    None if *innermost(&tys[i]) == Ty::FLOAT => Reads::Unsure,
+                    None => Reads::Fraction,
+                };
                 self.untyped_local(local, r);
             }
             locals.push(local);
@@ -3825,7 +3894,10 @@ impl<'a> Checker<'a> {
             ast::LambdaBody::Expr(e) => {
                 let (h, ty) = match &want_ret {
                     Some(r) if !matches!(r, Ty::Any | Ty::Unit) => {
-                        let h = self.expr(e, Some(r));
+                        let h = match reads.and_then(|r| r.result) {
+                            Some(place) => self.placed(e, r, place),
+                            None => self.expr(e, Some(r)),
+                        };
                         // A result already reported against the expected
                         // type: the lambda takes that type, so the call
                         // does not report it again.
@@ -3853,6 +3925,8 @@ impl<'a> Checker<'a> {
                 (hir::LambdaBody::Block(stmts), ty)
             }
         };
+        // Another overload of the call may check it again.
+        self.lambda_reads = reads;
         self.ctx.binding_lambda = outer_binding_lambda;
         self.pop_scope();
         hir::Expr {
@@ -3886,7 +3960,7 @@ impl<'a> Checker<'a> {
         // so they join last.
         let mut empty = Vec::new();
         for arm in &m.arms {
-            let p = self.pattern(&arm.pattern, &s.ty);
+            let p = self.pattern(&arm.pattern, &s);
             patterns.push((p.clone(), arm.pattern.span));
             let hint = expected
                 .cloned()
@@ -3941,12 +4015,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    pub(crate) fn pattern(&mut self, p: &'a ast::Pattern, scrutinee: &Ty) -> hir::Pattern {
+    pub(crate) fn pattern(&mut self, p: &'a ast::Pattern, of: &hir::Expr) -> hir::Pattern {
+        let scrutinee = &of.ty;
         match &p.kind {
             ast::PatternKind::Wildcard => hir::Pattern::Wildcard,
             ast::PatternKind::Error => hir::Pattern::Error,
             ast::PatternKind::Literal(e) => {
-                let h = self.expect(e, scrutinee, "this pattern");
+                let h = self.placed(e, scrutinee, self.reads(of));
+                self.require(&h, scrutinee, "this pattern");
                 hir::Pattern::Literal(h)
             }
             ast::PatternKind::Path(segs) => {

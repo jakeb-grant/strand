@@ -2424,10 +2424,10 @@ is expected is a load error whose help suggests rounding it (`.round()`,
   one too: `audio.sink.volume += 5%` is a step of 0.05, and
   `audio.sink.volume > 50%` compares with 0.5. A number is a fraction
   when it is declared `float`, is written as one (`0.5`, `1.0`), or comes
-  from such numbers: through a name, a list, a component's parameter, a
-  lambda's. Any other number is one of pixels or of percent, and beside
-  it, or given to it, a percentage stays one: with `component Card(w =
-  300)`, `Card { w: 100% }` is the whole width.
+  from such numbers: through a name, a token, a list, a component's
+  parameter, a lambda's. Any other number is one of pixels or of percent,
+  and beside it, or given to it, a percentage stays one: with `component
+  Card(w = 300)`, `Card { w: 100% }` is the whole width.
 - Where nothing says what a number is (`let w = on ? 100% : 300`, `state
   level = 0` and then `level > 50%`), the percentage stays one, and
   `strand check` warns (`check::percent_or_number`): declare the type,

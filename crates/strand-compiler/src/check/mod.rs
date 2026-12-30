@@ -598,11 +598,13 @@ pub(crate) struct Checker<'a> {
     /// handler, a `for`, a lambda or a component's parameters.
     pub untyped_defs: HashMap<DefId, percent::Reads>,
     pub untyped_locals: HashMap<LocalId, percent::Reads>,
-    /// Whole numbers written with a fractional part (`1.0`).
+    /// Fractions their value does not show: `1.0`, and a percentage made one
+    /// (`300%`).
     pub decimals: HashSet<(FileId, Span)>,
-    /// What the items of the list are whose method is being called, for its
-    /// lambda's parameters.
-    pub lambda_items: Option<percent::Reads>,
+    /// The same of a token, by its path.
+    pub untyped_tokens: HashMap<String, percent::Reads>,
+    /// What the numbers a list's method gives its lambda are.
+    pub lambda_reads: Option<percent::LambdaReads>,
     pub kept_refs: Vec<Reference>,
     /// Raw colours in the `let` values being checked (see
     /// [`Checker::let_colour_lint`]).
@@ -707,7 +709,8 @@ impl<'a> Checker<'a> {
             untyped_defs: HashMap::new(),
             untyped_locals: HashMap::new(),
             decimals: HashSet::new(),
-            lambda_items: None,
+            untyped_tokens: HashMap::new(),
+            lambda_reads: None,
             kept_refs: Vec::new(),
             let_colours: Vec::new(),
             comp_screen: HashMap::new(),

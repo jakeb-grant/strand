@@ -10,8 +10,8 @@
 
 use std::iter;
 
-use super::{Checker, grow, is_empty_list, whole_shape};
-use crate::hir::{self, Callee, DefId, ExprKind, LambdaBody, LocalId, LocalKind};
+use super::{Checker, grow, whole_shape};
+use crate::hir::{self, Callee, DefId, ExprKind, LambdaBody, LocalId};
 use crate::syntax::Span;
 use crate::syntax::ast::{self, BinaryOp, UnaryOp};
 use crate::ty::{Prim, Ty};
@@ -55,10 +55,31 @@ impl Reads {
     }
 }
 
+/// What the numbers are that a list's method gives its lambda, and what is
+/// made of the lambda's own result.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LambdaReads {
+    /// Its first parameter: an item, or what `reduce` has so far.
+    pub first: Reads,
+    pub items: Reads,
+    /// `reduce`'s result, which goes to its first parameter.
+    pub result: Option<Reads>,
+}
+
+impl LambdaReads {
+    pub(super) fn items(items: Reads) -> Self {
+        Self {
+            first: items,
+            items,
+            result: None,
+        }
+    }
+}
+
 /// How a percentage meets a plain number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Beside {
-    /// `+`, `-` or `%` where a `float` is expected.
+    /// `+`, `-` or `%` where a `float` is expected, which each side was too.
     SumOfFloat,
     /// Any other `+`, `-` or `%`.
     Sum,
@@ -68,62 +89,65 @@ pub(super) enum Beside {
 }
 
 /// The type of the numbers in `ty`: of a list's items, a dictionary's values.
-fn innermost(ty: &Ty) -> &Ty {
+pub(super) fn innermost(ty: &Ty) -> &Ty {
     match ty {
         Ty::Optional(t) | Ty::Async(t) | Ty::List(t, _) | Ty::Dict(_, t) => innermost(t),
         t => t,
     }
 }
 
-/// `h`, when it is a percentage, as the fraction it is.
-fn fraction(h: hir::Expr) -> hir::Expr {
-    if *h.ty.non_null() != Ty::PERCENT {
-        return h;
+/// `ty`'s numbers, which may be percentages too: what a value is expected to
+/// be where plain numbers are and nothing says what they are. It is as
+/// `float` to a literal and to arithmetic, and leaves a percentage one.
+fn soft(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Prim(Prim::Float) => Ty::Union(vec![Ty::FLOAT, Ty::PERCENT]),
+        Ty::Optional(t) => soft(t).optional(),
+        Ty::Async(t) => soft(t),
+        Ty::List(t, keyed) => Ty::List(Box::new(soft(t)), *keyed),
+        Ty::Dict(k, t) => Ty::dict((**k).clone(), soft(t)),
+        t => t.clone(),
     }
-    // One that may be null stays so: null over anything is null.
-    let ty = if h.ty.is_optional() {
-        Ty::FLOAT.optional()
-    } else {
-        Ty::FLOAT
-    };
-    let span = h.span;
-    let number = |value, unit| ExprKind::Number { value, unit };
-    let kind = match h.kind {
-        ExprKind::Number {
-            value,
-            unit: Some(ast::Unit::Percent),
-        } => number(value / 100.0, None),
-        _ => ExprKind::Binary {
-            op: BinaryOp::Div,
-            lhs: Box::new(h),
-            rhs: Box::new(hir::Expr {
-                kind: number(100.0, Some(ast::Unit::Percent)),
-                ty: Ty::PERCENT,
-                span,
-            }),
-        },
-    };
-    hir::Expr { kind, ty, span }
 }
 
-/// `h` as a value of `ty`, which it fits: a percentage as its [`fraction`]
-/// where `ty` is a `float`.
-pub(super) fn fitted(h: hir::Expr, ty: &Ty) -> hir::Expr {
-    match ty.non_null() {
-        Ty::Prim(Prim::Float) => fraction(h),
-        _ => h,
+/// Whether `ty` is what [`soft`] makes of plain numbers.
+pub(super) fn is_soft(ty: &Ty) -> bool {
+    matches!(innermost(ty), Ty::Union(ts) if matches!(ts[..], [Ty::FLOAT, Ty::PERCENT]))
+}
+
+/// The type of an empty list or dictionary expected to be `ty`.
+pub(super) fn unsoft(ty: &Ty) -> Ty {
+    match ty {
+        t @ Ty::Union(_) if is_soft(t) => Ty::FLOAT,
+        Ty::Optional(t) => unsoft(t).optional(),
+        Ty::List(t, keyed) => Ty::List(Box::new(unsoft(t)), *keyed),
+        Ty::Dict(k, t) => Ty::dict((**k).clone(), unsoft(t)),
+        t => t.clone(),
+    }
+}
+
+/// `ty` with whole numbers as plain ones, as they are where plain ones are
+/// expected: an `int` and a percentage are nothing together.
+pub(super) fn plain(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Prim(Prim::Int) => Ty::FLOAT,
+        Ty::Optional(t) => plain(t).optional(),
+        Ty::List(t, keyed) => Ty::List(Box::new(plain(t)), *keyed),
+        Ty::Dict(k, t) => Ty::dict((**k).clone(), plain(t)),
+        t => t.clone(),
     }
 }
 
 /// What `e` is expected to be by the type `ty` of a value beside it (a
 /// branch, a list's item, a fallback), where the place they go to says
-/// nothing. Plain numbers say nothing either, and expecting a `float` would
-/// make a percentage its fraction (`on ? 300 : 100%`): only an empty list
-/// takes their type, and a dictionary's keys their names.
+/// nothing. Plain numbers say little ([`soft`]): expecting a `float` would
+/// make a percentage its fraction (`on ? 300 : 100%`).
 pub(super) fn hint(ty: &Ty, e: &ast::Expr) -> Option<Ty> {
-    let named_keys = matches!(ty.non_null(), Ty::Dict(k, _) if matches!(**k, Ty::Enum(_)));
-    let says = !ty.is_lenient() && (*innermost(ty) != Ty::FLOAT || named_keys || is_empty_list(e));
-    says.then(|| ty.clone())
+    match ty {
+        t if t.is_lenient() => None,
+        t if *innermost(t) == Ty::FLOAT => takes_hint(e).then(|| soft(t)),
+        t => Some(t.clone()),
+    }
 }
 
 /// Whether what `e` is expected to be reaches further than its own number.
@@ -152,12 +176,10 @@ impl<'a> Checker<'a> {
         match &h.kind {
             ExprKind::Null => return Reads::Either,
             ExprKind::Number { value, unit: None } => {
-                return if *value == 0.0 || *value == 1.0 {
-                    if self.decimals.contains(&(self.file(), h.span)) {
-                        Reads::Fraction
-                    } else {
-                        Reads::Either
-                    }
+                return if self.decimals.contains(&(self.file(), h.span)) {
+                    Reads::Fraction
+                } else if *value == 0.0 || *value == 1.0 {
+                    Reads::Either
                 } else if value.abs() < 1.0 {
                     Reads::Fraction
                 } else {
@@ -180,7 +202,8 @@ impl<'a> Checker<'a> {
             // the fields of what a name holds.
             ExprKind::Service(_) | ExprKind::Value(_) | ExprKind::Node(_) => Reads::Fraction,
             ExprKind::Def(d) => self.def_reads(*d),
-            ExprKind::Local(l) => self.local_reads(*l, ty),
+            ExprKind::Local(l) => self.local_reads(*l),
+            ExprKind::Token(path) => self.token_reads(path),
             ExprKind::Field { base, .. } | ExprKind::Index { base, .. } => self.reads(base),
             ExprKind::Unary {
                 op: UnaryOp::Neg | UnaryOp::Await,
@@ -244,15 +267,61 @@ impl<'a> Checker<'a> {
             .unwrap_or(Reads::Fraction)
     }
 
-    fn local_reads(&self, l: LocalId, ty: &Ty) -> Reads {
-        let known = self.untyped_locals.get(&l).copied();
-        known.unwrap_or(match self.locals[l.0 as usize].kind {
-            // On record when it is one of numbers.
-            LocalKind::ForBinding | LocalKind::LambdaParam | LocalKind::Let if *ty == Ty::FLOAT => {
-                Reads::Unsure
+    fn local_reads(&self, l: LocalId) -> Reads {
+        self.untyped_locals
+            .get(&l)
+            .copied()
+            .unwrap_or(Reads::Fraction)
+    }
+
+    pub(super) fn token_reads(&self, path: &str) -> Reads {
+        self.untyped_tokens
+            .get(path)
+            .copied()
+            .unwrap_or(Reads::Fraction)
+    }
+
+    /// `h`, when it is a percentage, as the fraction it is.
+    fn fraction(&mut self, h: hir::Expr) -> hir::Expr {
+        if *h.ty.non_null() != Ty::PERCENT {
+            return h;
+        }
+        // One that may be null stays so: null over anything is null.
+        let ty = if h.ty.is_optional() {
+            Ty::FLOAT.optional()
+        } else {
+            Ty::FLOAT
+        };
+        let span = h.span;
+        let number = |value, unit| ExprKind::Number { value, unit };
+        let kind = match h.kind {
+            ExprKind::Number {
+                value,
+                unit: Some(ast::Unit::Percent),
+            } => {
+                self.decimals.insert((self.file(), span));
+                number(value / 100.0, None)
             }
-            _ => Reads::Fraction,
-        })
+            _ => ExprKind::Binary {
+                op: BinaryOp::Div,
+                lhs: Box::new(h),
+                rhs: Box::new(hir::Expr {
+                    kind: number(100.0, Some(ast::Unit::Percent)),
+                    ty: Ty::PERCENT,
+                    span,
+                }),
+            },
+        };
+        hir::Expr { kind, ty, span }
+    }
+
+    /// `h` as a value of `ty`, which it fits: a percentage as its fraction
+    /// where `ty` is a `float`.
+    pub(super) fn fitted(&mut self, h: hir::Expr, ty: &Ty) -> hir::Expr {
+        match ty.non_null() {
+            Ty::Prim(Prim::Float) => self.fraction(h),
+            _ => h,
+        }
     }
 
     /// Records what the `state`, `let` or result `id`, which has no declared
@@ -268,8 +337,16 @@ impl<'a> Checker<'a> {
         self.untyped_locals.insert(l, r.named());
     }
 
-    /// The number `h`, written with a fractional part, which its value alone
-    /// does not show for `1.0`; `within` it is all of a parenthesis.
+    /// Records the token `path`, which has no declared type, of the value `h`.
+    pub(super) fn untyped_token(&mut self, path: &str, h: &hir::Expr) {
+        let r = self.reads(h).named();
+        let known = self.untyped_tokens.get(path).copied();
+        let r = known.map_or(r, |k| k.with(r));
+        self.untyped_tokens.insert(path.to_string(), r);
+    }
+
+    /// Records the number `h`, a `1.0` or `0.0`, as a fraction; `within`, when
+    /// what is in this parenthesis is one.
     pub(super) fn decimal(&mut self, h: &hir::Expr, within: Option<Span>) {
         let file = self.file();
         if within.is_none_or(|s| self.decimals.contains(&(file, s))) {
@@ -277,17 +354,20 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// What `e`, the other side of an operator, is expected to be by `h`.
+    /// What `e`, the other side of a sum or a comparison, is expected to be
+    /// by `h`.
     pub(super) fn beside(&self, h: &hir::Expr, e: &ast::Expr) -> Option<Ty> {
-        hint(&h.ty, e).or_else(|| {
-            let fraction =
-                *innermost(&h.ty) == Ty::FLOAT && takes_hint(e) && self.reads(h) == Reads::Fraction;
-            fraction.then(|| h.ty.clone())
-        })
+        let fraction =
+            *innermost(&h.ty) == Ty::FLOAT && takes_hint(e) && self.reads(h) == Reads::Fraction;
+        if fraction {
+            Some(h.ty.clone())
+        } else {
+            hint(&h.ty, e)
+        }
     }
 
     /// Two operands, each with what was written: a percentage beside a
-    /// fraction as its own [`fraction`]. A whole-number literal beside one is
+    /// fraction as its own. A whole-number literal beside one is
     /// an `int`, though its type is a `float` where nothing asks for an
     /// `int`: `p > 30` compares percentages, and `100% - 20` is a load error,
     /// not -19. True when the two are left as they are, for a sum in percent.
@@ -312,12 +392,9 @@ impl<'a> Checker<'a> {
             (false, true) if float(&l) => (&l, r.span),
             _ => return (l, r, false),
         };
-        let reads = match how {
-            Beside::SumOfFloat => Reads::Fraction,
-            _ => self.reads(number),
-        };
-        if reads == Reads::Fraction {
-            return (fraction(l), fraction(r), false);
+        let reads = self.reads(number);
+        if reads == Reads::Fraction || how == Beside::SumOfFloat && reads == Reads::Either {
+            return (self.fraction(l), self.fraction(r), false);
         }
         let clear = reads == Reads::Percent || how == Beside::Compared && reads != Reads::Unsure;
         if !clear {
@@ -344,7 +421,7 @@ impl<'a> Checker<'a> {
         if place == Reads::Fraction || *innermost(ty) != Ty::FLOAT {
             return self.expr(value, Some(ty));
         }
-        let v = self.expr(value, hint(ty, value).as_ref());
+        let v = self.expr(value, Some(&soft(ty)));
         if place == Reads::Unsure && *innermost(&v.ty) == Ty::PERCENT {
             self.warning(
                 WARNING,
@@ -366,7 +443,8 @@ impl<'a> Checker<'a> {
     /// `float` reads the value later its `5%` is 5. `parts` are the types
     /// joined to `ty`.
     pub(super) fn mixed(&mut self, expected: Option<&Ty>, ty: &Ty, parts: &[(&Ty, Span)]) {
-        if expected.is_some_and(|t| !t.is_lenient()) || *innermost(ty) != Ty::FLOAT {
+        let placed = expected.is_some_and(|t| !t.is_lenient() && !is_soft(t));
+        if placed || *innermost(ty) != Ty::FLOAT {
             return;
         }
         let percent = |(t, _): &&(&Ty, Span)| *innermost(t) == Ty::PERCENT;
@@ -386,7 +464,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks `item` ahead of the call that writes it into the list `recv`,
-    /// for [`Checker::placed`], when the list's numbers have no declared type.
+    /// or looks for it there, by [`Checker::placed`], when the list's numbers
+    /// have no declared type.
     pub(super) fn placed_item(&mut self, recv: &hir::Expr, args: &'a [ast::Arg], at: usize) {
         let place = self.reads(recv);
         let Some((item, _)) = recv.ty.list_elem() else {

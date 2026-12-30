@@ -48,7 +48,9 @@ Numbers:
   `5%` was read as 5 there, so the first set a volume of 50% to 5.5% and
   the second was never true. A `float` state with a percentage as its
   default (`state level: float = 50%`) starts at 0.5, not 50: one that was
-  saved keeps its old number until it is set again.
+  saved keeps its old number until it is set again. A size declared
+  `float` (`component Card(w: float = 300)`) takes `100%` as 1, so declare
+  it `length`.
 - A whole number is not added to a percentage: write `100% - 20%`, not
   `100% - 20`.
 - A value that is a percentage or a plain number, with no type of its own

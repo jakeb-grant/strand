@@ -163,7 +163,7 @@ impl<'a> Checker<'a> {
                 let mut arms = Vec::new();
                 let mut pats = Vec::new();
                 for arm in &m.arms {
-                    let p = self.pattern(&arm.pattern, &scrutinee.ty);
+                    let p = self.pattern(&arm.pattern, &scrutinee);
                     pats.push((p.clone(), arm.pattern.span));
                     let body = match &arm.body {
                         ast::ArmBody::Block(b) => self.stmts(&b.items),
@@ -290,6 +290,12 @@ impl<'a> Checker<'a> {
                     // Still a percentage, so the number is no fraction
                     // ([`Checker::placed`]): a sum in percent.
                     (Some(Prim::Float), Some(Prim::Percent)) => true,
+                    // `p += on ? 5% : 0`
+                    (Some(Prim::Percent), Some(Prim::Float))
+                        if self.reads(&v) == super::percent::Reads::Percent =>
+                    {
+                        true
+                    }
                     (Some(a), Some(b)) if a.is_numeric() && b.is_numeric() => {
                         let bin = match op {
                             AssignOp::Mul => BinaryOp::Mul,
