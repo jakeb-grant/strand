@@ -826,7 +826,7 @@ Keyed by `id`.
 | `fullscreen` | `bool` | It is fullscreen. |
 | `urgent` | `bool` | It asks for attention. |
 | `app` | `App?` | The installed app it belongs to, found from its app id (the desktop entry's id, `StartupWMClass`, a reverse-DNS id's last part, its name): `win.app?.categories`. Null when no entry matches. |
-| `rect` | `Rect?` | Its place and size on its screen, logical pixels from the screen's top-left corner, from the compositor's IPC. Null for a tiled niri window (which scrolls with its column) and where only the standard protocols list the windows. Hyprland does not report a floating window being moved, so there it is out of date until something else about the window changes. |
+| `rect` | `Rect?` | Its place and size on its screen, logical pixels from the screen's top-left corner, from the compositor's IPC. Null for a tiled niri window scrolled out of view, for every tiled one before niri 26.12, and where only the standard protocols list the windows. To draw a workspace's windows in place, check that all of them have one. Hyprland does not report a floating window being moved, so there it is out of date until something else about the window changes. |
 
 | Method | |
 | --- | --- |

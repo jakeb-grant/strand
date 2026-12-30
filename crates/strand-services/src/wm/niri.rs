@@ -80,9 +80,10 @@ pub(crate) struct NWindow {
 
 /// (services-round) A window's place from its niri `layout`: the tile's
 /// position in its workspace's view plus the window's offset in the
-/// tile, and the window's size. niri gives a tile's position only for a
-/// floating window (a scrolling column moves with the view), so a tiled
-/// window has none.
+/// tile, and the window's size. niri gives a tile's position for a
+/// floating window, and since 26.12 for a tiled one while its workspace's
+/// view shows it: one scrolled out of the view has none, nor has any
+/// tiled window of an older niri.
 pub(crate) fn rect(layout: &Value) -> Option<WinRect> {
     let pair = |key: &str| -> Option<(f64, f64)> {
         let v = layout.get(key)?.as_array()?;
@@ -409,7 +410,7 @@ impl State {
         // disagree, and a reconnect reorders `windows.all`.
         let mut windows: Vec<&NWindow> = self.windows.iter().collect();
         windows.sort_by_key(|w| w.id);
-        let windows = windows
+        let windows: Vec<Window> = windows
             .into_iter()
             .map(|w| Window {
                 id: w.id.to_string(),
@@ -423,6 +424,8 @@ impl State {
                 ..Default::default()
             })
             .collect();
+        let named = |w: &Window| (w.id.clone(), w.id.clone());
+        let toplevel_ids = windows.iter().map(named).collect();
         IpcSnapshot {
             state: WmState {
                 name: "niri".into(),
@@ -438,7 +441,10 @@ impl State {
                 // niri has no binding modes.
                 mode: None,
             },
-            toplevel_ids: Vec::new(),
+            // (niri-26.12) niri names a window in `ext-foreign-toplevel-list`
+            // by its IPC id (`MappedId::to_protocol_identifier`), which is
+            // what a capture asks for; niri captures windows since 26.12.
+            toplevel_ids,
             // niri's `Window` says neither maximized nor fullscreen: they
             // come from the wlr protocol (`wm::wlr_window_states`).
             window_states: false,
@@ -1286,15 +1292,15 @@ mod tests {
         );
     }
 
-    // ---- traffic captured from a real niri 26.04 -------------------------
+    // ---- traffic captured from real niris --------------------------------
 
-    const CAPTURED: &str = "niri-26.04-captured";
+    const CAPTURED: [&str; 2] = ["niri-26.04-captured", "niri-26.12-captured"];
 
     /// The state a fresh connection reads at checkpoint `dir`, as
     /// `session` builds it from the three replies.
-    fn from_captured_replies(dir: &str) -> State {
+    fn from_captured_replies(captured: &str, dir: &str) -> State {
         let reply = |file: &str, name: &str| -> Value {
-            let line = crate::wm::captured::fixture(&format!("{CAPTURED}/{dir}/{file}"));
+            let line = crate::wm::captured::fixture(&format!("{captured}/{dir}/{file}"));
             let ok = decode_reply(line.trim_end()).unwrap().unwrap();
             ok.get(name).cloned().unwrap_or(Value::Null)
         };
@@ -1311,7 +1317,11 @@ mod tests {
     /// gives; and the reloads are what niri said they were.
     #[test]
     fn captured_events_agree_with_captured_replies() {
-        let text = crate::wm::captured::fixture(&format!("{CAPTURED}/events.txt"));
+        CAPTURED.into_iter().for_each(events_agree_with_replies);
+    }
+
+    fn events_agree_with_replies(captured: &str) {
+        let text = crate::wm::captured::fixture(&format!("{captured}/events.txt"));
         let bursts = crate::wm::captured::bursts(&text);
         let names: Vec<&str> = bursts.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names[0], "stream-start");
@@ -1354,12 +1364,12 @@ mod tests {
                 // The keyboard layouts come from the stream alone: a
                 // re-read keeps them (`State::reread`).
                 let mut fresh = s.clone();
-                fresh.reread(from_captured_replies(dir));
+                fresh.reread(from_captured_replies(captured, dir));
                 assert_eq!(s.keyboard_layout().as_deref(), Some("English (US)"));
                 assert_eq!(
                     s.snapshot(),
                     fresh.snapshot(),
-                    "after `{name}`: the events and the replies in {dir}/"
+                    "{captured}, after `{name}`: the events and the replies in {dir}/"
                 );
                 checked.push(dir);
             }
@@ -1420,8 +1430,12 @@ mod tests {
     /// is an `Err`.
     #[test]
     fn captured_action_replies() {
+        CAPTURED.into_iter().for_each(action_replies);
+    }
+
+    fn action_replies(captured: &str) {
         let reply = |f: &str| {
-            let line = crate::wm::captured::fixture(&format!("{CAPTURED}/{f}"));
+            let line = crate::wm::captured::fixture(&format!("{captured}/{f}"));
             decode_reply(line.trim_end()).unwrap()
         };
         assert_eq!(reply("action-ok.json"), Ok(json!("Handled")));
@@ -1430,11 +1444,43 @@ mod tests {
             reply("request-unknown.json"),
             Err("error parsing request".to_string())
         );
-        let s = from_captured_replies("moved");
+        let s = from_captured_replies(captured, "moved");
         assert_eq!(
             s.action_for(&WmAction::FocusWorkspace(99)),
             Err(WmError::UnknownWorkspace(99))
         );
         assert!(s.action_for(&WmAction::FocusWorkspace(3)).is_ok());
+    }
+
+    /// (niri-26.12) A tiled window has a place while its workspace's view
+    /// shows it and none once scrolled out of it; before 26.12, never. Each
+    /// is named by its IPC id in `ext-foreign-toplevel-list`, which is how a
+    /// thumbnail finds it.
+    #[test]
+    fn captured_places_and_toplevels() {
+        let opened = |captured: &str| {
+            let snap = from_captured_replies(captured, "opened").snapshot();
+            let ids: Vec<_> = snap.state.windows.iter().map(|w| &w.id).collect();
+            let named: Vec<_> = snap.toplevel_ids.iter().map(|(id, _)| id).collect();
+            assert_eq!(ids, named);
+            assert!(snap.toplevel_ids.iter().all(|(id, t)| id == t));
+            snap.state
+                .windows
+                .iter()
+                .map(|w| (w.app_id.clone(), w.rect.map(|r| (r.x, r.y))))
+                .collect::<Vec<_>>()
+        };
+        let at = |places: [Option<(i64, i64)>; 3]| {
+            ["term", "editor", "titled"]
+                .map(String::from)
+                .into_iter()
+                .zip(places)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(opened("niri-26.04-captured"), at([None; 3]));
+        assert_eq!(
+            opened("niri-26.12-captured"),
+            at([None, Some((8, 8)), Some((644, 8))])
+        );
     }
 }

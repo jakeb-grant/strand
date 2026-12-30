@@ -269,8 +269,7 @@ pub fn first_desktop(value: &str) -> Option<String> {
 
 /// An adapter's typed state, plus the `ext-foreign-toplevel-list`
 /// identifier of the windows whose IPC reports it (sway 1.10 and later;
-/// Hyprland's `stableId`), for joining with the protocol. niri reports
-/// none.
+/// Hyprland's `stableId`; niri's window id), for joining with the protocol.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct IpcSnapshot {
     pub state: WmState,

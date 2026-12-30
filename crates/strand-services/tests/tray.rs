@@ -1177,6 +1177,9 @@ fn an_endless_icon_name_is_not_looked_for() {
 
 /// (review) A menu is read when its item registers, and any program may
 /// register one: a menu without an end is cut, not kept.
+/// The app's own work on it counts in the call's 2 s: 300,000 entries took it
+/// 0.7 s on an idle machine and all of them on a busy one, which then read as
+/// no menu. 30,000 take 0.14 s, and hold 86 MB when all are kept, 6 when cut.
 #[test]
 fn a_menu_without_an_end_is_cut() {
     let Some(bus) = strand_services::testing::PrivateBus::start() else {
@@ -1190,7 +1193,7 @@ fn a_menu_without_an_end_is_cut() {
     assert!(bus.wait_for_name(WATCHER, Duration::from_secs(5)));
     let name = "org.kde.StatusNotifierItem-4242-10";
     let (conn, state) = item(&tokio, &bus.address, name);
-    state.lock().unwrap().bare = 300_000;
+    state.lock().unwrap().bare = 30_000;
     let before = peak();
     let at = std::time::Instant::now();
     call(
@@ -1213,6 +1216,6 @@ fn a_menu_without_an_end_is_cut() {
     // What comes first is there.
     assert_eq!(labels(&menu)[0], "Open");
     assert!(menu.len() <= 1000, "{} entries", menu.len());
-    assert!(after < before + 100, "{before} MiB before, {after} after");
+    assert!(after < before + 50, "{before} MiB before, {after} after");
     s.shutdown();
 }

@@ -5,9 +5,10 @@
 //
 // The map is the screen turned to run down the rail: left is up. Where the
 // compositor says where each window is (Hyprland, sway) they are drawn in
-// proportion. niri says only the order of the windows on its scrolling strip, so there
-// they are a strip of equal tiles in that order, which scrolls to keep the one in
-// use in sight. A click goes to a window, a middle click closes it.
+// proportion. niri's windows scroll out of sight, and only those in sight have a
+// place, so there they are a strip of equal tiles in the order of niri's own, which
+// scrolls to keep the one in use in sight. A click goes to a window, a middle click
+// closes it.
 
 let stop_h  = 30                 // a stop's number
 let map_w   = 44                 // across the rail
@@ -73,8 +74,8 @@ component Stop(ws: Workspace, s: Screen, room: float) {
 
 // --- the map ----------------------------------------------------------------------
 
-// every window's place is known: draw them where they are
-fn placed(ws: Workspace) -> bool { ws.windows.all(w => w.rect != null) }
+// every window's place is known, and stays so: draw them where they are
+fn placed(ws: Workspace) -> bool { wm.name != "niri" && ws.windows.all(w => w.rect != null) }
 fn strip_len(n: int) -> float { n * tile_h + (n - 1) * tile_gap }
 fn map_len(ws: Workspace, s: Screen, room: float) -> float {
   placed(ws) ? map_h : min(strip_len(ws.windows.len), room)
@@ -83,7 +84,7 @@ fn map_len(ws: Workspace, s: Screen, room: float) -> float {
 type Tile { x: float; y: float; w: float; h: float }
 // where window `i` goes in the map: across is the screen's height, down its width
 fn tile_of(ws: Workspace, w: Window, i: int, s: Screen) -> Tile {
-  if_known(w.rect, s) ?? Tile(x: 0, y: i * (tile_h + tile_gap), w: map_w, h: tile_h)
+  if_known(placed(ws) ? w.rect : null, s) ?? Tile(x: 0, y: i * (tile_h + tile_gap), w: map_w, h: tile_h)
 }
 fn if_known(r: Rect?, s: Screen) -> Tile? {
   r == null ? null : Tile(

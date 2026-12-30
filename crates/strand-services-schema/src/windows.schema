@@ -31,10 +31,11 @@ record Window key id {
   app: App?
   /// Its place and size on its screen, logical pixels from the screen's
   /// top-left corner, from the compositor's IPC. Null for a tiled niri
-  /// window (which scrolls with its column) and where only the standard
-  /// protocols list the windows. Hyprland does not report a floating window
-  /// being moved, so there it is out of date until something else about
-  /// the window changes.
+  /// window scrolled out of view, for every tiled one before niri 26.12,
+  /// and where only the standard protocols list the windows. To draw a
+  /// workspace's windows in place, check that all of them have one. Hyprland
+  /// does not report a floating window being moved, so there it is out of
+  /// date until something else about the window changes.
   rect: Rect?
   /// Raises and focuses it.
   action focus()

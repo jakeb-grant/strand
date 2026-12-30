@@ -53,6 +53,8 @@ component SpacePane(ws: Workspace?) {
   let fw = min(236 * sw / sh, launcher.pane_box_w - launcher.list_w - 14 - 44 - 16 - 142)
   let k = fw / sw
   let wins = ws?.windows ?? []
+  // niri gives a place only to the windows in sight
+  let placed = wins.all(w => w.rect != null)
   let wall_there = themes.look.wallpaper
   Pane {
     if ws != null {
@@ -69,8 +71,8 @@ component SpacePane(ws: Workspace?) {
           if wall_there != "" { image wall_there { width: fw; height: fw * sh / sw; fit: cover } }
           for w in wins key w.id {
             let i = wins.index_of(x => x.id == w.id) ?? 0
-            // no place from the compositor: side by side
-            let r = w.rect ?? Rect(x: sw * i / max(wins.len, 1) + 8, y: 8, width: sw / max(wins.len, 1) - 16, height: sh - 16)
+            // a window without a place: all of them side by side
+            let r = (placed ? w.rect : null) ?? Rect(x: sw * i / max(wins.len, 1) + 8, y: 8, width: sw / max(wins.len, 1) - 16, height: sh - 16)
             WinTile w { x: r.x * k; y: r.y * k; wd: r.width * k; ht: r.height * k }
           }
           if wins.len == 0 {

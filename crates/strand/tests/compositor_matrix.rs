@@ -1772,10 +1772,22 @@ fn a_window_is_placed_and_moved_by_the_stores() {
     let real = live.real();
     let home = real.focused.clone().expect("a focused workspace");
     let rect = placed("the window opened", &home);
+    let on_the_output = |rect: Option<[i64; 4]>| {
+        let [x, y, w, h] = rect.expect("a tiled window's place");
+        assert!(
+            w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= live.w as i64 && y + h <= live.h as i64,
+            "{kind}: {rect:?} on a {}x{} output",
+            live.w,
+            live.h
+        );
+    };
     if live.kind == Kind::Niri {
-        // A tiled niri window scrolls with its column: no place. Floating,
-        // it has one, and tiled again none.
-        assert_eq!(rect, None, "a tiled niri window");
+        // A tiled niri window has a place while its workspace's view shows
+        // it, since 26.12; before, none. Floating, it has one always, and
+        // tiled again what it had.
+        if rect.is_some() {
+            on_the_output(rect);
+        }
         let windows = json("niri", &["msg", "--json", "windows"]);
         let id = windows
             .as_array()
@@ -1807,15 +1819,34 @@ fn a_window_is_placed_and_moved_by_the_stores() {
         });
         eprintln!("matrix: floating on niri: rect {floated:?}");
         float();
-        assert_eq!(placed("tiled again", &home), None, "a tiled niri window");
+        assert_eq!(placed("tiled again", &home), rect, "tiled as it was");
+        // Scrolled out of the view by windows opened after it, it has no
+        // place, in the stores as in niri's report.
+        let columns: Vec<_> = ["strand-column-1", "strand-column-2", "strand-column-3"]
+            .map(|app| {
+                let win = TestWindow::open(&socket, app, app);
+                until("a column opened", || {
+                    compositor_window(live.kind, app)
+                        .map(|_| ())
+                        .ok_or_else(|| format!("no {app}"))
+                });
+                win
+            })
+            .into();
+        assert_eq!(placed("scrolled out of view", &home), None, "out of view");
+        drop(columns);
+        until("the columns gone", || {
+            let left = ["strand-column-1", "strand-column-2", "strand-column-3"]
+                .map(|app| compositor_window(live.kind, app));
+            if left.iter().all(Option::is_none) {
+                Ok(())
+            } else {
+                Err(format!("{left:?}"))
+            }
+        });
+        assert_eq!(placed("in view again", &home), rect, "in view as it was");
     } else {
-        let [x, y, w, h] = rect.expect("a tiled window's place");
-        assert!(
-            w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= live.w as i64 && y + h <= live.h as i64,
-            "{kind}: {rect:?} on a {}x{} output",
-            live.w,
-            live.h
-        );
+        on_the_output(rect);
     }
 
     // Another workspace, kept by a window of its own, then back home.
@@ -3778,9 +3809,9 @@ fn idle_follows_the_compositor_and_a_surface_holds_it_awake() {
 /// ext-image-copy-capture, scaled down to cover the size asked for, in
 /// the window's own colour (a capture of the wrong buffer, read before
 /// `ready`, or all zeros fails it).
-/// Skipped (with a message) on niri,
-/// which offers no ext-image-copy-capture of toplevels; any other
-/// compositor without the globals fails.
+/// Skipped (with a message) on a niri before 26.12, which offers no
+/// ext-image-copy-capture of toplevels; any other compositor without the
+/// globals fails.
 #[test]
 fn a_window_is_captured_for_its_thumbnail() {
     use strand_services::wm::capture::{CaptureFrame, capture_window};
@@ -3805,8 +3836,8 @@ fn a_window_is_captured_for_its_thumbnail() {
     if !(has("ext_image_copy_capture_manager_v1")
         && has("ext_foreign_toplevel_image_capture_source_manager_v1"))
     {
-        // Only niri is known to offer none (features.md); anywhere else
-        // a missing global is a regression the matrix must not pass.
+        // Only niri before 26.12 is known to offer none; anywhere else a
+        // missing global is a regression the matrix must not pass.
         assert_eq!(
             kind, "niri",
             "{kind} offers no ext-image-copy-capture of toplevels (globals: {globals:?}); \
@@ -3905,6 +3936,26 @@ fn a_window_is_captured_for_its_thumbnail() {
             frame.pixels.len(),
             (frame.width * frame.height * 4) as usize
         );
+        // The window is still now. Asked for anew at another size, as a
+        // thumbnail in a panel that opens is, it comes again: the
+        // compositor may keep a session's later frames until the window
+        // changes.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        drop(tap);
+        let (tx, frames) = std::sync::mpsc::channel::<CaptureFrame>();
+        let tap = capture_window(&id, (32, 32), move |f| {
+            if let Some(f) = f {
+                let _ = tx.send(f.clone());
+            }
+        });
+        let deadline = Instant::now() + PATIENCE;
+        while !frames.try_iter().any(|f| coloured(&f)) {
+            assert!(
+                Instant::now() < deadline,
+                "{kind} gave no frame of {APP}, a still window, to a later tap"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         drop(tap);
         service.abort();
     });

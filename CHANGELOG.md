@@ -4,6 +4,23 @@ Newest first. A change that can stop a config from working as it did on
 the release before is listed under **Changed, and may need an edit**.
 The language may still change before 1.0.
 
+## Unreleased
+
+### Added
+
+- On niri 26.12, `thumbnail w` shows a window. Earlier versions of niri
+  do not let one be captured.
+- On niri 26.12, `win.rect` is the place of a tiled window that is in
+  view. One scrolled out of view still has none.
+
+### Fixed
+
+- The Rail and Island examples drew windows over each other in their
+  workspace previews on niri 26.12.
+- A window's live preview could stay empty until the window drew again,
+  when the panel it is in grew as it opened, or when the window was
+  already shown in another preview.
+
 ## 0.2.0 (2026-12-30)
 
 Adds power profiles and removable drives, dictionaries in the language

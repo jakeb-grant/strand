@@ -1,0 +1,10 @@
+niri 26.12 IPC traffic captured from a running niri, not reconstructed:
+niri 26.12-1 (archlinux) nested in a headless sway 1.12, with foot 1.29
+windows, recorded 2026-12-30 by `MATRIX_TODAY=1
+scripts/container/capture-niri.sh` (the scenario is
+capture-niri-session.sh). The files are as in ../niri-26.04-captured,
+whose SOURCE.txt says what each holds.
+
+What differs from 26.04: tile_pos_in_workspace_view is set for a tiled
+window its workspace's view shows, on a workspace that is not on screen
+too, and null for one scrolled out of the view (`term` in opened/).

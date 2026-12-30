@@ -855,6 +855,10 @@ none, and draws nothing, so the lock's own `bg` shows there. With
 nothing to show it is `blank` (`thumbnail screen { id: still }`, then
 `when still.blank { … }`).
 
+A window's needs a compositor that lets it be captured
+(`ext-image-copy-capture`). niri does since 26.12; on an older one it
+draws nothing.
+
 It takes no children.
 
 Also every prop and event of [`node`](#node).

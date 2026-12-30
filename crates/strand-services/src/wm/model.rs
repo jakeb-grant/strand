@@ -43,18 +43,18 @@ pub struct Window {
     pub app: Option<crate::apps::App>,
     /// (services-round) Where it is on its screen, in logical pixels from
     /// the screen's top-left corner, when the compositor's IPC says
-    /// (Hyprland's `at` and `size`, sway's container `rect`, niri's
-    /// floating tile position): `None` on the protocols alone, and for
-    /// a niri window its scrolling layout places.
+    /// (Hyprland's `at` and `size`, sway's container `rect`, niri's tile
+    /// position): `None` on the protocols alone, for a tiled niri window
+    /// scrolled out of view, and for every tiled one before niri 26.12.
     pub rect: Option<WinRect>,
     /// Its column and its tile in it, on niri's scrolling strip. Not a
     /// schema field: it orders [`Workspace::windows`].
     pub strip: Option<(u32, u32)>,
     /// Its `ext-foreign-toplevel-list-v1` identifier, when known: the one
-    /// the adapter reports (sway 1.10+, Hyprland's `stableId`), or `id`
-    /// itself with the protocols alone. Not a schema field: it is how M4's
-    /// thumbnails (`ext-image-copy-capture-v1`) will find the window's
-    /// handle on the protocol thread.
+    /// the adapter reports (sway 1.10+, Hyprland's `stableId`, niri's
+    /// window id), or `id` itself with the protocols alone. Not a schema
+    /// field: it is how M4's thumbnails (`ext-image-copy-capture-v1`) find
+    /// the window's handle on the protocol thread.
     pub toplevel: Option<String>,
 }
 

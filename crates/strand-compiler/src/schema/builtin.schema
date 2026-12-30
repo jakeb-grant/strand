@@ -2854,6 +2854,10 @@ element lottie(path -> source): node {
 /// none, and draws nothing, so the lock's own `bg` shows there. With
 /// nothing to show it is `blank` (`thumbnail screen { id: still }`, then
 /// `when still.blank { … }`).
+///
+/// A window's needs a compositor that lets it be captured
+/// (`ext-image-copy-capture`). niri does since 26.12; on an older one it
+/// draws nothing.
 element thumbnail(Window | Screen -> source): node {
   /// How the thumbnail fills its box, as an `image`'s `fit`: `contain` (the
   /// default), `cover`, `fill` or `none`.
