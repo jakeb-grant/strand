@@ -6,8 +6,8 @@
 //! most `MAX_FPS` a second, new buffer constraints are followed (in any
 //! order before their `done`), and the
 //! session ends with the last tap or the window (one the compositor
-//! stops while its window stays is replaced); a tap whose window
-//! closed is told so (`None`) once.
+//! stops while its window stays is replaced, as is one a later tap
+//! joins); a tap whose window closed is told so (`None`) once.
 
 mod common;
 
@@ -154,6 +154,65 @@ async fn a_tap_captures_its_window_as_it_changes() {
     assert_eq!(gone, None);
     std::thread::sleep(Duration::from_millis(200));
     assert!(rx2.try_recv().is_err(), "told once, then nothing");
+    service.abort();
+}
+
+/// A still window whose thumbnail is asked for anew gets its picture: the
+/// compositor may keep a session's later frames until the window changes,
+/// and guarantees only its first. A thumbnail in a panel that opens is
+/// asked for again as it grows (its tap replaced), and one window can be
+/// shown twice (a second tap beside the first).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_later_tap_of_a_still_window_gets_its_picture() {
+    let fake = Fake::builder().capture(true).start();
+    fake.cmd(Cmd::AddToplevel("still-1", "a window", "foot"));
+    let (sink, mut c) = Collector::new();
+    let (_req_tx, req_rx) = unbounded_channel();
+    let config = WmConfig {
+        backend: None,
+        wayland: Some(WaylandTarget::Socket(fake.socket.clone())),
+        ..Default::default()
+    };
+    let service = tokio::spawn(wm::run(config, sink, req_rx));
+    c.until("the window", |m| m.windows.len() == 1).await;
+    let tapped = |max| {
+        let (tx, rx) = mpsc::channel();
+        let tap = capture_window("still-1", max, move |f| {
+            if let Some(f) = f {
+                let _ = tx.send(f.clone());
+            }
+        });
+        (tap, rx)
+    };
+
+    let (tap, rx) = tapped((16, 12));
+    assert_eq!(next(&rx, "the first tap").width, 16);
+    // The session's next frame is asked for, and waits for a change.
+    std::thread::sleep(Duration::from_millis(250));
+    assert_eq!(count(&fake, "frame still-1"), 1, "the window is still");
+
+    // Replaced by one at another size, as a growing thumbnail's is.
+    drop(tap);
+    let (tap, rx) = tapped((32, 24));
+    assert_eq!(next(&rx, "the tap that replaced it").width, 32);
+
+    // A second one beside it.
+    let (_beside, rx2) = tapped((64, 48));
+    assert_eq!(next(&rx2, "the tap beside it").width, 64);
+
+    // Both served: the session is kept, and nothing more is captured.
+    let _ = rx.try_iter().count();
+    std::thread::sleep(Duration::from_millis(300));
+    let sessions = count(&fake, "session still-1");
+    assert!(sessions <= 3, "one more session a tap: {sessions}");
+    assert_eq!(count(&fake, "end still-1"), sessions - 1, "one is left");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(count(&fake, "session still-1"), sessions);
+    assert!(rx.try_recv().is_err() && rx2.try_recv().is_err());
+    fake.cmd(Cmd::Paint("still-1", [255, 0, 0, 255]));
+    assert_eq!(rgba(&next(&rx, "a change")), [255, 0, 0, 255]);
+    assert_eq!(rgba(&next(&rx2, "the change beside")), [255, 0, 0, 255]);
+    drop(tap);
     service.abort();
 }
 

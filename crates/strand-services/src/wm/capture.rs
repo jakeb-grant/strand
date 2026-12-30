@@ -21,7 +21,10 @@
 //! size its taps asked for, and calls them on that thread. The next frame
 //! is asked for at most [`MAX_FPS`] times a second; the compositor
 //! answers it only once the window has changed (the protocol's damage
-//! tracking), so a still window costs no frames. A `failed` frame for new
+//! tracking), so a still window costs no frames. Only a session's first
+//! frame comes whatever the window does, so a tap that joins one after it
+//! (a thumbnail that grew takes a new tap, and a window can be shown
+//! twice) gets a new session in its place. A `failed` frame for new
 //! constraints waits for the session's next `done`; a stopped session
 //! ends, and is replaced after [`RETRY`] if its window is still wanted
 //! and listed (a compositor may stop a session for reasons of its own;
@@ -356,6 +359,8 @@ struct Session {
     outgrown: bool,
     /// The session stopped and ended: when a new one may replace it.
     stopped: Option<Instant>,
+    /// The taps its last frame went to (`None` before its first).
+    fed: Option<Vec<u64>>,
 }
 
 impl Session {
@@ -366,6 +371,19 @@ impl Session {
             self.end();
             self.stopped = Some(Instant::now() + RETRY);
         }
+    }
+
+    /// Whether one of `wants` came after its last frame, and could wait
+    /// for the next until the window changes: the compositor owes a
+    /// session its first frame alone. False until the next frame is due,
+    /// so new sessions keep to [`MAX_FPS`] too.
+    fn starves(&self, wants: &[Want], now: Instant) -> bool {
+        self.next_at.is_none_or(|t| t <= now)
+            && self.fed.as_ref().is_some_and(|fed| {
+                wants
+                    .iter()
+                    .any(|w| w.identifier == self.identifier && !fed.contains(&w.tap))
+            })
     }
 
     fn end(&mut self) {
@@ -440,7 +458,8 @@ impl Client {
     }
 
     /// Starts the sessions the wants need (their toplevel known), ends
-    /// the ones no tap wants, and asks for the frames that are due.
+    /// the ones no tap wants and the ones a later tap would starve in,
+    /// and asks for the frames that are due.
     pub(crate) fn captures_step(&mut self, qh: &QueueHandle<Self>, now: Instant) {
         let caps = &mut self.captures;
         let served: Vec<u64> = caps.wants.iter().map(|w| w.tap).collect();
@@ -454,7 +473,8 @@ impl Client {
                 // Ended already; gone once it may be replaced.
                 return at > now && caps.wants.iter().any(|w| w.identifier == s.identifier);
             }
-            let keep = caps.wants.iter().any(|w| w.identifier == s.identifier);
+            let keep = caps.wants.iter().any(|w| w.identifier == s.identifier)
+                && !s.starves(&caps.wants, now);
             if !keep {
                 s.end();
             }
@@ -490,6 +510,7 @@ impl Client {
                     next_at: None,
                     outgrown: false,
                     stopped: None,
+                    fed: None,
                 });
             }
         }
@@ -577,6 +598,7 @@ impl Client {
             .iter()
             .filter(|w| w.identifier == s.identifier)
             .collect();
+        s.fed = Some(taps.iter().map(|w| w.tap).collect());
         let max = taps.iter().fold((0u32, 0u32), |m, w| {
             if w.max.0 == 0 || w.max.1 == 0 {
                 (u32::MAX, u32::MAX)
