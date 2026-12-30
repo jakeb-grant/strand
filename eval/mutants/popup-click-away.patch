@@ -1,8 +1,8 @@
 diff --git a/crates/strand-render/src/input.rs b/crates/strand-render/src/input.rs
 --- a/crates/strand-render/src/input.rs
 +++ b/crates/strand-render/src/input.rs
-@@ -2998,7 +2998,7 @@
-             if scene.exclusive_open(r) {
+@@ -3037,7 +3037,7 @@ impl Router {
+             if on_demand || scene.exclusive_open(r) {
                  return (!tree.is_some_and(|t| t.is_ancestor(r, root))).then_some(true);
              }
 -            let t = tree.filter(|_| scene.popup_open(r))?;
