@@ -2026,92 +2026,103 @@ fn a_menu_waits_for_the_keyboard_the_last_one_gives_back() {
     assert_eq!(asked, [] as [u32; 0]);
 }
 
-/// (final-review) sway takes the keyboard from an `on_demand` panel when it
-/// arranges its layers, as the panel maps for one. Nobody clicked away: the
-/// panel is told of no loss and is `exclusive`, with a catcher, until it
-/// closes. It asks as it says when it opens next, a leave that comes by
-/// itself is the user's, and one no `exclusive` helps against is told after
-/// a moment.
+/// (final-review) A panel's `keyboard: on_demand` is `exclusive`, with a
+/// catcher, where the compositor takes the keyboard back from an `on_demand`
+/// surface (sway), if losing it closes the panel. Any other asks as it says,
+/// and so does this one on another compositor.
 #[test]
-fn a_panel_keeps_a_keyboard_taken_as_layers_are_arranged() {
-    use strand_scene::InputEvent;
+fn an_on_demand_panel_is_exclusive_where_the_keyboard_is_taken_back() {
+    use strand_scene::Keyboard;
     const CATCHER: &str = "strand-Dash-click-away";
-    let (fake, mut mgr, _) = seated(false, true);
-    let set = |mgr: &mut SurfaceManager<TestHost>, open: bool, two_way: bool| {
-        let mut spec = layer_spec(NodeKind::Panel, "Dash", "top_right", 400.0, 300.0);
-        spec.keyboard = strand_scene::Keyboard::OnDemand;
-        spec.open_two_way = two_way;
-        spec.open = open;
-        let change = SurfaceChange::Updated {
-            spec,
-            recreate: false,
+    let (none, exclusive, on_demand) = (0, 1, 2);
+    for (takes_keyboard_back, two_way, keyboard, asks) in [
+        (true, true, Keyboard::OnDemand, exclusive),
+        (true, false, Keyboard::OnDemand, on_demand),
+        (true, true, Keyboard::None, none),
+        (false, true, Keyboard::OnDemand, on_demand),
+    ] {
+        let fake = Fake::builder()
+            .surfaces(SurfaceGlobals::default())
+            .seats(1)
+            .start();
+        let config = Config {
+            takes_keyboard_back,
+            ..Config::default()
         };
-        mgr.state_mut().apply_surface_change(PANEL, change);
-    };
-    fn left_in(host: &TestHost) -> usize {
-        let left = |e: &&InputEvent| matches!(e, InputEvent::KeyboardLeave { .. });
-        host.input.iter().filter(left).count()
-    }
-    let left = |mgr: &SurfaceManager<TestHost>| left_in(mgr.state().host());
-    let asks = |fake: &Fake| fake.layer("strand-Dash")[0].keyboard_asks.last().copied();
-    let open = |mgr: &mut SurfaceManager<TestHost>, two_way: bool| {
-        set(mgr, false, two_way);
-        let ok = mgr.dispatch_until(WAIT, |s| s.surfaces_of(PANEL).is_empty());
-        assert!(ok.unwrap(), "closed");
-        common::pump(mgr, Duration::from_millis(50));
-        set(mgr, true, two_way);
-        let ok = mgr.dispatch_until(WAIT, |s| {
-            let ids = s.surfaces_of(PANEL);
-            !ids.is_empty() && s.host().configured.iter().any(|c| c.0 == ids[0])
-        });
-        assert!(ok.unwrap(), "opened");
-        common::pump(mgr, Duration::from_millis(50));
-    };
-    let taken_back = |fake: &Fake| {
+        let conn = Connection::from_socket(fake.connect()).unwrap();
+        let mut mgr = SurfaceManager::with_connection(conn, TestHost::default(), config).unwrap();
+        let mut spec = layer_spec(NodeKind::Panel, "Dash", "top_right", 400.0, 300.0);
+        spec.keyboard = keyboard;
+        spec.open_two_way = two_way;
+        mgr.state_mut()
+            .apply_surface_change(PANEL, SurfaceChange::Created(spec));
+        wait_layer(&fake, &mut mgr, "strand-Dash", |l| l.configured.is_some());
+        let layer = &fake.layer("strand-Dash")[0];
+        let what = format!("{takes_keyboard_back} {two_way} {keyboard:?}");
+        assert_eq!(layer.keyboard_asks.last(), Some(&asks), "{what}");
+        assert_eq!(fake.layer(CATCHER).len(), usize::from(asks == 1), "{what}");
+
+        // One that opens with the keyboard closes it, also where the
+        // compositor leaves the keyboard with the first (sway 1.9).
+        const LAUNCHER: NodeId = NodeId::new(9, 0);
+        let panel = mgr.state().surfaces_of(PANEL)[0];
         fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
-        fake.cmd(Cmd::KeyboardTakenBack);
+        let ok = mgr.dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel));
+        assert!(ok.unwrap(), "{what}: the panel has the keyboard");
+        let mut spec = layer_spec(NodeKind::Panel, "Launcher", "top", 400.0, 300.0);
+        spec.keyboard = Keyboard::Exclusive;
+        spec.open_two_way = true;
+        mgr.state_mut()
+            .apply_surface_change(LAUNCHER, SurfaceChange::Created(spec));
+        let away: Vec<_> = (mgr.state().host().input.iter())
+            .filter_map(|e| match e {
+                strand_scene::InputEvent::ClickAway { surface } => Some(*surface),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(away, vec![panel; usize::from(asks == 1)], "{what}");
+    }
+}
+
+/// (final-review) The keyboard leaves a panel at a press on another of the
+/// shell's surfaces (niri): the panel hears of it once the click is over, as
+/// it may be on the button that closes the panel, which opened it again.
+/// After a second it hears of it all the same: a release may never come.
+#[test]
+fn a_press_on_the_bar_leaves_the_panel_until_its_release() {
+    use strand_scene::InputEvent;
+    const BAR: NodeId = NodeId::new(9, 0);
+    let (fake, mut mgr, panel) = seated(false, true);
+    let bar = layer_spec(NodeKind::Bar, "Bar", "bottom", 1920.0, 30.0);
+    mgr.state_mut()
+        .apply_surface_change(BAR, SurfaceChange::Created(bar));
+    wait_layer(&fake, &mut mgr, "strand-Bar", |l| l.configured.is_some());
+    let left = |mgr: &SurfaceManager<TestHost>| {
+        let gone = |e: &&InputEvent| matches!(e, InputEvent::KeyboardLeave { .. });
+        mgr.state().host().input.iter().filter(gone).count()
     };
-
-    open(&mut mgr, true);
-    assert_eq!(asks(&fake), Some(2), "on_demand");
-    let (id, before) = (mgr.state().surfaces_of(PANEL)[0], left(&mgr));
-    taken_back(&fake);
-    common::pump(&mut mgr, Duration::from_millis(80));
-    assert_eq!(asks(&fake), Some(1), "exclusive");
-    assert_eq!(fake.layer(CATCHER).len(), 1);
-    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
-    common::pump(&mut mgr, Duration::from_millis(250));
-    assert_eq!(mgr.state().keyboard_focus(), Some(id), "the same surface");
-    assert_eq!(left(&mgr), before, "{:?}", mgr.state().host().input);
-
-    // Open again, `on_demand` as it says. The user takes the keyboard.
-    open(&mut mgr, true);
-    assert_eq!(asks(&fake), Some(2), "on_demand again");
-    assert!(fake.layer(CATCHER).is_empty());
-    let before = left(&mgr);
-    fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
-    common::pump(&mut mgr, Duration::from_millis(120));
+    let enter = |mgr: &mut SurfaceManager<TestHost>| {
+        fake.cmd(Cmd::KeyboardEnter("strand-Dash"));
+        let ok = mgr.dispatch_until(WAIT, |s| s.keyboard_focus() == Some(panel));
+        assert!(ok.unwrap(), "the panel has the keyboard");
+    };
+    for (on, waits) in [("strand-Bar", true), ("strand-Dash", false)] {
+        enter(&mut mgr);
+        let before = left(&mgr);
+        fake.cmd(Cmd::Press(on));
+        fake.cmd(Cmd::KeyboardLeave);
+        common::pump(&mut mgr, Duration::from_millis(200));
+        assert_eq!(left(&mgr) == before, waits, "a press on {on}");
+        fake.cmd(Cmd::Release);
+        let ok = mgr.dispatch_until(WAIT, |s| s.keyboard_focus().is_none());
+        assert!(ok.unwrap(), "left after the release on {on}");
+        assert_eq!(left(&mgr), before + 1);
+    }
+    enter(&mut mgr);
+    fake.cmd(Cmd::Press("strand-Bar"));
     fake.cmd(Cmd::KeyboardLeave);
-    let ok = mgr.dispatch_until(WAIT, |s| left_in(s.host()) > before);
-    assert!(ok.unwrap(), "a click away");
-    assert_eq!(asks(&fake), Some(2));
-
-    // Not given back either: it is gone.
-    open(&mut mgr, true);
-    let before = left(&mgr);
-    taken_back(&fake);
-    let ok = mgr.dispatch_until(WAIT, |s| left_in(s.host()) > before);
-    assert!(ok.unwrap(), "told in the end");
-    assert_eq!(asks(&fake), Some(1), "asked for all the same");
-
-    // One that focus loss does not close asks for no more than it says.
-    open(&mut mgr, false);
-    let before = left(&mgr);
-    taken_back(&fake);
-    let ok = mgr.dispatch_until(WAIT, |s| left_in(s.host()) > before);
-    assert!(ok.unwrap(), "told");
-    assert_eq!(asks(&fake), Some(2));
-    assert!(fake.layer(CATCHER).is_empty());
+    let ok = mgr.dispatch_until(WAIT, |s| s.keyboard_focus().is_none());
+    assert!(ok.unwrap(), "left with no release");
 }
 
 /// (final-review) A panel that changes its size says nothing of its keyboard

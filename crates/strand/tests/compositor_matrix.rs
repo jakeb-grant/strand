@@ -2807,6 +2807,14 @@ impl Clicked {
         self.pointer.click(x, y, w, h);
     }
 
+    /// A click held for `ms`, as a hand's is: about a tenth of a second.
+    fn click_for(&mut self, (x, y): (u32, u32), ms: u64) {
+        let (_, _, w, h) = self.layout;
+        self.pointer.press(x, y, w, h);
+        std::thread::sleep(Duration::from_millis(ms));
+        self.pointer.release();
+    }
+
     /// `path` is `want`, and still is once whatever would change it has.
     fn stays(&mut self, path: &str, want: &str) {
         self.d.reads(path, want);
@@ -2933,13 +2941,17 @@ fn a_panels_menus_take_turns_and_leave_it_open() {
 /// an `on_demand` one the keyboard and takes it back at once, which closed
 /// it as a click away), and stays as it is used and changes size (sway
 /// arranges its layers then). One that takes the keyboard has it from the
-/// start and closes at a click on the window.
+/// start and closes at a click on the window, at a click on its button, held
+/// for any time, and as another panel or a launcher opens, which stays.
 #[test]
 fn a_panel_opened_over_a_window_stays() {
     let Ok(kind) = std::env::var("STRAND_MATRIX") else {
         skipped("the test of a panel over a window");
         return;
     };
+    // All on one monitor: `focused` goes with the clicks on the window.
+    let on = live().and_then(|l| Some(format!("{:?}", l.outputs().first()?.name)));
+    let on = on.unwrap_or("all".into());
     for keyboard in ["on_demand", "exclusive", "none"] {
         let name = format!("strand-matrix-app-{}-{keyboard}", std::process::id());
         let app_dir = std::env::temp_dir().join(name);
@@ -2954,10 +2966,21 @@ fn a_panel_opened_over_a_window_stays() {
             "export state p = false\n\
              export state tall = false\n\
              export state typed = \"\"\n\
-             panel Top {{ anchor: top_left; width: 200; height: 48; bg: #204060\n\
-               box {{ width: 100; height: 40; bg: #20c050; on click {{ p = !p }} }}\n\
+             export state q = false\n\
+             export state launch = false\n\
+             bar Top {{ screens: {on}; edge: top; height: 48; bg: #204060\n\
+               row {{ gap: 50\n\
+                 box {{ width: 100; height: 40; bg: #20c050; on click {{ p = !p }} }}\n\
+                 box {{ width: 100; height: 40; bg: #c0a020; on click {{ q = !q }} }}\n\
+               }}\n\
              }}\n\
-             panel Control {{ open: <-> p; keyboard: {keyboard}; anchor: top_right; layer: overlay\n\
+             panel Other {{ screens: {on}; open: <-> q; keyboard: {keyboard}; anchor: bottom_right; layer: overlay\n\
+               box {{ width: 200; height: 100; bg: #80e0e0 }}\n\
+             }}\n\
+             panel Launcher {{ screens: {on}; open: <-> launch; keyboard: exclusive; anchor: bottom; layer: overlay\n\
+               box {{ width: 200; height: 100; bg: #e0e080 }}\n\
+             }}\n\
+             panel Control {{ screens: {on}; open: <-> p; keyboard: {keyboard}; anchor: top_right; layer: overlay\n\
                box {{ width: 200; height: tall ? 240 : 160; bg: #3050e0; on click {{ tall = !tall }}\n\
                  input {{ width: 100; focus: true; text: <-> typed }}\n\
                }}\n\
@@ -2991,15 +3014,40 @@ fn a_panel_opened_over_a_window_stays() {
             c.keyboard.type_text("cd");
             c.d.reads("menu.typed", "abcd");
             c.click(app);
-            c.d.reads("menu.p", "false");
+            c.stays("menu.p", "false");
         }
-        // Its button closes it too, and it opens again.
-        if keys {
+        // Its button closes it too, however long it is held, and it opens
+        // again.
+        for held in [90, 5] {
+            if keys || held == 5 {
+                c.click_for(button, held);
+                c.stays("menu.p", "true");
+            }
+            c.click_for(button, held);
+            c.stays("menu.p", "false");
+        }
+        // Another panel or a launcher opened over it, by a click or by a
+        // shortcut, stays, and it closes. (Of two `exclusive` ones niri
+        // leaves the keyboard with the first, and Hyprland gives a click
+        // that closes one no release.)
+        let other = c.middle_of("the other button", [0xc0, 0xa0, 0x20]);
+        for (path, clicked) in [("q", true), ("q", false), ("launch", false)] {
+            if keyboard != "on_demand" {
+                break;
+            }
+            let path = &format!("menu.{path}");
             c.click(button);
             c.stays("menu.p", "true");
+            if clicked {
+                c.click_for(other, 90);
+            } else {
+                assert!(c.d.cli(&["set", path, "true"]).is_some(), "set {path}");
+            }
+            c.stays(path, "true");
+            c.d.reads("menu.p", "false");
+            assert!(c.d.cli(&["set", path, "false"]).is_some(), "set {path}");
+            c.stays(path, "false");
         }
-        c.click(button);
-        c.stays("menu.p", "false");
         eprintln!("matrix: {kind}: `keyboard: {keyboard}`: the panel stays over a window");
         let _ = std::fs::remove_dir_all(&app_dir);
     }

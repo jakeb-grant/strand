@@ -304,6 +304,8 @@ Tools:
 - On sway such a panel closed as it opened when a window had the keyboard,
   and when a notification came. On labwc it closed when it changed its
   size.
+- On niri such a panel closes when you click the button that opened it. The
+  click closed it and opened it again.
 - A click on an entry of the Desktop example's tray menu was sent to the
   app twice.
 - On sway 1.9 and older, Escape or a click on a window closes a popup.

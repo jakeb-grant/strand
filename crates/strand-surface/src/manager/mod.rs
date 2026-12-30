@@ -134,6 +134,11 @@ const THROTTLE_GIVE_UP: Duration = Duration::from_secs(1);
 /// part the two.
 const HELD_LEAVE: Duration = Duration::from_millis(50);
 
+/// (final-review) How long a button is down in a click, at most: a leave
+/// held for its release (`State::pressed_elsewhere`) waits no longer, as
+/// Hyprland may send none.
+const CLICK: Duration = Duration::from_secs(1);
+
 /// How long a popup a press opened waits for the keyboard to reach the
 /// layer surface under it before it is made (`State::opening`). It takes a
 /// round trip, and a frame more where the GPU thread commits; it never comes
@@ -428,6 +433,11 @@ pub struct Config {
     pub fractional_scale: bool,
     /// Buffers per surface, 2 or 3.
     pub max_buffers: usize,
+    /// (final-review) The compositor takes the keyboard from an `on_demand`
+    /// surface each time one maps, changes its size or goes, and gives it to
+    /// the window that had it: sway does. A panel that closes as it loses the
+    /// keyboard closed as it opened, so it is `exclusive` there.
+    pub takes_keyboard_back: bool,
 }
 
 impl Default for Config {
@@ -436,6 +446,7 @@ impl Default for Config {
             clock: Box::new(PresentationClock::new()),
             fractional_scale: true,
             max_buffers: MAX_BUFFERS,
+            takes_keyboard_back: false,
         }
     }
 }
@@ -445,6 +456,7 @@ impl std::fmt::Debug for Config {
         f.debug_struct("Config")
             .field("fractional_scale", &self.fractional_scale)
             .field("max_buffers", &self.max_buffers)
+            .field("takes_keyboard_back", &self.takes_keyboard_back)
             .finish_non_exhaustive()
     }
 }
@@ -1023,12 +1035,8 @@ pub struct State<H: SurfaceHost + 'static> {
     /// with the keyboard, and when: the compositor gives it back to that
     /// surface, an enter that is still on its way.
     returning: Option<(SurfaceId, Instant)>,
-    /// (final-review) Open `on_demand` panels the compositor took the
-    /// keyboard from as it arranged its layers: `exclusive` until they
-    /// close ([`State::keep_keyboard`]).
-    keeping: BTreeSet<NodeId>,
-    /// When it last configured a layer surface.
-    arranged: Option<Instant>,
+    /// [`Config::takes_keyboard_back`].
+    takes_keyboard_back: bool,
     /// The grabbing popup keys go to while its layer surface has keyboard
     /// focus (told a `KeyboardEnter` of its own).
     grab_focus: Option<SurfaceId>,
@@ -1132,6 +1140,9 @@ struct SeatPointer {
     /// last enter.
     button_serial: Option<u32>,
     enter_serial: Option<u32>,
+    /// The button pressed last on the surface it is on, until its release,
+    /// and when.
+    down: Option<(u32, Instant)>,
     /// (still-pointer) How far the surface it is on moved under it since the
     /// compositor last said where it is: a press with no motion says nothing
     /// new, and a surface growing from its far edge moved its coordinates.
@@ -1312,8 +1323,7 @@ impl<H: SurfaceHost + 'static> SurfaceManager<H> {
             held_leave: None,
             turned_back: None,
             returning: None,
-            keeping: BTreeSet::new(),
-            arranged: None,
+            takes_keyboard_back: config.takes_keyboard_back,
             grab_focus: None,
             dismissed: BTreeSet::new(),
             popup_cause: HashMap::new(),
@@ -1613,6 +1623,7 @@ impl<H: SurfaceHost + 'static> State<H> {
         // made again afterwards, and the popup nests in it once it maps.
         let old = self.specs.get(&node);
         let had = old.is_some_and(nested_scrim_of);
+        let was_open = old.is_some_and(|s| s.open);
         let (has, parent) = match &change {
             SurfaceChange::Created(spec) | SurfaceChange::Updated { spec, .. } => {
                 (nested_scrim_of(spec), spec.parent)
@@ -1624,7 +1635,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             .flatten();
         match change {
             SurfaceChange::Created(spec) => {
-                let spec = self.kept(node, spec);
+                let spec = self.shown(spec);
                 self.specs.insert(node, spec);
                 self.reconcile(node);
             }
@@ -1632,7 +1643,7 @@ impl<H: SurfaceHost + 'static> State<H> {
                 if recreate {
                     self.destroy_node_surfaces(node);
                 }
-                let spec = self.kept(node, spec);
+                let spec = self.shown(spec);
                 self.specs.insert(node, spec);
                 self.reconfigure(node);
                 self.reconcile(node);
@@ -1640,7 +1651,6 @@ impl<H: SurfaceHost + 'static> State<H> {
             SurfaceChange::Removed => {
                 self.destroy_node_surfaces(node);
                 self.specs.remove(&node);
-                self.keeping.remove(&node);
                 self.dismissed.remove(&node);
                 self.regrab.remove(&node);
                 if self.opening.remove(&node).is_some() {
@@ -1653,6 +1663,9 @@ impl<H: SurfaceHost + 'static> State<H> {
         if let Some(root) = moved {
             self.reconfigure(root);
             self.reconcile(root);
+        }
+        if !was_open {
+            self.close_the_one_before(node);
         }
         // (services-round) `inhibit_idle` turned on or off in place.
         for id in self.surfaces_of(node) {

@@ -877,7 +877,14 @@ pub fn run(dir: &Path, log: &LogConfig) -> Result<(), DemoError> {
     // the compositor thread, for the visible spectra and thumbnails.
     let (feeds_tx, feeds_rx) = calloop::channel::channel::<feeds::Fed>();
     host.feeds = Some(feeds::Feeds::new(feeds_tx));
-    let mut mgr = SurfaceManager::connect(host, Config::default())?;
+    let config = Config {
+        takes_keyboard_back: matches!(
+            strand_services::wm::detect(),
+            Some(strand_services::wm::Backend::Sway { .. })
+        ),
+        ..Config::default()
+    };
+    let mut mgr = SurfaceManager::connect(host, config)?;
     let handle = mgr.loop_handle();
     handle
         .insert_source(ping_source, |_, _, state| crate::demo::text_ready(state))

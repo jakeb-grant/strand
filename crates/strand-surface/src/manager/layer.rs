@@ -430,7 +430,6 @@ impl<H: SurfaceHost + 'static> LayerShellHandler for State<H> {
         configure: LayerSurfaceConfigure,
         _: u32,
     ) {
-        self.arranged = Some(Instant::now());
         if let Some(id) = self.catcher_for(layer.wl_surface()) {
             self.configure_catcher(id, layer.wl_surface(), configure.new_size);
             return;

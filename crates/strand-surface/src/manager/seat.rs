@@ -381,6 +381,7 @@ impl<H: SurfaceHost + 'static> SeatHandler for State<H> {
                     seat: seat.clone(),
                     pointer,
                     button_serial: None,
+                    down: None,
                     enter_serial: None,
                     moved_under: (0.0, 0.0),
                     on: None,
@@ -557,7 +558,7 @@ impl<H: SurfaceHost + 'static> PointerHandler for State<H> {
                     if let Some(p) = seat.and_then(|i| self.pointers.get_mut(i))
                         && p.on == Some(surface)
                     {
-                        p.on = None;
+                        (p.on, p.down) = (None, None);
                     }
                     InputEvent::PointerLeave { surface }
                 }
@@ -574,6 +575,7 @@ impl<H: SurfaceHost + 'static> PointerHandler for State<H> {
                     let on = self.root_layer(surface);
                     if let Some(p) = seat.and_then(|i| self.pointers.get_mut(i)) {
                         p.button_serial = Some(*serial);
+                        p.down = Some((*button, Instant::now()));
                         let seat = p.seat.clone();
                         self.note_press(&seat, *serial);
                         self.last_action = Some(UserAction {
@@ -595,13 +597,29 @@ impl<H: SurfaceHost + 'static> PointerHandler for State<H> {
                         time: *time,
                     }
                 }
-                PointerEventKind::Release { time, button, .. } => InputEvent::PointerButton {
-                    surface,
-                    position,
-                    button: *button,
-                    state: ButtonState::Released,
-                    time: *time,
-                },
+                PointerEventKind::Release { time, button, .. } => {
+                    if let Some(p) = seat.and_then(|i| self.pointers.get_mut(i))
+                        && p.down.is_some_and(|(down, _)| down == *button)
+                    {
+                        // A leave that waited for this waits for what the
+                        // click does too.
+                        let held = self.held_leave.as_ref().map(|(left, _)| *left);
+                        let waited = held.filter(|left| self.pressed_elsewhere(*left));
+                        if let Some(p) = seat.and_then(|i| self.pointers.get_mut(i)) {
+                            p.down = None;
+                        }
+                        if let Some(left) = waited {
+                            self.hold_leave(left);
+                        }
+                    }
+                    InputEvent::PointerButton {
+                        surface,
+                        position,
+                        button: *button,
+                        state: ButtonState::Released,
+                        time: *time,
+                    }
+                }
                 PointerEventKind::Axis {
                     time,
                     horizontal,
@@ -670,69 +688,76 @@ impl<H: SurfaceHost + 'static> State<H> {
         Some(left)
     }
 
-    /// `spec`, `exclusive` while `node` keeps the keyboard that way
-    /// ([`State::keep_keyboard`]), which ends as it closes.
-    pub(super) fn kept(&mut self, node: NodeId, mut spec: SurfaceSpec) -> SurfaceSpec {
-        if !spec.open || spec.keyboard != Keyboard::OnDemand {
-            self.keeping.remove(&node);
-        } else if self.keeping.contains(&node) {
+    /// `spec` as it is shown: where the compositor takes the keyboard back
+    /// from an `on_demand` surface ([`Config::takes_keyboard_back`]), a panel
+    /// that closes as it loses the keyboard is `exclusive`, with the catchers
+    /// that make a click elsewhere one away.
+    pub(super) fn shown(&self, mut spec: SurfaceSpec) -> SurfaceSpec {
+        if self.takes_keyboard_back
+            && spec.layer.is_some()
+            && spec.kind != NodeKind::Bar
+            && spec.open_two_way
+            && spec.keyboard == Keyboard::OnDemand
+        {
             spec.keyboard = Keyboard::Exclusive;
         }
         spec
     }
 
-    /// (final-review) The keyboard leaves `id` as the compositor arranges its
-    /// layers, which a configure along with the leave says: nobody clicked
-    /// away. sway takes it from an `on_demand` surface each time one maps,
-    /// changes its size or goes, and gives it to the window that had it, so a
-    /// panel with `open: <-> x` closed as it opened, or as a notification
-    /// came. Such a panel is `exclusive` until it closes, with the catchers
-    /// that make a click elsewhere one away. True if it is now, and the
-    /// keyboard comes.
-    fn keep_keyboard(&mut self, id: SurfaceId) -> bool {
-        let Some(s) = self.surfaces.get(&id) else {
-            return false;
+    /// Panel `node` opened and takes the keyboard ([`State::shown`]): the panel
+    /// that has it now closes, as it would losing it. sway 1.9 leaves the
+    /// keyboard with the older of two `exclusive` surfaces, so a launcher
+    /// opened over a panel took no keys.
+    pub(super) fn close_the_one_before(&mut self, node: NodeId) {
+        let spec = |n: &NodeId| self.specs.get(n);
+        let takes =
+            |s: &SurfaceSpec| s.open && s.layer.is_some() && s.keyboard == Keyboard::Exclusive;
+        if !self.takes_keyboard_back || !spec(&node).is_some_and(takes) {
+            return;
+        }
+        let Some(surface) = self.keyboard_focus.and_then(|f| self.root_layer(f)) else {
+            return;
         };
-        let node = s.node;
-        let arranged = self.arranged.is_some_and(|at| at.elapsed() < HELD_LEAVE);
-        if !arranged || self.grab_keyboard.contains_key(&id) || self.keeping.contains(&node) {
-            return false;
+        let had = self.surfaces.get(&surface).map(|s| s.node);
+        if had.is_some_and(|n| n != node && spec(&n).is_some_and(wants_catcher)) {
+            self.send_input(InputEvent::ClickAway { surface });
         }
-        let Some(mut spec) = self.specs.get(&node).cloned() else {
-            return false;
-        };
-        if spec.keyboard != Keyboard::OnDemand {
-            return false;
-        }
-        spec.keyboard = Keyboard::Exclusive;
-        if !wants_catcher(&spec) {
-            return false;
-        }
-        log::debug!("{id:?}: the keyboard went as the layers were arranged: kept until it closes");
-        self.keeping.insert(node);
-        self.specs.insert(node, spec.clone());
-        // In place: `reconfigure` would make the surface again for them.
-        for id in self.surfaces_of(node) {
-            self.recreate_catcher(id, &spec);
-        }
-        self.reconfigure(node);
-        true
     }
 
-    /// Holds the leave of surface `id` ([`State::held_leave`]) for `wait`;
-    /// until it is settled the surface counts as focused.
-    fn hold_leave(&mut self, id: SurfaceId, wait: Duration) {
+    /// Whether a button is down on another of the shell's surfaces than
+    /// panel `left`, or a popup of it, which the keyboard is leaving. What
+    /// the click does is known at the release: it may be the button that
+    /// closes the panel, and opened it again when niri had taken the keyboard
+    /// at the press and the panel had closed by then.
+    fn pressed_elsewhere(&self, left: SurfaceId) -> bool {
+        let panel = self.root_layer(left);
+        panel.is_some_and(|p| self.topmost_grab(p).is_none())
+            && self.pointers.iter().any(|p| {
+                let on = p.down.filter(|(_, at)| at.elapsed() < CLICK).and(p.on);
+                let on = on.and_then(|on| self.root_layer(on));
+                on.is_some() && on != panel
+            })
+    }
+
+    /// Holds the leave of surface `id` ([`State::held_leave`]); until it
+    /// is settled the surface counts as focused.
+    fn hold_leave(&mut self, id: SurfaceId) {
         self.drop_held_leave();
-        let timer =
-            self.handle
-                .insert_source(Timer::from_duration(wait), |_, _, state: &mut State<H>| {
-                    // The timer goes with this return: not removed twice.
-                    if let Some((left, _)) = state.held_leave.take() {
-                        log::trace!("keyboard leave {left:?} held, not stale");
-                        state.keyboard_left(left);
-                    }
-                    TimeoutAction::Drop
-                });
+        let timer = self.handle.insert_source(
+            Timer::from_duration(HELD_LEAVE),
+            |_, _, state: &mut State<H>| {
+                let left = state.held_leave.as_ref().map(|(left, _)| *left);
+                if left.is_some_and(|left| state.pressed_elsewhere(left)) {
+                    return TimeoutAction::ToDuration(HELD_LEAVE);
+                }
+                // The timer goes with this return: not removed twice.
+                if let Some((left, _)) = state.held_leave.take() {
+                    log::trace!("keyboard leave {left:?} held, not stale");
+                    state.keyboard_left(left);
+                }
+                TimeoutAction::Drop
+            },
+        );
         match timer {
             Ok(t) => self.held_leave = Some((id, t)),
             Err(e) => {
@@ -863,12 +888,7 @@ impl<H: SurfaceHost + 'static> KeyboardHandler for State<H> {
                 || self.topmost_grab(r).is_some()
         });
         if hold {
-            let wait = if self.keep_keyboard(id) {
-                KEYBOARD_WAIT
-            } else {
-                HELD_LEAVE
-            };
-            self.hold_leave(id, wait);
+            self.hold_leave(id);
         } else {
             self.keyboard_left(id);
         }

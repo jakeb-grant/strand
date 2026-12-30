@@ -174,9 +174,6 @@ pub enum Cmd {
     /// Takes keyboard focus away (`wl_keyboard.leave` for the surface
     /// that had it), as a lock or another exclusive surface would.
     KeyboardLeave,
-    /// The same as sway does it when it arranges its layers: every layer
-    /// surface is configured again first, at the size it has.
-    KeyboardTakenBack,
     /// A key (evdev code; 1 is Escape, the keymap's one key) pressed
     /// (true) or released on every bound keyboard.
     Key(u32, bool),
@@ -194,6 +191,10 @@ pub enum Cmd {
     /// ([`SurfaceGlobals::pointer`]): enter, press, release, each with
     /// a serial of its own.
     Click(&'static str),
+    /// The press of such a click alone: held until [`Cmd::Release`].
+    Press(&'static str),
+    /// The release of the last press, where the pointer is.
+    Release,
     /// (M5) Activation tokens asked for from now on are recorded but
     /// never answered (true), as a compositor that ignores the request;
     /// false answers them again (the held ones stay unanswered).
@@ -589,10 +590,6 @@ impl Server {
                 }
             }
             Cmd::KeyboardLeave => self.keyboard_leave(),
-            Cmd::KeyboardTakenBack => {
-                self.surf.configure_layers();
-                self.keyboard_leave();
-            }
             Cmd::HoldTokens(hold) => self.hold_tokens = hold,
             Cmd::Click(namespace) => {
                 let Some(to) = self.surf.layer_surface(namespace) else {
@@ -608,6 +605,25 @@ impl Server {
                         self.serial += 1;
                         p.button(self.serial, self.serial, 0x110, state);
                     }
+                }
+            }
+            Cmd::Press(namespace) => {
+                let Some(to) = self.surf.layer_surface(namespace) else {
+                    return;
+                };
+                for p in self.pointers.iter().filter(|p| p.client() == to.client()) {
+                    self.serial += 1;
+                    p.enter(self.serial, &to, 10.0, 10.0);
+                    self.serial += 1;
+                    let down = wl_pointer::ButtonState::Pressed;
+                    p.button(self.serial, self.serial, 0x110, down);
+                }
+            }
+            Cmd::Release => {
+                for p in &self.pointers {
+                    self.serial += 1;
+                    let up = wl_pointer::ButtonState::Released;
+                    p.button(self.serial, self.serial, 0x110, up);
                 }
             }
             Cmd::HoldFrames(on) => self.surf.hold_frames(on),
