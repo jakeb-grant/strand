@@ -4,7 +4,7 @@ Newest first. A change that can stop a config from working as it did on
 the release before is listed under **Changed, and may need an edit**.
 The language may still change before 1.0.
 
-## 0.2.0 (2026-12-26)
+## 0.2.0 (2026-12-30)
 
 Adds power profiles and removable drives, dictionaries in the language
 and in settings files, keyboard control of buttons, sliders and lists,

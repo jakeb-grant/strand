@@ -139,9 +139,9 @@ Read 2026-12-24. What each read found and what was done about it is in
       `/usr/lib/strand` and the lock gets `/etc/pam.d/strand`). **Needs
       the maintainer:** an AUR account to publish it, and a name on
       its first line
-- [ ] A release with this work in it. The installer's default is 0.1.0
-      (2026-10-30), which has none of the security fixes the changelog
-      lists. **Needs the maintainer:** the word to tag 0.2.0
+- [x] A release with this work in it: 0.2.0 (2026-12-30), what the
+      installer gives by default. 0.1.0 has none of the security fixes
+      the changelog lists
 - [ ] A Nix flake
 - [x] The crate name on crates.io: checked 2026-12-24, and it cannot be
       held. `strand` is an unrelated crate from 2015, and another project
