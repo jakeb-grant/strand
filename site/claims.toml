@@ -4734,3 +4734,40 @@ page   = "site/gallery.md"
 text   = "Its Lock command asks logind to lock the session"
 source = ['crates/strand-services-schema/src/session.schema "Asks logind to lock this session: the locker that follows logind"', 'examples/rail/leave.strand ""lock" => session.lock()"']
 proof  = "crates/strand-services/src/session.rs: session.lock() calls LockSession"
+
+# --- why ---
+[[claim]]
+page   = "site/start/why.md"
+text   = "a bar appears on each monitor, changes are animated"
+source = ['docs/design.md "A `bar` appears on every monitor, every visual prop is a spring"']
+proof  = "read: design.md's principle 2"
+
+[[claim]]
+page   = "site/start/why.md"
+text   = "[30 built-in services](../concepts/services.md)"
+source = ["docs/reference/services.md"]
+proof  = "read: 30 `##` sections in the generated reference"
+
+[[claim]]
+page   = "site/start/why.md"
+text   = "a single file of 413 lines"
+source = ["examples/pocket/shell.strand"]
+proof  = "wc -l examples/pocket/shell.strand, 2026-12-30: 413"
+
+[[claim]]
+page   = "site/start/why.md"
+text   = "the last good version"
+source = ['docs/spec.md "**Keep the last good tree.** On error the running shell stays as it was."']
+proof  = "read: docs/spec.md"
+
+[[claim]]
+page   = "site/start/why.md"
+text   = "was about 7,300 lines of QML, and its replacement was about 2,300 lines"
+source = ['docs/internal/decisions.md "7,270 lines of QML and JavaScript in 58 files against 2,272 lines of Strand in 5"']
+proof  = "counted from the owner's own shell in git, 2026-12-30 (decisions.md why-strand)"
+
+[[claim]]
+page   = "site/start/why.md"
+text   = "[does no work](../concepts/performance.md#an-idle-shell-does-no-work)"
+source = ["site/concepts/performance.md"]
+proof  = "crates/strand/tests/budgets.rs::the_design_bar_on_the_real_services_keeps_the_budget"

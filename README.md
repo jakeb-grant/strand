@@ -61,6 +61,8 @@ the battery.
 Strand is for building the shell you use all day, with function ahead of
 visual effects. The aim is that you can make a shell do anything you
 would reasonably want from one.
+[Why Strand](https://strand.jacobgrant.dev/start/why.html) says more, and
+when to use something else.
 
 Its builtin services cover windows and workspaces, audio, network,
 Bluetooth, notifications, the tray, media, power, drives, the clipboard

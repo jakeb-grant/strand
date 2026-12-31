@@ -4,7 +4,7 @@
 
 <p class="lede">A toolkit for Wayland shells. Write bars, launchers, lock screens and panels in one small typed language; save the file and the running shell follows.</p>
 
-<p class="actions"><a class="btn primary" href="start/install.html">Install</a><a class="btn" href="guide/index.html">Read the guide</a></p>
+<p class="actions"><a class="btn primary" href="start/install.html">Install</a><a class="btn" href="guide/index.html">Read the guide</a><a class="btn" href="start/why.html">Why Strand</a></p>
 
 </section>
 
