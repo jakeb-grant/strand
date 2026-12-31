@@ -878,10 +878,12 @@ fn history_is_bounded_and_lying_pictures_are_refused() {
     assert!(std::path::Path::new(&file).exists());
 
     // 1,010 more: the oldest close as expired, and `all` holds 1,000.
-    let mut last = 0;
+    let mut sent = vec![lied, pictured];
     for i in 0..HISTORY + 10 {
-        last = notify(&tokio, &conn, 0, &format!("n{i}"), &[], HashMap::new(), -1);
+        let id = notify(&tokio, &conn, 0, &format!("n{i}"), &[], HashMap::new(), -1);
+        sent.push(id);
     }
+    let last = sent[sent.len() - 1];
     // It arrives, and the oldest close in the update after.
     until(&rt, &s, "the last one, and the oldest gone", || {
         popups(&b, &rt)
@@ -894,15 +896,10 @@ fn history_is_bounded_and_lying_pictures_are_refused() {
     let up = popups(&b, &rt);
     assert_eq!(up.len(), 100);
     assert_eq!(up[0].id, i64::from(last) - 99);
-    wait_heard(&heard, &format!("Closed {lied} 1"));
-    wait_heard(&heard, &format!("Closed {pictured} 1"));
-    let expired = heard
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|l| l.starts_with("Closed ") && l.ends_with(" 1"))
-        .count();
-    assert_eq!(expired, 12, "the 12 oldest closed");
+    // Each sender is told after its notification has left `all`.
+    let oldest: Vec<String> = sent[..12].iter().map(|n| format!("Closed {n} 1")).collect();
+    wait_heard(&heard, &oldest[11]);
+    assert_eq!(*heard.lock().unwrap(), oldest, "the 12 oldest closed");
     until(&rt, &s, "the picture's file removed", || {
         !std::path::Path::new(&file).exists()
     });
