@@ -500,8 +500,8 @@ impl Shell {
         for d in diagnostics.iter().filter(|d| d.notice) {
             self.overlay.forget_service(&d.service, &self.inst);
             if !d.resolved {
-                let rows = overlay::service_lines(&d.service, &d.to_string());
-                self.overlay.note(rows, Instant::now(), &self.inst);
+                let row = overlay::service_line(&d.service, &d.to_string());
+                self.overlay.note(vec![row], Instant::now(), &self.inst);
             }
         }
         if self.listened() {

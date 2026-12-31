@@ -3340,7 +3340,9 @@ people can edit by hand.
   load error that survives 250 ms of quiet opens a dismissible overlay
   listing every diagnostic with its labels and fixes; clicking one opens
   the file in `$EDITOR`. A save fixed within those 250 ms (format on
-  save, delete then create) never opens it.
+  save, delete then create) never opens it. It is 960 px wide, or as
+  wide as a narrower monitor leaves it with 16 px free at each side, its
+  rows wrapped.
 - **Runtime faults** freeze only their own component, outlined in red,
   until the value that failed can be computed again, or a reload fixes
   it; the rest of the shell runs on. A component with two faults waits

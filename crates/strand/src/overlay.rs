@@ -7,8 +7,12 @@
 //!
 //! The panel is made of nodes outside the program
 //! ([`Instance::external_create`]): they share the instance's ids and
-//! diff, and survive reloads. Layout is placed by hand (`x`/`y`) until
-//! flex layout lands (M2).
+//! diff, and survive reloads. It is anchored to the top edge with no
+//! width of its own, so the compositor stretches its surface across the
+//! output it opens on and says how wide that is (decisions.md
+//! centred-surface, overlay-narrow): the box is [`WIDTH`] centred there,
+//! or all of an output too narrow for that, less [`SIDE`] each side, its
+//! rows wrapped to it.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -17,7 +21,7 @@ use strand_compiler::diagnostic::{Diagnostic, Severity};
 use strand_compiler::instantiate::Instance;
 use strand_compiler::reconcile::{KeptCell, Report};
 use strand_compiler::source::SourceMap;
-use strand_scene::{Color, Font, NodeId, NodeKind, Prop, PropValue};
+use strand_scene::{Color, Font, Insets, NodeId, NodeKind, Prop, PropValue};
 
 /// How long diagnostics must stand before the overlay opens.
 pub const QUIET: Duration = Duration::from_millis(250);
@@ -46,9 +50,19 @@ fn quiet() -> Duration {
 const MAX_ROWS: usize = 40;
 /// Reload notice rows kept at most (the newest).
 const MAX_NOTES: usize = MAX_ROWS;
-const ROW_H: f32 = 18.0;
+/// Between a row and the next.
+const GAP: f32 = 4.0;
 const PAD: f32 = 12.0;
+/// The box's width where its output has the room.
 const WIDTH: f32 = 960.0;
+/// Kept free above the box.
+const TOP: f32 = 48.0;
+/// Kept free at the box's other sides, at least.
+const SIDE: f32 = 16.0;
+/// The advance of a character of the rows' 12 px monospace, about: a
+/// row's leading spaces are its left margin, so that what wraps stays
+/// under it.
+const INDENT: f32 = 7.2;
 
 /// One overlay line: a diagnostic, one of its labels or its help, or a
 /// reload notice.
@@ -93,50 +107,28 @@ pub fn notice_line(n: &str) -> Line {
     }
 }
 
-/// A service's notice (another notification server owns the name) as
-/// overlay rows, wrapped to the panel's width; the rows are keyed by the
-/// service (`service:<name>#<n>`), so [`Overlay::forget_service`] takes
-/// them away once the notice is resolved.
-pub fn service_lines(service: &str, text: &str) -> Vec<Line> {
-    // The panel's text is 12 px monospace, about 7.2 px a character.
-    let width = ((WIDTH - PAD * 2.0) / 7.4) as usize;
-    let mut rows: Vec<String> = Vec::new();
-    let mut row = String::new();
-    for word in text.split_whitespace() {
-        if !row.is_empty() && row.chars().count() + 1 + word.chars().count() > width {
-            rows.push(std::mem::take(&mut row));
-            row.push_str("  ");
-        } else if !row.is_empty() && row != "  " {
-            row.push(' ');
-        }
-        row.push_str(word);
+/// A service's notice (another notification server owns the name) as an
+/// overlay row, keyed by the service (`service:<name>`), so
+/// [`Overlay::forget_service`] takes it away once the notice is resolved.
+pub fn service_line(service: &str, text: &str) -> Line {
+    Line {
+        text: text.split_whitespace().collect::<Vec<_>>().join(" "),
+        notice: true,
+        cell: Some(format!("{SERVICE_CELL}{service}")),
+        ..Line::default()
     }
-    if !row.trim().is_empty() {
-        rows.push(row);
-    }
-    rows.into_iter()
-        .enumerate()
-        .map(|(i, text)| Line {
-            text,
-            notice: true,
-            cell: Some(format!("{SERVICE_CELL}{service}#{i}")),
-            ..Line::default()
-        })
-        .collect()
 }
 
-/// (M5) [`service_lines`] for a `file` output whose target Strand did
-/// not write: every row carries `[replace]`, which hands `target` to
-/// Strand.
-pub fn replace_lines(service: &str, text: &str, target: &Path) -> Vec<Line> {
-    let mut rows = service_lines(service, &format!("{text} [replace]"));
-    for r in &mut rows {
-        r.replace = Some(target.to_path_buf());
+/// (M5) [`service_line`] for a `file` output whose target Strand did not
+/// write: it carries `[replace]`, which hands `target` to Strand.
+pub fn replace_line(service: &str, text: &str, target: &Path) -> Line {
+    Line {
+        replace: Some(target.to_path_buf()),
+        ..service_line(service, &format!("{text} [replace]"))
     }
-    rows
 }
 
-/// The cell key prefix of a service's rows.
+/// The cell key prefix of a service's row.
 const SERVICE_CELL: &str = "service:";
 
 /// A settings-file notice (a bad value kept at its last good value, a
@@ -448,15 +440,9 @@ impl Overlay {
     }
 
     /// Service `service`'s notice was resolved (the notification server
-    /// took the name over): its rows go.
+    /// took the name over): its row goes.
     pub fn forget_service(&mut self, service: &str, inst: &Instance) {
-        let prefix = format!("{SERVICE_CELL}{service}#");
-        let before = self.notes.len();
-        self.notes
-            .retain(|n| n.cell.as_deref().is_none_or(|c| !c.starts_with(&prefix)));
-        if self.notes.len() != before {
-            self.refresh(inst);
-        }
+        self.forget_cell(&format!("{SERVICE_CELL}{service}"), inst);
     }
 
     /// Show the current list again (or hide it when empty).
@@ -536,7 +522,7 @@ impl Overlay {
                 return Some(Click::Clear(file.clone(), field.clone()));
             }
             if let Some(target) = &line.replace {
-                // Done with: every row of its notice goes.
+                // Done with: its row goes.
                 self.notes.retain(|n| n.replace.as_ref() != Some(target));
                 self.refresh(inst);
                 return Some(Click::Replace(target.clone()));
@@ -553,7 +539,7 @@ impl Overlay {
                 None => Click::Nothing,
             });
         }
-        (node == shown.panel).then_some(Click::Nothing)
+        inst.is_external(node).then_some(Click::Nothing)
     }
 
     fn hide(&mut self, inst: &Instance) {
@@ -568,33 +554,62 @@ impl Overlay {
             return;
         }
         let rows = all.len().min(MAX_ROWS);
-        let height = PAD * 2.0 + ROW_H * (rows as f32 + 1.0);
+        let set = |n: NodeId, props: &[(Prop, PropValue)]| {
+            for (p, v) in props {
+                inst.external_set(n, *p, v.clone());
+            }
+        };
         let panel = inst.external_create(NodeKind::Panel, None, 0);
         let color = |hex: &str| Color::from_hex(hex).map_or(PropValue::Unset, PropValue::Color);
-        for (p, v) in [
-            (Prop::Name, PropValue::Text("StrandErrors".into())),
-            (Prop::Layer, PropValue::Keyword("overlay".into())),
-            (Prop::Anchor, PropValue::Keyword("top".into())),
-            (Prop::Keyboard, PropValue::Keyword("none".into())),
-            (Prop::Margin, PropValue::Number(48.0)),
-            (Prop::Width, PropValue::Number(WIDTH)),
-            (Prop::Height, PropValue::Number(height)),
-            (Prop::Radius, PropValue::Number(10.0)),
-            (Prop::Bg, color("#1e1e2ef0")),
-            (Prop::Color, color("#cdd6f4")),
-            (
-                Prop::Font,
-                PropValue::Font(Font {
-                    family: "monospace".into(),
-                    size: 12.0,
-                    weight: 400,
-                }),
-            ),
-        ] {
-            inst.external_set(panel, p, v);
-        }
+        let margin = Insets {
+            top: TOP,
+            right: SIDE,
+            bottom: SIDE,
+            left: SIDE,
+        };
+        set(
+            panel,
+            &[
+                (Prop::Name, PropValue::Text("StrandErrors".into())),
+                (Prop::Layer, PropValue::Keyword("overlay".into())),
+                (Prop::Anchor, PropValue::Keyword("top".into())),
+                (Prop::Keyboard, PropValue::Keyword("none".into())),
+                (Prop::Margin, PropValue::Insets(margin)),
+                // No `width`: the compositor stretches the surface across
+                // the output, and where that is narrower than this the box
+                // takes what there is.
+                (Prop::MinWidth, PropValue::Number(WIDTH)),
+                (Prop::MaxWidth, PropValue::Number(WIDTH)),
+                (Prop::Radius, PropValue::Number(10.0)),
+                (Prop::Bg, color("#1e1e2ef0")),
+                (Prop::Color, color("#cdd6f4")),
+                (
+                    Prop::Font,
+                    PropValue::Font(Font {
+                        family: "monospace".into(),
+                        size: 12.0,
+                        weight: 400,
+                    }),
+                ),
+            ],
+        );
+        let list = inst.external_create(NodeKind::Col, Some(panel), 0);
+        set(
+            list,
+            &[
+                (Prop::Pad, PropValue::Number(PAD)),
+                (Prop::Gap, PropValue::Number(GAP)),
+            ],
+        );
+        let header = inst.external_create(NodeKind::Row, Some(list), 0);
+        set(
+            header,
+            &[
+                (Prop::Align, PropValue::Keyword("start".into())),
+                (Prop::Gap, PropValue::Number(PAD)),
+            ],
+        );
         let errors = all.iter().filter(|l| l.error).count();
-        let header = inst.external_create(NodeKind::Text, Some(panel), 0);
         let more = all.len().saturating_sub(rows);
         let more = if more > 0 {
             format!(" ({more} more lines)")
@@ -632,33 +647,39 @@ impl Overlay {
         } else {
             format!("strand: reloaded with notices{more}")
         };
-        for (p, v) in [
-            (Prop::Text, PropValue::Text(title)),
-            (Prop::X, PropValue::Number(PAD)),
-            (Prop::Y, PropValue::Number(PAD)),
-            (Prop::Weight, PropValue::Number(700.0)),
-        ] {
-            inst.external_set(header, p, v);
-        }
-        let close = inst.external_create(NodeKind::Text, Some(panel), 1);
-        for (p, v) in [
-            (Prop::Text, PropValue::Text("×".into())),
-            (Prop::X, PropValue::Number(WIDTH - PAD - 12.0)),
-            (Prop::Y, PropValue::Number(PAD)),
-        ] {
-            inst.external_set(close, p, v);
-        }
+        let heading = inst.external_create(NodeKind::Text, Some(header), 0);
+        set(
+            heading,
+            &[
+                (Prop::Text, PropValue::Text(title)),
+                (Prop::Weight, PropValue::Number(700.0)),
+                (Prop::Grow, PropValue::Number(1.0)),
+            ],
+        );
+        let close = inst.external_create(NodeKind::Text, Some(header), 1);
+        set(
+            close,
+            &[
+                (Prop::Text, PropValue::Text("×".into())),
+                (Prop::Width, PropValue::Number(12.0)),
+                (Prop::Shrink, PropValue::Number(0.0)),
+            ],
+        );
         let mut row_nodes = Vec::new();
         for (i, l) in all.into_iter().take(rows).enumerate() {
-            let n = inst.external_create(NodeKind::Text, Some(panel), i + 2);
-            inst.external_set(n, Prop::Text, PropValue::Text(l.text.clone()));
-            inst.external_set(n, Prop::X, PropValue::Number(PAD));
-            inst.external_set(
+            let n = inst.external_create(NodeKind::Text, Some(list), i + 1);
+            let text = l.text.trim_start_matches(' ');
+            let margin = Insets {
+                left: INDENT * (l.text.len() - text.len()) as f32,
+                ..Insets::default()
+            };
+            set(
                 n,
-                Prop::Y,
-                PropValue::Number(PAD + ROW_H * (i as f32 + 1.0)),
+                &[
+                    (Prop::Text, PropValue::Text(text.to_string())),
+                    (Prop::Margin, PropValue::Insets(margin)),
+                ],
             );
-            inst.external_set(n, Prop::MaxWidth, PropValue::Number(WIDTH - PAD * 2.0));
             if l.error {
                 inst.external_set(n, Prop::Color, color("#f38ba8"));
             } else if l.notice {
@@ -813,9 +834,17 @@ pub fn open_editor(file: &Path, line: u32, col: u32) {
     }
 }
 
+/// strand-render's offline helpers: a renderer with the vendored font, a
+/// buffer, and the PNG references (here in `tests/refs`).
+#[cfg(test)]
+#[path = "../../strand-render/tests/common/mod.rs"]
+mod common;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use strand_scene::placement::layer_config;
+    use strand_scene::{LogicalPoint, LogicalRect, Scale, Size, SurfaceId};
 
     #[test]
     fn lines_and_columns_are_one_based() {
@@ -987,25 +1016,24 @@ mod tests {
         assert_eq!(o.lines().len(), 2, "its row goes");
     }
 
-    /// (M5) A `file` output's unowned target: its notice's rows carry
-    /// `[replace]`, and a click hands the target to Strand and takes
-    /// every row of the notice away.
+    /// (M5) A `file` output's unowned target: its notice's row carries
+    /// `[replace]`, and a click hands the target to Strand and takes the
+    /// row away.
     #[test]
     fn an_unowned_file_notice_offers_replace() {
         let (_rt, inst) = instance();
         let mut o = Overlay::default();
         let t0 = Instant::now();
         let target = PathBuf::from("/home/u/.cache/strand/colors.css");
-        let rows = replace_lines(
+        let row = replace_line(
             "files:/home/u/.cache/strand/colors.css",
             "file /home/u/.cache/strand/colors.css: refused: Strand did not write this file; \
              [replace] it, or move it away (or delete it), and Strand writes it",
             &target,
         );
-        assert!(rows.len() > 1, "wrapped: {rows:?}");
-        assert!(rows.iter().all(|r| r.replace.as_ref() == Some(&target)));
-        assert!(rows.last().unwrap().text.ends_with("[replace]"));
-        o.note(rows, t0, &inst);
+        assert_eq!(row.replace.as_ref(), Some(&target));
+        assert!(row.text.ends_with("Strand writes it [replace]"), "{row:?}");
+        o.note(vec![row], t0, &inst);
         o.tick(t0 + QUIET, &inst);
         let mut m = strand_compiler::instantiate::SceneMirror::new();
         m.apply(&inst.flush().diff).unwrap();
@@ -1125,25 +1153,238 @@ mod tests {
         );
     }
 
+    /// A service has one row, a newer notice replacing it, until the
+    /// notice is resolved.
     #[test]
-    fn service_notices_wrap_and_are_keyed_by_service() {
-        let text = "word ".repeat(80);
-        let rows = service_lines("notifications", &text);
-        assert!(rows.len() >= 3, "{rows:?}");
-        let width = ((WIDTH - PAD * 2.0) / 7.4) as usize;
-        for (i, r) in rows.iter().enumerate() {
-            assert!(r.text.chars().count() <= width, "{r:?}");
-            assert!(r.notice);
-            assert_eq!(
-                r.cell.as_deref(),
-                Some(&*format!("service:notifications#{i}"))
-            );
-            if i > 0 {
-                assert!(r.text.starts_with("  word"), "continuations indent: {r:?}");
-            }
+    fn service_notices_are_keyed_by_service() {
+        let (_rt, inst) = instance();
+        let mut o = Overlay::default();
+        let t0 = Instant::now();
+        let first = service_line("notifications", "mako owns\n  the name");
+        assert_eq!(first.text, "mako owns the name", "one line of text");
+        assert!(first.notice);
+        assert_eq!(first.cell.as_deref(), Some("service:notifications"));
+        o.note(vec![first, service_line("tray", "no host")], t0, &inst);
+        o.note(
+            vec![service_line("notifications", "dunst owns the name")],
+            t0,
+            &inst,
+        );
+        let texts =
+            |o: &Overlay| -> Vec<String> { o.lines().into_iter().map(|l| l.text).collect() };
+        assert_eq!(texts(&o), ["no host", "dunst owns the name"]);
+        o.forget_service("notifications", &inst);
+        assert_eq!(texts(&o), ["no host"]);
+    }
+
+    /// The overlay as the renderer draws it on an output, the surface
+    /// manager and the compositor played by [`Desk::settle`].
+    struct Desk {
+        r: strand_render::Renderer,
+        panel: NodeId,
+        /// The output's logical size.
+        output: (u32, u32),
+        /// The surface's logical size and its place on the output.
+        at: (u32, u32, i32, i32),
+    }
+
+    const S: SurfaceId = SurfaceId(1);
+
+    impl Desk {
+        /// `lines` in the overlay, open on an output of `output` px.
+        fn open(lines: Vec<Line>, output: (u32, u32)) -> (Desk, Overlay, Instance) {
+            let (_rt, inst) = instance();
+            let mut o = Overlay::default();
+            let t0 = Instant::now();
+            o.set_running(true);
+            o.set(lines, t0, &inst);
+            o.tick(t0 + QUIET, &inst);
+            let panel = o.shown.as_ref().expect("open").panel;
+            let mut r = common::renderer();
+            assert!(r.apply(inst.flush().diff).is_empty());
+            r.attach_surface(S, panel);
+            let mut desk = Desk {
+                r,
+                panel,
+                output,
+                at: (0, 0, 0, 0),
+            };
+            desk.settle();
+            (desk, o, inst)
         }
-        let words: usize = rows.iter().map(|r| r.text.split_whitespace().count()).sum();
-        assert_eq!(words, 80, "no word lost");
+
+        /// The configures the compositor sends until the surface asks for
+        /// nothing else: the width is the compositor's to give.
+        fn settle(&mut self) {
+            for _ in 0..4 {
+                let spec = self.r.surface_spec(self.panel).expect("a surface");
+                let mut c = layer_config(spec).unwrap();
+                c.fit((self.output.0 as i32, self.output.1 as i32));
+                assert_eq!(c.width, 0, "it asks for no width");
+                assert!(c.anchors.left && c.anchors.right && c.anchors.top);
+                let [_, r, _, l] = c.margin;
+                let size = (self.output.0 - (l + r) as u32, c.height);
+                let (x, y) = c.position_in(size, self.output);
+                if self.at == (size.0, size.1, x, y) {
+                    return;
+                }
+                self.at = (size.0, size.1, x, y);
+                self.r
+                    .configure_surface(S, Size::new(size.0, size.1), Scale::ONE);
+            }
+            panic!("it asks for another size at each configure");
+        }
+
+        /// The output with the overlay on it, `h` px of it from the top.
+        fn paint(&mut self, h: u32) -> common::Buffer {
+            let (w, sh, x, y) = self.at;
+            let mut surface = common::Buffer::new(w, sh, Scale::ONE);
+            surface.paint(&mut self.r, S, 0);
+            let mut out = common::Buffer::new(self.output.0, h, Scale::ONE);
+            for p in out.pixels.chunks_exact_mut(4) {
+                p.copy_from_slice(&[0x60, 0x50, 0x40, 0xff]);
+            }
+            for row in 0..sh.min(h - y as u32) {
+                for col in 0..w {
+                    let s = surface.px(col, row);
+                    let i = (((row + y as u32) * self.output.0 + col + x as u32) * 4) as usize;
+                    for (d, s) in out.pixels[i..i + 4].iter_mut().zip(s) {
+                        *d = s
+                            + (u32::from(*d) * (255 - u32::from(surface.px(col, row)[3])) / 255)
+                                as u8;
+                    }
+                }
+            }
+            out
+        }
+
+        /// `node`'s box on the output.
+        fn rect(&self, node: NodeId) -> LogicalRect {
+            let r = self.r.boxes(S).expect("laid out").rects[&node];
+            LogicalRect::new(r.x + self.at.2 as f32, r.y + self.at.3 as f32, r.w, r.h)
+        }
+
+        /// The overlay's box is whole on the output, `side` px free each
+        /// side, with every row and the close mark inside, one under the
+        /// other, and nothing cut.
+        fn assert_whole(&mut self, o: &Overlay, side: f32) {
+            let shown = o.shown.as_ref().unwrap();
+            let panel = self.rect(self.panel);
+            assert_eq!(panel.x, side);
+            assert_eq!(panel.x + panel.w, self.output.0 as f32 - side);
+            assert_eq!(panel.y, TOP);
+            assert!(panel.y + panel.h <= self.output.1 as f32 - SIDE);
+            let (_, h, _, y) = self.at;
+            let bottom = y as f32 + h as f32;
+            assert_eq!(panel.y + panel.h, bottom, "its surface is its height");
+            let mut under = panel.y + PAD;
+            for (n, l) in &shown.rows {
+                let r = self.rect(*n);
+                assert!(
+                    r.x >= panel.x + PAD && r.x + r.w <= panel.x + panel.w - PAD,
+                    "{l:?}: {r:?}"
+                );
+                assert!(r.y >= under, "{l:?} is over the row before it: {r:?}");
+                under = r.y + r.h + GAP;
+            }
+            let under = under - GAP;
+            assert!(
+                (panel.y + panel.h - PAD - under).abs() <= 1.0,
+                "{under} in {panel:?}"
+            );
+            // The mark, and that a click on it finds it.
+            let close = self.rect(shown.close);
+            assert_eq!(close.x + close.w, panel.x + panel.w - PAD);
+            let (cx, cy) = (close.x + 4.0, close.y + close.h / 2.0);
+            let (_, _, x, y) = self.at;
+            let hit = self
+                .r
+                .hit(S, LogicalPoint::new(cx - x as f32, cy - y as f32));
+            assert_eq!(hit.first(), Some(&shown.close));
+        }
+    }
+
+    /// An error with a message longer than a narrow box, its label and
+    /// its help, and a short one after them.
+    fn long_errors() -> Vec<Line> {
+        let error = |text: &str, error: bool| Line {
+            error,
+            ..line(text)
+        };
+        let mut lines = vec![
+            error(
+                "pocket/bar.strand:12:18: error[check::type_mismatch]: `height` takes a length, and \
+                 `prefs.compact ? \"small\" : \"tall\"` is a text: name the length each of the two \
+                 stands for, or keep the length itself in the settings file",
+                true,
+            ),
+            error(
+                "    pocket/prefs.strand:3: `compact` is declared here, in the settings file that the bar, \
+                 the launcher and the panel beside it all read, and is true or false there",
+                false,
+            ),
+            error("    help: write `prefs.compact ? 28 : 36`", false),
+            error(
+                "pocket/bar.strand:20:5: error[check::unknown_name]: unknown name `ture`",
+                true,
+            ),
+        ];
+        lines.push(error("    help: did you mean `true`?", false));
+        lines
+    }
+
+    /// (overlay-narrow) On an output narrower than the box, the box is the
+    /// output's width less a margin each side: its rows wrap to it, each
+    /// under the last, the surface is as tall as they are, and the close
+    /// mark is on screen. It was 960 px everywhere, cut at both ends here.
+    #[test]
+    fn a_narrow_output_shows_the_whole_box() {
+        let (mut desk, mut o, inst) = Desk::open(long_errors(), (768, 1366));
+        let buf = desk.paint(260);
+        desk.assert_whole(&o, SIDE);
+        common::assert_matches_ref("overlay/narrow", &buf, 2);
+        let close = o.shown.as_ref().unwrap().close;
+        assert_eq!(o.click(close, &inst), Some(Click::Dismissed));
+    }
+
+    /// (overlay-narrow) The box is [`WIDTH`] where that leaves the margins,
+    /// centred, and gives way from there down: a 960 px output has them
+    /// too.
+    #[test]
+    fn the_box_gives_way_only_to_its_margins() {
+        for (output, side) in [
+            (1920, 480.0),
+            (992, 16.0),
+            (991, 16.0),
+            (960, 16.0),
+            (864, 16.0),
+            (360, 16.0),
+        ] {
+            let (mut desk, o, _inst) = Desk::open(long_errors(), (output, 1080));
+            desk.paint(1080);
+            desk.assert_whole(&o, side);
+        }
+    }
+
+    /// (overlay-narrow) Open while its output changes size (a rotation, a
+    /// scale), it follows: narrower, wider and back.
+    #[test]
+    fn an_open_box_follows_its_outputs_size() {
+        let (mut desk, o, _inst) = Desk::open(long_errors(), (1920, 1080));
+        desk.paint(1080);
+        let tall = desk.rect(desk.panel).h;
+        for (output, side) in [((768, 1366), 16.0), ((1920, 1080), 480.0)] {
+            desk.output = output;
+            desk.settle();
+            // Its box springs over the step in height: at rest.
+            for ms in (0..3000).step_by(16) {
+                let mut b = common::Buffer::new(desk.at.0, desk.at.1, Scale::ONE);
+                b.paint_at(&mut desk.r, S, 0, Duration::from_millis(ms + 1000));
+                desk.settle();
+            }
+            desk.assert_whole(&o, side);
+        }
+        assert_eq!(desk.rect(desk.panel).h, tall);
     }
 
     /// (review) Strand as the greeter: a click on a diagnostic starts no

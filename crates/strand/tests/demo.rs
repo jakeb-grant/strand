@@ -2696,7 +2696,8 @@ fn strand_run_reloads_live_with_state_kept() {
     assert_eq!(end_ink(&sway), before, "the removed node's ink stays");
 
     // 4. Broken: held back, the last good bar stays; after 250 ms the
-    // overlay (a 960 px wide panel) opens.
+    // overlay opens, its surface the output's 2560 px less a margin of
+    // 16 on each side.
     let surfaces_before = text().matches("surface ").count();
     save(&file, &hello("#208040", "#802020", "    txet \"oops\"\n"));
     let ev = watch.next();
@@ -2709,13 +2710,20 @@ fn strand_run_reloads_live_with_state_kept() {
         "{ev}"
     );
     wait(&mut strand, "the overlay", &|| {
-        damage_lines(&log).iter().any(|l| l.contains("buffer=960x"))
+        damage_lines(&log)
+            .iter()
+            .any(|l| l.contains("buffer=2528x"))
     });
     settle();
     assert_eq!(bg(&sway), [0x80, 0x20, 0x20], "the last good bar runs");
-    // The panel is centred below the bar: its left padding, x = 805.
+    // Its box is 960 px wide, centred below the bar: x = 805 is in its
+    // left padding, x = 795 beside it.
     let overlay_shown = |sway: &Sway| Shot::take(sway, "HEADLESS-1").overlay_at(805, 40..400);
     assert!(overlay_shown(&sway), "no overlay pixels");
+    assert!(
+        !Shot::take(&sway, "HEADLESS-1").overlay_at(795, 40..400),
+        "the box is wider than 960 px"
+    );
 
     // 5. Fixed: committed, the overlay goes.
     save(&file, &hello("#208040", "#802020", "    text \"fixed\"\n"));

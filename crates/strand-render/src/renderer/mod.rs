@@ -388,6 +388,14 @@ impl SurfaceState {
         }
     }
 
+    /// The width its box has in the buffer the compositor configured, in
+    /// logical pixels (`None`: not configured yet).
+    fn given_width(&self) -> Option<f32> {
+        let o = self.overhang;
+        (self.size != Size::default())
+            .then(|| self.scale.logical_size(self.size).w - o.left - o.right)
+    }
+
     /// Takes a new size and scale; returns true if the scale changed.
     fn resize(&mut self, size: Size, scale: Scale) -> bool {
         if self.size == size && self.scale == scale {

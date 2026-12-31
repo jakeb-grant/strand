@@ -10,9 +10,9 @@ use strand_scene::{
     Scale, Size, SurfaceChange, SurfaceId, SurfaceSpec, TokenScope,
 };
 
-use super::Renderer;
 use super::layout_pass::TextInfo;
 use super::text::TextSlot;
+use super::{Renderer, SurfaceState};
 use crate::anim::{ExitKind, exit_pose, is_pose};
 use crate::flatten::{natural_texts, scope_tables};
 use crate::layout::{MAX_CONTENT_SIZE, RootSize, layout};
@@ -955,10 +955,6 @@ impl Renderer {
                         scale,
                         estimate: true,
                     };
-                    let root_size = RootSize::Content {
-                        width: w,
-                        height: h,
-                    };
                     // At rest: exiting nodes take their exit pose's size,
                     // and one an exit squeezes keeps its layout at rest,
                     // where it was last laid out (bar-blank-on-exit: as
@@ -968,14 +964,41 @@ impl Renderer {
                         self.anim.hold_exits(&self.tree, id, &b.rects);
                     }
                     let rest = self.anim.rest_sizes(&self.tree, id);
-                    let mut b = layout(&self.tree, id, root_size, &info, &mut self.scrolls, &rest);
-                    self.layout_passes += 1;
-                    if b.unsettled {
-                        // A list measured rows it had only estimated: its
-                        // size (and so the surface's) comes from the
-                        // second pass, as the painted one does.
-                        b = layout(&self.tree, id, root_size, &info, &mut self.scrolls, &rest);
+                    let mut pass = |size: RootSize| {
+                        let mut b = layout(&self.tree, id, size, &info, &mut self.scrolls, &rest);
                         self.layout_passes += 1;
+                        if b.unsettled {
+                            // A list measured rows it had only estimated:
+                            // its size (and so the surface's) comes from
+                            // the second pass, as the painted one does.
+                            b = layout(&self.tree, id, size, &info, &mut self.scrolls, &rest);
+                            self.layout_passes += 1;
+                        }
+                        b
+                    };
+                    let mut b = pass(RootSize::Content {
+                        width: w,
+                        height: h,
+                    });
+                    // (overlay-narrow) Wider than the length the
+                    // compositor stretches it to, it is drawn at that
+                    // length, its texts wrapped there: laid out so, or the
+                    // height asked for would be short of what is drawn.
+                    // The width it reports stays its content's.
+                    if let Some(given) = shown.and_then(SurfaceState::given_width)
+                        && stretch.0
+                        && b.size.w > given + 0.5
+                    {
+                        let natural = b.size.w;
+                        b = pass(RootSize::Placed {
+                            frame: LogicalRect::new(0.0, 0.0, given, MAX_CONTENT_SIZE),
+                            width: None,
+                            height: h,
+                            at: (0.0, 0.0),
+                            exact: false,
+                            middle: false,
+                        });
+                        b.size.w = natural;
                     }
                     // Never smaller while something on it moves (a toast
                     // collapsing, its siblings sliding up), or while its

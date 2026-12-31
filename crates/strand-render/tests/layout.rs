@@ -1975,6 +1975,60 @@ fn a_span_never_makes_a_surface_narrower_than_its_content() {
     assert_eq!(r.surface_spec(p).unwrap().width, Some(320.0));
 }
 
+/// (overlay-narrow) A panel stretched to a width its content does not fit
+/// asks for the height its content has there, its text wrapped: at the
+/// height of its unwrapped text, the lines past it were cut. A width it
+/// fits, or another configure of the same width, changes nothing.
+#[test]
+fn a_stretched_panel_asks_for_the_height_it_wraps_to() {
+    let mut b = Builder::default();
+    let p = b.node(
+        NodeKind::Panel,
+        None,
+        vec![
+            (Prop::Anchor, kw("top")),
+            (Prop::Font, PropValue::Font(font(13.0))),
+        ],
+    );
+    b.node(
+        NodeKind::Text,
+        Some(p),
+        vec![(
+            Prop::Text,
+            text("a line of text long enough to need several lines on a narrow output"),
+        )],
+    );
+    // Its box would spring down, holding the height meanwhile.
+    b.diff.reduced_motion = Some(true);
+    let mut r = renderer();
+    r.apply(b.diff);
+    let height = |r: &strand_render::Renderer| r.surface_spec(p).unwrap().height.unwrap();
+    let width = r.surface_spec(p).unwrap().width;
+    let line = height(&r);
+    r.attach_surface(S, p);
+    r.configure_surface(S, Size::new(1000, line as u32), Scale::ONE);
+    assert_eq!(height(&r), line, "it fits");
+    let mut buf = Buffer::new(1000, line as u32, Scale::ONE);
+    buf.paint(&mut r, S, 0);
+    r.take_surface_changes();
+    // A narrower output, its height still the old one.
+    r.configure_surface(S, Size::new(150, line as u32), Scale::ONE);
+    assert!(r.has_surface_changes(), "it asks for another height");
+    let tall = height(&r);
+    assert!(tall >= 3.0 * line, "{tall} for lines of {line}");
+    assert_eq!(r.surface_spec(p).unwrap().width, width, "its content's");
+    r.take_surface_changes();
+    r.configure_surface(S, Size::new(150, tall as u32), Scale::ONE);
+    assert!(!r.has_surface_changes(), "it has what it asked for");
+    // The scale changes, its width does not: nor does its height.
+    let two = Scale::from_integer(2).unwrap();
+    r.configure_surface(S, Size::new(300, tall as u32 * 2), two);
+    assert_eq!(height(&r), tall);
+    // Room again: one line.
+    r.configure_surface(S, Size::new(1000, tall as u32), Scale::ONE);
+    assert_eq!(height(&r), line);
+}
+
 /// (kept-size) A compositor may animate a layer surface's every resize
 /// (Hyprland), so a panel's size only ever grows, each name's on every
 /// output, and starts where an earlier session left it.

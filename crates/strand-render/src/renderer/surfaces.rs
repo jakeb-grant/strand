@@ -394,7 +394,20 @@ impl Renderer {
     pub fn configure_surface(&mut self, surface: SurfaceId, size: Size, scale: Scale) {
         let wait = self.first_wait(surface);
         if let Some(s) = self.surfaces.get_mut(&surface) {
+            let had = s.given_width();
             s.resize(size, scale);
+            // (overlay-narrow) Stretched to a width its content does not
+            // fit, now or before: its height is asked for as laid out at
+            // the new one.
+            if let Some(spec) = self.specs.get(&s.root)
+                && spec.stretch.0
+                && let Some(content) = spec.width
+            {
+                let fits = |given: Option<f32>| given.map_or(content, |g| g.min(content));
+                if (fits(had) - fits(s.given_width())).abs() > 0.5 {
+                    self.spec_dirty.insert(s.root);
+                }
+            }
             // (growth) The configure it awaited came (at that size or
             // another).
             s.awaits = false;

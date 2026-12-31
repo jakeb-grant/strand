@@ -495,11 +495,11 @@ impl Shell {
         let _ = take(&mut self.files.notices, path);
         self.files.notices.push((path.to_path_buf(), text.clone()));
         self.overlay.forget_service(&cell(path), &self.inst);
-        let rows = match replace {
-            true => overlay::replace_lines(&cell(path), &text, path),
-            false => overlay::service_lines(&cell(path), &text),
+        let row = match replace {
+            true => overlay::replace_line(&cell(path), &text, path),
+            false => overlay::service_line(&cell(path), &text),
         };
-        self.overlay.note(rows, Instant::now(), &self.inst);
+        self.overlay.note(vec![row], Instant::now(), &self.inst);
         if self.server.is_some() || self.event_sink.is_some() {
             let ev = json!({"event": "notices", "kept_over_default": [], "notices": [text]});
             if let Some(s) = &mut self.server {
