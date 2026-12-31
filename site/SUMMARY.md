@@ -10,6 +10,7 @@
      of the page, its contents and the search (markdown.rs, `shown`). -->
 
 ## Start
+- [Why Strand](start/why.md)
 - [Install](start/install.md)
 - [Running a shell](start/running.md)
 - [Gallery](gallery.md)
