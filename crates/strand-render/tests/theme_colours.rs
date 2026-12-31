@@ -491,6 +491,8 @@ fn a_drawing_goes_on_moving_when_it_is_recorded_again() {
         .into();
     ops.push(set_theme(false));
     row.apply(ops);
+    let dark = row.px()[0];
+    let mut shown = Vec::new();
     for k in 0..40 {
         if k == 3 {
             let shorter = bar(30.0, ground(false));
@@ -498,8 +500,108 @@ fn a_drawing_goes_on_moving_when_it_is_recorded_again() {
         }
         let f = row.frame();
         assert_eq!(f[0], f[1], "frame {}", k + 1);
+        shown.push(f[1]);
         let past = row.buf.px(75, 20)[..3] == [0x80; 3];
         assert_eq!(past, k >= 3, "frame {}: the shape", k + 1);
+    }
+    let light = shown[39];
+    assert!(
+        shown[3..7].iter().all(|c| *c != dark && *c != light),
+        "on its way once recorded again: {shown:?}"
+    );
+}
+
+/// A gauge that logic redraws in every frame shows its value in every one,
+/// after a theme change as before it, while the ground it is drawn on goes
+/// on moving with the theme. (Its colours went on springing to every new
+/// value: it never settled between two of them, so it never stopped.)
+#[test]
+fn a_drawing_logic_keeps_changing_shows_its_value_after_a_theme_change() {
+    let half = |x: f32| DrawOp::Rect {
+        x,
+        y: 0.0,
+        w: 20.0,
+        h: 40.0,
+    };
+    let gauge = |dark: bool, lit: bool| {
+        let c = hex(if lit { "#ffffff" } else { "#000000" });
+        drawing(vec![
+            half(0.0),
+            DrawOp::FillThemed(ground(dark)),
+            half(20.0),
+            DrawOp::Fill(Paint::Solid(c)),
+        ])
+    };
+    let mut row = Row::new(
+        rail(true),
+        &[
+            (NodeKind::Canvas, Prop::Draw, gauge(true, false)),
+            (NodeKind::Box, Prop::Bg, ground(true)),
+        ],
+    );
+    let (canvas, bar) = (row.nodes[0], row.nodes[1]);
+    row.apply(vec![
+        set(canvas, Prop::Draw, gauge(false, true), Transition::Default),
+        set(bar, Prop::Bg, ground(false), Transition::Default),
+        set_theme(false),
+    ]);
+    row.frame();
+    for k in 2..240 {
+        let lit = k / 6 % 2 == 0;
+        let next = gauge(false, lit);
+        row.apply(vec![set(canvas, Prop::Draw, next, Transition::Default)]);
+        let bar = row.frame()[1];
+        let left = row.buf.px(10, 20);
+        assert_eq!([left[2], left[1], left[0]], bar, "frame {k}: the ground");
+        // The level the theme's own change set springs with it; every one
+        // after that is shown as it comes.
+        if k >= 6 {
+            let level = if lit { 0xff } else { 0 };
+            assert_eq!(row.buf.px(30, 20)[..3], [level; 3], "frame {k}: the level");
+        }
+    }
+}
+
+/// The theme changes twice in a row, and between the two only a drawing's
+/// shape does: it keeps the colour of the box beside it throughout.
+#[test]
+fn a_drawing_keeps_its_boxs_colour_through_a_second_theme_change() {
+    let bar = |w: f32| {
+        let shape = DrawOp::Rect {
+            x: 0.0,
+            y: 0.0,
+            w,
+            h: 40.0,
+        };
+        drawing(vec![shape, DrawOp::FillThemed(ground(false))])
+    };
+    for (name, curve) in [("spring", Transition::Default), ("timed", timed(300))] {
+        let mut row = Row::new(
+            rail(true),
+            &[
+                (NodeKind::Box, Prop::Bg, ground(true)),
+                (NodeKind::Canvas, Prop::Draw, corner(ground(true))),
+            ],
+        );
+        let (box_, canvas) = (row.nodes[0], row.nodes[1]);
+        row.apply(vec![
+            set(box_, Prop::Bg, ground(false), curve.clone()),
+            set(canvas, Prop::Draw, bar(40.0), curve.clone()),
+            set_theme(false),
+        ]);
+        for k in 1..60 {
+            // Its shape alone, then its shape with the theme.
+            if k == 4 || k == 7 {
+                let next = bar(40.0 - k as f32);
+                let mut ops = vec![set(canvas, Prop::Draw, next, curve.clone())];
+                if k == 7 {
+                    ops.push(set_theme(true));
+                }
+                row.apply(ops);
+            }
+            let f = row.frame();
+            assert_eq!(f[0], f[1], "{name}, frame {k}");
+        }
     }
 }
 
@@ -666,4 +768,51 @@ fn an_interrupted_fade_gets_no_brighter_than_its_colours() {
             f[0]
         );
     }
+}
+
+/// The parent of a timed place grows at once, late in the move: the place
+/// eases on from there, as if sent off again. (It is steered to a place
+/// that keeps moving, and had 40 ms left to make up the whole jump.)
+#[test]
+fn a_timed_move_to_a_place_that_jumps_eases_there() {
+    let mut b = Builder::default();
+    let root = b.node(NodeKind::Panel, None, vec![(Prop::Bg, color("#000000"))]);
+    let outer = b.node(
+        NodeKind::Stack,
+        Some(root),
+        vec![(Prop::Width, num(100.0)), (Prop::Height, num(40.0))],
+    );
+    let knob = b.node(
+        NodeKind::Box,
+        Some(outer),
+        vec![
+            (Prop::X, num(0.0)),
+            (Prop::Width, num(10.0)),
+            (Prop::Height, num(40.0)),
+            (Prop::Bg, color("#00ff00")),
+        ],
+    );
+    let mut r = renderer();
+    assert!(r.apply(b.diff).is_empty());
+    r.attach_surface(S, root);
+    let mut buf = Buffer::new(400, 40, Scale::ONE);
+    buf.paint_at(&mut r, S, 0, at(0));
+    let place = PropValue::Length(Length::Percent(80.0));
+    let mut d = SceneDiff::default();
+    d.push(set(knob, Prop::X, place, timed(400)));
+    assert!(r.apply(d).is_empty());
+    let (mut was, mut step) = (0, 0);
+    for k in 1..=60 {
+        if k == 23 {
+            let mut d = SceneDiff::default();
+            d.push(set(outer, Prop::Width, num(300.0), Transition::Instant));
+            assert!(r.apply(d).is_empty());
+        }
+        buf.paint_at(&mut r, S, 0, at(k));
+        let x = (0..400).find(|x| buf.px(*x, 20)[1] > 0x80).unwrap();
+        step = step.max(x - was);
+        was = x;
+    }
+    assert_eq!(was, 240);
+    assert!(step < 30, "160 px on, {step} of them in one frame");
 }

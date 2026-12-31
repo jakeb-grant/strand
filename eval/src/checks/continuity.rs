@@ -1081,9 +1081,14 @@ fn short(cx: &Cx) -> Vec<Finding> {
 
 /// A motion found at rest where the way the check follows still moved
 /// at its last sample: the way was dropped (a jump, or a stall that
-/// throws its velocity away), not finished.
+/// throws its velocity away), not finished. (theme-colours) A timed one
+/// whose time is up by now did finish, on a target that may have moved
+/// once more since that sample.
 fn dropped(f: &Frame, r: &SpringRec, kn: &Known, rest: &[f32]) -> Option<Finding> {
     let w = &kn.way;
+    if matches!(w.curve, CurveRec::Timed { .. }) && w.settled(r.at.unwrap_or(f.t_ns)) {
+        return None;
+    }
     if !w.moving() || rest.len() != w.target.len() {
         return None;
     }

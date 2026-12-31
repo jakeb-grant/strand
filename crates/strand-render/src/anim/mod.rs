@@ -1774,7 +1774,7 @@ impl Animator {
         let unset_bg =
             crate::flatten::default_fill(node.kind, node.parent.is_none(), scope, text_color)
                 .map(PropValue::Color);
-        let drawing_of = |ops: &[strand_scene::canvas::DrawOp], left: bool| {
+        let drawing_of = |ops: &std::sync::Arc<[strand_scene::canvas::DrawOp]>, left: bool| {
             Enc::paints(ops, |v| crate::flatten::themed_paint(scope, v), left)
         };
         let encode = |p: Prop, v: Option<&PropValue>, inh: Color, boxes: Extents| {
@@ -1825,13 +1825,16 @@ impl Animator {
             match slot {
                 Some(i) => {
                     let m = &mut na.props[i].1;
-                    if let (Prop::Draw, Some(Some(old))) = (p, &touch) {
-                        m.leave(old, last);
-                    }
                     if m.target() != target {
                         let set = respring || touch.is_some();
                         let springs = set || !m.settled(at);
-                        if !(springs && m.retarget(&target, curve, last, set)) {
+                        let left = touch.as_ref().and_then(Option::as_ref);
+                        let goes = springs
+                            && match p {
+                                Prop::Draw => m.redraw(&target, curve, (last, at), left),
+                                _ => m.retarget(&target, curve, last, set),
+                            };
+                        if !goes {
                             *m = PropMotion::rest(p, &target, last, k);
                         }
                     }
@@ -1852,7 +1855,11 @@ impl Animator {
                         && from != target
                     {
                         let mut m = PropMotion::rest(p, &from, last, k);
-                        if !m.retarget(&target, curve, last, true) {
+                        let goes = match p {
+                            Prop::Draw => m.redraw(&target, curve, (last, at), Some(&from)),
+                            _ => m.retarget(&target, curve, last, true),
+                        };
+                        if !goes {
                             continue;
                         }
                         na.props.push((p, m));

@@ -289,7 +289,9 @@ impl<const N: usize> Segment<N> {
                 let dcarry = ((1.0 - u) * (1.0 - 3.0 * u)) as f32;
                 // `lag_from` is below 1: a curve that has ended is not
                 // steered.
-                let left = (1.0 - u) / (1.0 - self.lag_from);
+                // steered. A time before that (another surface of the
+                // node, its clock behind) has all of the lag, no more.
+                let left = ((1.0 - u) / (1.0 - self.lag_from)).min(1.0);
                 let lag = (left * left) as f32;
                 let dlag = (-2.0 * left / ((1.0 - self.lag_from) * d)) as f32;
                 for i in 0..N {
@@ -395,6 +397,10 @@ pub struct Motion<const N: usize> {
     /// starts what it resolves where that frame's first sample would
     /// have, so one frame's changes start together.
     before: Option<Duration>,
+    /// (theme-colours) The last sample's time when its target last moved
+    /// by itself: not before [`Motion::before`] if it did so in the last
+    /// frame too, on whichever surface.
+    moved: Option<Duration>,
 }
 
 /// What a [`Motion`] holds, read without changing it ([`Motion::view`]):
@@ -451,6 +457,7 @@ impl<const N: usize> Motion<N> {
             eps: eps.map(|e| if e.is_finite() && e > 0.0 { e } else { 1e-3 }),
             last: None,
             before: None,
+            moved: None,
         }
     }
 
@@ -489,16 +496,31 @@ impl<const N: usize> Motion<N> {
     /// What it draws is an average of where it started and where its target
     /// has been, for an easing that stays between 0 and 1. A spring chases
     /// a moving target as it is, and is retargeted along `curve`.
+    ///
+    /// A target that stood still in the frame before and is now further
+    /// off by more than a quarter of the way this curve goes did not move,
+    /// it jumped (its box was laid out anew, its table swapped at once):
+    /// that is a new place to go, and a retarget. Kept to its clock, a
+    /// curve about to end would make up the jump in a frame or two.
     pub fn steer(&mut self, target: [f32; N], curve: Curve) {
         let at = self.last.unwrap_or(self.seg.start).max(self.seg.start);
+        let target = target.map(|v| if v.is_finite() { v } else { 0.0 });
+        let moving = self.moved.is_some() && self.moved >= self.before;
+        self.moved = self.last;
         let Curve::Timed { duration, .. } = self.seg.curve else {
             return self.retarget(target, curve);
         };
-        if self.pending.is_some() || self.seg.settled(at, &self.eps) {
+        let far = |a: &[f32; N], b: &[f32; N]| {
+            let d = a.iter().zip(b).map(|(a, b)| (a - b) * (a - b));
+            d.sum::<f32>().sqrt()
+        };
+        let jumped =
+            !moving && far(&target, &self.seg.target) > far(&self.seg.target, &self.seg.from) / 4.0;
+        if jumped || self.pending.is_some() || self.seg.settled(at, &self.eps) {
             return self.retarget(target, curve);
         }
         let here = self.seg.at(at).0;
-        self.seg.target = target.map(|v| if v.is_finite() { v } else { 0.0 });
+        self.seg.target = target;
         self.seg.lag = [0.0; N];
         let there = self.seg.at(at).0;
         self.seg.lag = std::array::from_fn(|i| here[i] - there[i]);
@@ -533,6 +555,7 @@ impl<const N: usize> Motion<N> {
         *self = Motion {
             last: self.last,
             before: self.before,
+            moved: self.moved,
             ..Motion::rest_each(value, self.eps)
         };
     }
@@ -1133,9 +1156,45 @@ mod tests {
         }
     }
 
-    /// (theme-colours) A target that moves once under a timed curve (an
-    /// inherited colour changes) bends its way: no step in the value, and
-    /// the end at the same moment.
+    /// (theme-colours) Two surfaces of one node, the one whose clock is
+    /// ahead painted first: the other asks for a time before the target
+    /// last moved, and is shown a place between where the motion began and
+    /// where its target has been. That target goes much further than the
+    /// curve set out to, and keeps moving, so it did not jump.
+    #[test]
+    fn a_steered_motion_sampled_earlier_stays_on_its_way() {
+        let t0 = ms(1000);
+        for (len, far) in [(90, 5.0), (120, 5.0), (120, 100.0), (200, 400.0)] {
+            for off in [1, 7, 12, 15] {
+                let curve = Curve::Timed {
+                    duration: ms(len),
+                    easing: Easing::STANDARD,
+                };
+                let to = |t: u64| 100.0 + far * (t as f32 / 150.0).min(1.0);
+                let mut m = Motion::<1>::rest([80.0], 0.01);
+                m.sample(t0);
+                m.retarget([100.0], curve);
+                m.sample(t0 + ms(off));
+                m.sample(t0);
+                for i in 1..=20 {
+                    for t in [16 * i + off, 16 * i] {
+                        if m.target() != [to(t)] {
+                            m.steer([to(t)], curve);
+                        }
+                        let x = m.sample(t0 + ms(t))[0];
+                        let ok = (80.0..=to(16 * i + off) + 1e-3).contains(&x);
+                        assert!(ok, "{len} ms, {far} on, {off} apart: {x} at {t} ms");
+                    }
+                }
+                assert_eq!(m.target(), [100.0 + far]);
+            }
+        }
+    }
+
+    /// (theme-colours) A target that moves a little under a timed curve
+    /// bends its way: no step in the value, and the end at the same moment.
+    /// One that stood still and jumps is a new place to go: it is sent
+    /// there as [`Motion::retarget`] does, and not rushed.
     #[test]
     fn a_timed_motion_steered_once_does_not_step() {
         let curve = Curve::Timed {
@@ -1146,14 +1205,28 @@ mod tests {
         let mut m = Motion::<1>::rest([0.0], 0.01);
         m.retarget_at([100.0], curve, t0);
         let x = m.sample(t0 + ms(80))[0];
-        m.steer([-100.0], curve);
+        m.steer([80.0], curve);
         assert!((m.peek(t0 + ms(80))[0] - x).abs() < 1e-3);
         let xs: Vec<f32> = (80..=200).map(|i| m.peek(t0 + ms(i))[0]).collect();
         for w in xs.windows(2) {
-            assert!((w[1] - w[0]).abs() < 6.0, "{w:?}");
+            assert!((w[1] - w[0]).abs() < 2.0, "{w:?}");
         }
-        assert_eq!(m.sample(t0 + ms(200)), [-100.0]);
+        assert_eq!(m.sample(t0 + ms(200)), [80.0]);
         assert!(m.is_settled(t0 + ms(200)));
+        for late in [16, 120, 192] {
+            let mut a = Motion::<1>::rest([0.0], 0.01);
+            a.retarget_at([100.0], curve, t0);
+            for i in (0..=late).step_by(8) {
+                a.sample(t0 + ms(i));
+            }
+            let mut b = a.clone();
+            a.steer([260.0], curve);
+            b.retarget([260.0], curve);
+            for i in 1..40 {
+                let t = t0 + ms(late + 8 * i);
+                assert_eq!(a.sample(t), b.sample(t), "jumped at {late} ms");
+            }
+        }
         // At rest, or on a spring, it is a retarget.
         for curve in [Curve::Spring(SPATIAL), curve] {
             let mut a = Motion::<1>::rest([0.0], 0.01);

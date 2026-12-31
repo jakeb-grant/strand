@@ -5566,7 +5566,10 @@ fn continuity_passes_a_spring_retargeted_mid_flight() {
 /// change started, as the renderer steers it (`steers`), or drawn where
 /// the curve to the new target alone would put it: ahead of a value that
 /// goes on from where it was. The check follows the first and fails the
-/// second, so it holds such a way and does not just let it go.
+/// second, so it holds such a way and does not just let it go. The target
+/// still moves in the frame its time is up in, so it comes to rest a little
+/// past where the last frame had it going; put to rest earlier (`stops`),
+/// the way was dropped.
 #[test]
 fn continuity_follows_a_timed_way_to_a_moving_target() {
     let sc = scenario("");
@@ -5575,15 +5578,17 @@ fn continuity_follows_a_timed_way_to_a_moving_target() {
         easing: strand_scene::Easing::STANDARD,
     };
     let period = Duration::from_nanos(16_666_667);
-    for steers in [true, false] {
+    for (steers, stops) in [(true, 99), (false, 99), (true, 6)] {
         let mut m = Motion::rest([0.0], 0.002).sampled_at(Some(tick(0)));
         let mut t = shape(20, |_| vec![row("pill", [10.0, 8.0, 40.0, 12.0])]);
         for (k, f) in t.frames.iter_mut().enumerate().skip(1) {
-            let to = [100.0 + 40.0 * (k as f32 / 4.0).min(4.0)];
+            let to = [100.0 + 10.0 * k as f32];
             if k == 1 {
                 m.retarget(to, curve);
             } else if m.is_settled(tick(k as u32 - 1)) {
                 break;
+            } else if k == stops || m.is_settled(tick(k as u32)) {
+                m.snap(to);
             } else {
                 m.steer(to, curve);
             }
@@ -5599,14 +5604,16 @@ fn continuity_follows_a_timed_way_to_a_moving_target() {
                 f.wants = vec![1];
             }
         }
-        assert!(t.frames.iter().filter(|f| !f.sp.is_empty()).count() > 10);
+        let seen = t.frames.iter().filter(|f| !f.sp.is_empty()).count();
+        assert!(seen >= stops.min(11));
         t.seal();
         let r = check(&sc, &t);
-        let want = if steers { Status::Pass } else { Status::Fail };
+        let good = steers && stops == 99;
+        let want = if good { Status::Pass } else { Status::Fail };
         assert_eq!(
             status(&r, CheckId::Continuity),
             want,
-            "steers {steers}: {}",
+            "steers {steers}, stops {stops}: {}",
             show(&r, &t)
         );
     }
@@ -7152,6 +7159,25 @@ fn colour_follows_a_target_a_theme_swap_moves() {
             "{}",
             show(&r, &t)
         );
+    }
+}
+
+/// (theme-colours) A colour sprung from half clear to opaque and past it
+/// is drawn opaque in its own colour ([`strand_scene::motion`]): on its
+/// way, however far past it goes.
+#[test]
+fn a_colour_past_opaque_is_on_its_way() {
+    use strand_eval::checks::colour::off_way;
+    use strand_scene::motion::{channels_color, color_channels};
+    let (from, to) = ([0.9, 0.2, 0.1, 0.4], [0.96, 0.65, 0.14, 1.0]);
+    let [a, b] = [from, to].map(|c: [f64; 4]| {
+        let [r, g, b, a] = c.map(|v| v as f32);
+        color_channels(strand_scene::Color { r, g, b, a })
+    });
+    for s in [0.5, 0.9, 1.0, 1.1, 1.25, 1.4] {
+        let c = channels_color(std::array::from_fn(|i| a[i] + s * (b[i] - a[i])));
+        let off = off_way([c.r, c.g, c.b, c.a].map(f64::from), from, to);
+        assert!(off < 1.0, "{off} steps off at {s} of the way");
     }
 }
 

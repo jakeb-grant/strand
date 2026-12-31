@@ -18,10 +18,18 @@ pub(super) enum Enc {
     Shadows(Vec<[f32; 8]>),
     /// (M4) A `shader` node's `uniforms:`.
     Uniforms(Uniforms),
-    /// (theme-colours) A `canvas`'s draw list, its paints resolved, and
-    /// the colour of each solid one; `None` for one that is what `ops` has
-    /// and nothing else.
-    Paints(Arc<[DrawOp]>, Vec<Option<[f32; 4]>>),
+    /// (theme-colours) A `canvas`'s drawing.
+    Paints(Paints),
+}
+
+/// (theme-colours) A `canvas`'s draw list as logic recorded it, the same
+/// with its paints resolved, and the colour of each solid one of those;
+/// `None` for one that is what `ops` has and nothing else.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Paints {
+    drawn: Arc<[DrawOp]>,
+    ops: Arc<[DrawOp]>,
+    colors: Vec<Option<[f32; 4]>>,
 }
 
 impl Enc {
@@ -31,12 +39,12 @@ impl Enc {
     /// (`Renderer::shown_value`): it has no colour to leave, and is the
     /// token's in every frame, as a box's of an unchanged `bg` is.
     pub(super) fn paints(
-        ops: &[DrawOp],
+        drawn: &Arc<[DrawOp]>,
         themed: impl Fn(&PropValue) -> Option<Paint>,
         left: bool,
     ) -> Enc {
         let mut colors = Vec::new();
-        let plain = ops.iter().map(|op| {
+        let ops = drawn.iter().map(|op| {
             let plain = crate::canvas::resolved(op, &themed);
             if let Some(c) = solid_of(&plain) {
                 let follows = left && crate::canvas::named(op).is_some();
@@ -44,8 +52,12 @@ impl Enc {
             }
             plain
         });
-        let plain = plain.collect();
-        Enc::Paints(plain, colors)
+        let ops = ops.collect();
+        Enc::Paints(Paints {
+            drawn: drawn.clone(),
+            ops,
+            colors,
+        })
     }
 }
 
@@ -72,6 +84,15 @@ fn same_drawing(a: &[DrawOp], b: &[DrawOp]) -> bool {
             std::mem::discriminant(a) == std::mem::discriminant(b)
                 && solid_of(a).is_some() == solid_of(b).is_some()
         })
+}
+
+/// (theme-colours) Whether logic paints two ops of a drawing, as it
+/// recorded them, alike: by the same tokens, or in the same colour.
+fn same_paint(a: &DrawOp, b: &DrawOp) -> bool {
+    match (crate::canvas::named(a), crate::canvas::named(b)) {
+        (None, None) => solid_of(a) == solid_of(b),
+        (a, b) => a == b,
+    }
 }
 
 /// (M4) A `shader` node's `uniforms:` as channels: each entry's numbers
@@ -196,9 +217,11 @@ pub(super) enum PropMotion {
         shape: Vec<(String, Kind)>,
         m: Vec<Motion<1>>,
     },
-    /// (theme-colours) The draw list as its target has it, and one motion
-    /// per solid paint, in order; none for one that is what the list has.
+    /// (theme-colours) The drawing as its target has it ([`Paints`]), and
+    /// one motion per solid paint, in order; none for one that is what
+    /// `ops` has.
     Paints {
+        drawn: Arc<[DrawOp]>,
         ops: Arc<[DrawOp]>,
         m: Vec<Option<Motion<4>>>,
     },
@@ -416,9 +439,9 @@ pub(super) fn decode(p: Prop, e: &Enc) -> PropValue {
             paint: Paint::Solid(channels_color([b[1], b[2], b[3], b[4]])),
         }),
         (_, Enc::Uniforms(u)) => u.value(),
-        (_, Enc::Paints(ops, colors)) => {
-            let mut colors = colors.iter();
-            let ops = ops.iter().map(|op| {
+        (_, Enc::Paints(p)) => {
+            let mut colors = p.colors.iter();
+            let ops = p.ops.iter().map(|op| {
                 let mut op = op.clone();
                 if solid_of(&op).is_some()
                     && let Some(Some(c)) = colors.next()
@@ -486,9 +509,10 @@ impl PropMotion {
                     .map(|v| Motion::rest([*v], k).sampled_at(last))
                     .collect(),
             },
-            Enc::Paints(ops, colors) => PropMotion::Paints {
-                ops: ops.clone(),
-                m: colors
+            Enc::Paints(p) => PropMotion::Paints {
+                drawn: p.drawn.clone(),
+                ops: p.ops.clone(),
+                m: p.colors
                     .iter()
                     .map(|c| c.map(|c| Motion::rest(c, k).sampled_at(last)))
                     .collect(),
@@ -508,30 +532,74 @@ impl PropMotion {
                 shape: shape.clone(),
                 values: m.iter().map(|m| m.target()[0]).collect(),
             }),
-            PropMotion::Paints { ops, m } => Enc::Paints(
-                ops.clone(),
-                ops.iter()
+            PropMotion::Paints { drawn, ops, m } => Enc::Paints(Paints {
+                drawn: drawn.clone(),
+                ops: ops.clone(),
+                colors: ops
+                    .iter()
                     .filter_map(solid_of)
                     .zip(m)
                     .map(|(c, m)| Some(m.as_ref().map_or(color_channels(c), Motion::target)))
                     .collect(),
-            ),
+            }),
         }
     }
 
-    /// (theme-colours) A drawing recorded again while its colours move: a
-    /// paint that had none of its own, and now names another token, starts
-    /// from the colour `old` says it had.
-    pub(super) fn leave(&mut self, old: &Enc, last: Option<Duration>) {
-        if let (PropMotion::Paints { ops, m }, Enc::Paints(was, colors)) = (self, old)
-            && same_drawing(ops, was)
-        {
-            for (m, c) in m.iter_mut().zip(colors) {
-                if let (None, Some(c)) = (&m, c) {
-                    *m = Some(Motion::rest(*c, COLOUR_EPS).sampled_at(last));
+    /// (theme-colours) A drawing's [`PropMotion::retarget`], one paint at
+    /// a time; false if `e` is another drawing. `left`: what the change
+    /// that brought it left, if it moves the theme's colours too.
+    ///
+    /// - A paint logic gives alike goes on as it was: at rest it is what
+    ///   its token is, on its way it is steered to where that has got to.
+    ///   So does a box whose `bg` no change sets.
+    /// - One it gives another colour, in a change that moves the theme's,
+    ///   springs there from the colour it had.
+    /// - In any other change that one shows its new colour now: a gauge
+    ///   says what it measures, whatever the theme is doing.
+    pub(super) fn redraw(
+        &mut self,
+        e: &Enc,
+        curve: Curve,
+        (last, at): (Option<Duration>, Duration),
+        left: Option<&Enc>,
+    ) -> bool {
+        let (PropMotion::Paints { drawn, ops, m }, Enc::Paints(to)) = (self, e) else {
+            return false;
+        };
+        if !same_drawing(ops, &to.ops) {
+            return false;
+        }
+        let left = match left {
+            Some(Enc::Paints(p)) if same_drawing(&p.ops, &to.ops) => Some(p),
+            _ => None,
+        };
+        let solid = (0..to.ops.len()).filter(|i| solid_of(&to.ops[*i]).is_some());
+        for (n, (i, m)) in solid.zip(m).enumerate() {
+            let Some(Some(c)) = to.colors.get(n) else {
+                continue;
+            };
+            if same_paint(&drawn[i], &to.drawn[i]) {
+                m.take_if(|m| m.is_settled(at));
+                if let Some(m) = m
+                    && m.target() != *c
+                {
+                    m.steer(*c, curve);
                 }
+            } else if let Some(left) = left {
+                let start = left.colors.get(n).copied().flatten();
+                if m.is_none() {
+                    *m = start.map(|c| Motion::rest(c, COLOUR_EPS).sampled_at(last));
+                }
+                if let Some(m) = m {
+                    m.retarget(*c, curve);
+                }
+            } else {
+                *m = None;
             }
         }
+        *drawn = to.drawn.clone();
+        *ops = to.ops.clone();
+        true
     }
 
     /// Sends it to `e` along `curve`; false if `e` is of another shape
@@ -580,14 +648,6 @@ impl PropMotion {
                     go(m, [*v], curve, set);
                 }
             }
-            (PropMotion::Paints { ops, m }, Enc::Paints(to, colors)) if same_drawing(ops, to) => {
-                *ops = to.clone();
-                for (m, c) in m.iter_mut().zip(colors) {
-                    if let (Some(m), Some(c)) = (m, c) {
-                        go(m, *c, curve, set);
-                    }
-                }
-            }
             _ => return false,
         }
         true
@@ -619,12 +679,14 @@ impl PropMotion {
                 shape: shape.clone(),
                 values: m.iter_mut().map(|m| one(m, at, commit, lead)[0]).collect(),
             }),
-            PropMotion::Paints { ops, m } => Enc::Paints(
-                ops.clone(),
-                m.iter_mut()
+            PropMotion::Paints { drawn, ops, m } => Enc::Paints(Paints {
+                drawn: drawn.clone(),
+                ops: ops.clone(),
+                colors: m
+                    .iter_mut()
                     .map(|m| m.as_mut().map(|m| one(m, at, commit, lead)))
                     .collect(),
-            ),
+            }),
         }
     }
 

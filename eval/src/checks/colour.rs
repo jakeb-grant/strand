@@ -157,13 +157,14 @@ pub fn premultiplied(c: [f64; 4]) -> [f64; 4] {
 }
 
 /// A point of premultiplied OKLab drawn as the raster draws it:
-/// premultiplied sRGB, alpha last.
+/// premultiplied sRGB, alpha last. Past opaque it is opaque, in its own
+/// colour (theme-colours).
 fn drawn(p: [f64; 4]) -> [f64; 4] {
-    let a = p[3].clamp(0.0, 1.0);
-    if a <= 0.0 {
+    if p[3] <= 0.0 {
         return [0.0; 4];
     }
-    let [r, g, b] = srgb([p[0] / a, p[1] / a, p[2] / a]);
+    let [r, g, b] = srgb([p[0] / p[3], p[1] / p[3], p[2] / p[3]]);
+    let a = p[3].min(1.0);
     [r * a, g * a, b * a, a]
 }
 

@@ -1064,7 +1064,9 @@ is being saved, so the idle-wakeup windows hold.
   `steer` is for a target that moves by itself, frame after frame, with
   nothing set: a `Timed` curve keeps its clock, starts from its place at
   its last sample and ends on the target on time; any other curve
-  retargets (decisions.md theme-colours).
+  retargets, and so does a target that stood still and is at once more
+  than a quarter of the curve's way further: it jumped (decisions.md
+  theme-colours).
   A spring is settled once each channel's amplitude is within its
   tolerance, and stays settled, independent of frame rate (decisions.md
   roll-rate). Everything is a pure function of the timestamps sampled,
@@ -1195,9 +1197,12 @@ is being saved, so the idle-wakeup windows hold.
   (`Renderer::scroll_curve`; decisions.md glide-curve). A target changed by tokens or inheritance snaps at rest and
   steers a motion in flight (`Motion::steer`). A `canvas`'s `draw`
   changes at once, but in a diff whose `SetTokens` springs its solid
-  paints move as a `bg` does, call by call (`PropMotion::Paints`), while
-  its shapes are the new list's; one the new list names by the same
-  tokens has no motion and is the token's colour in every frame. A prop springs from what it showed
+  paints move as a `bg` does, while its shapes are the new list's. Each
+  paint is judged by itself (`PropMotion::redraw`): one the new list
+  gives alike (by the same tokens, or in the same colour) goes on as it
+  was, at rest on its token or steered to it; one it gives another colour
+  springs there in such a diff, and in any other shows it at once, its
+  motion dropped. A prop springs from what it showed
   before the diff, whichever of the prop and the table (`SetTokens`, a
   scope's `Tokens`) the diff has first (`apply.rs`, `Recolour`).
 

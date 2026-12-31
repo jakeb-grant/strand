@@ -1740,7 +1740,8 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   its velocity. A timed animation whose target moves by itself (a
   theme's colour mid-swap, a percentage of a box that is springing)
   keeps its own time: it closes on the target as that moves, and is on
-  it when the time is up (decisions.md theme-colours).
+  it when the time is up. A target that jumps instead is a new one, and
+  its time starts over (decisions.md theme-colours).
 - **`~` overrides the transition** for one prop:
   `width: 24 ~ $motion.bouncy`, `~ 200ms`, `~ instant`,
   `~ ease(out_back, 300ms)`, `~ bezier(0.05, 0.9, 0.1, 1.05)`. In a
@@ -2919,8 +2920,9 @@ Writing the value a theme reads, a portal change, a new wallpaper,
    A colour prop the same change also gives another expression
    (`bg: dark ? $a : $b`) springs from what was on screen to it as it
    moves; so do the solid paints of a `canvas` that draws the same
-   shapes with other colours. A `canvas` that changes with no theme
-   change shows what it draws at once (decisions.md theme-colours).
+   shapes with other colours. A paint a `canvas` changes with no theme
+   change shows at once, also while the theme is still moving
+   (decisions.md theme-colours).
 3. **Contrast guard.** Text lightness is solved to keep the declared
    text/background pairs at 3:1 or better throughout. Where a light↔dark
    swap makes that impossible, the surface snapshots its old frame once
