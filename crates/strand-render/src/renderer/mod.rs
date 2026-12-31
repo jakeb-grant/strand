@@ -63,6 +63,11 @@ pub const DAMAGE_HISTORY: usize = 4;
 /// frame (see [`Renderer::frame_deadline`]).
 pub const FIRST_FRAME_TEXT_WAIT: Duration = Duration::from_millis(50);
 
+/// (picture-swap) How long an `image` that replaces another waits for its
+/// decode, the old one standing meanwhile. A 1440p JPEG for two sizes of
+/// screen takes about 150 ms; past this it comes in as it is.
+pub const PICTURE_SWAP_WAIT: Duration = Duration::from_secs(1);
+
 /// How long a painted surface holds a frame that would show a text with
 /// no glyphs yet (a node just added: no layout at any scale or width to
 /// stand in): about one refresh at 60 Hz. Shaping takes about a

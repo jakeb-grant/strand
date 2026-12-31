@@ -1,6 +1,6 @@
 --- a/crates/strand-render/src/anim/mod.rs
 +++ b/crates/strand-render/src/anim/mod.rs
-@@ -285,10 +285,6 @@
+@@ -292,10 +292,6 @@
      /// and laid out (sizes).
      enter: HashSet<NodeId>,
      enter_size: HashSet<NodeId>,
@@ -11,15 +11,15 @@
      /// (cross-surface-morph) Surface roots opening: their next painted
      /// frame is the first that shows what they hold, and a node with a
      /// `morph` name in it comes on screen there as an entering node
-@@ -1122,7 +1118,6 @@
-     pub fn exit(&mut self, id: NodeId, kind: ExitKind) {
+@@ -1187,7 +1183,6 @@
+         self.swaps_in.remove(&id);
          self.enter.remove(&id);
          self.enter_size.remove(&id);
 -        self.size_held.remove(&id);
          self.exits.insert(id, kind);
          self.rested.remove(&id);
          self.exit_started.insert(id, Instant::now());
-@@ -1233,7 +1228,6 @@
+@@ -1309,7 +1304,6 @@
          self.entered.remove(&id);
          self.enter.remove(&id);
          self.enter_size.remove(&id);
@@ -27,14 +27,14 @@
          self.opened.remove(&id);
          self.morph_took_enter.remove(&id);
          self.text_holds.remove(&id);
-@@ -1394,7 +1388,6 @@
+@@ -1475,7 +1469,6 @@
          self.nodes.retain(|id, _| keep(*id));
          self.enter.retain(|id| keep(*id));
          self.enter_size.retain(|id| keep(*id));
 -        self.size_held.retain(|id, _| keep(*id));
          self.text_holds.retain(|id, _| keep(*id));
+         self.swaps_in.retain(|id, _| keep(*id));
          self.exits.retain(|id, _| keep(*id));
-         let exits = &self.exits;
 --- a/crates/strand-render/src/anim/sizes.rs
 +++ b/crates/strand-render/src/anim/sizes.rs
 @@ -23,7 +23,6 @@
@@ -151,7 +151,7 @@
  pub use text::{Shaped, TextSpec, natural_texts};
 --- a/crates/strand-render/src/flatten/node.rs
 +++ b/crates/strand-render/src/flatten/node.rs
-@@ -2583,16 +2583,35 @@
+@@ -2614,16 +2614,35 @@
          )
      }
  
@@ -196,7 +196,7 @@
      }
  
      /// (owner-testing.md bug 25) The texts under `node`, which is drawn
-@@ -2954,35 +2973,3 @@
+@@ -2985,35 +3004,3 @@
      let b = start + len + snap(hi + flight);
      (a, (b - a).max(0.0))
  }

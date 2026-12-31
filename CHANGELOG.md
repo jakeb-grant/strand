@@ -27,6 +27,9 @@ error overlay cut off on narrow monitors. No config needs an edit.
   portrait one. Both ends and the close mark were cut off.
 - A top or bottom panel sized by its content is tall enough for text
   that wraps. The last lines could be cut off.
+- A picture that fades in over another, such as a new wallpaper, waits
+  until it is decoded. If a small copy of it was already on screen, that
+  copy was blown up and shown blurred first.
 - Closing a panel with a blurred background ends smoothly. The blur
   stayed after the panel had faded, then vanished at once.
 - A panel no longer flickers as it opens or shows another page. It asked

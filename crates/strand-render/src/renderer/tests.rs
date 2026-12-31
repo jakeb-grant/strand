@@ -1444,3 +1444,284 @@ fn a_layers_first_frame_keeps_its_text_wait() {
     let moved = r.frame_deadline(s).expect("still held");
     assert!(moved >= first + Duration::from_millis(300), "not moved on");
 }
+
+/// (picture-swap) Two pictures of 200 × 30: blue, and stripes of red and
+/// green 4 px wide, which a decode at a tenth of the size blends away.
+fn swap_pictures() -> (String, String) {
+    let dir = std::env::temp_dir().join(format!("strand-picture-swap-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, at: &dyn Fn(usize) -> [u8; 3]| {
+        let path = dir.join(name);
+        // Tests in one process share the files: never seen half written.
+        let part = dir.join(format!("{name}-{:?}", std::thread::current().id()));
+        let mut enc = ::png::Encoder::new(std::fs::File::create(&part).unwrap(), 200, 30);
+        enc.set_color(::png::ColorType::Rgb);
+        let px: Vec<u8> = (0..200 * 30).flat_map(|i| at(i % 200)).collect();
+        enc.write_header().unwrap().write_image_data(&px).unwrap();
+        std::fs::rename(&part, &path).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    (
+        write("blue.png", &|_| [0, 0, 255]),
+        write("stripes.png", &|x| {
+            if x / 4 % 2 == 0 {
+                [255, 0, 0]
+            } else {
+                [0, 255, 0]
+            }
+        }),
+    )
+}
+
+/// (picture-swap) A bar with room for a 200 × 30 picture and, beside it,
+/// the stripes 20 px wide, as a picker shows them, decoded and at rest.
+struct Swap {
+    r: Renderer,
+    px: Vec<u8>,
+    k: u32,
+    made: u32,
+    stack: NodeId,
+    blue: String,
+    stripes: String,
+}
+
+impl Swap {
+    fn new() -> Swap {
+        let (blue, stripes) = swap_pictures();
+        let n = |i| NodeId::new(i, 0);
+        let mut d = SceneDiff::new();
+        d.create(n(0), NodeKind::Bar, None, 0)
+            .create(n(1), NodeKind::Row, Some(n(0)), 0)
+            .create(n(2), NodeKind::Stack, Some(n(1)), 0)
+            .set(n(2), Prop::Width, PropValue::Number(200.0))
+            .set(n(2), Prop::Height, PropValue::Number(30.0))
+            .create(n(3), NodeKind::Image, Some(n(1)), 1)
+            .set(n(3), Prop::Source, PropValue::Text(stripes.clone()))
+            .set(n(3), Prop::Width, PropValue::Number(20.0))
+            .set(n(3), Prop::Height, PropValue::Number(3.0));
+        let (r, px, k) = late_bar(d, n(0));
+        let stack = n(2);
+        let mut s = Swap {
+            r,
+            px,
+            k,
+            made: 10,
+            stack,
+            blue,
+            stripes,
+        };
+        s.rest();
+        s
+    }
+
+    /// Adds `source` to the stack, fading in and out.
+    fn add(&mut self, d: &mut SceneDiff, source: &str) -> NodeId {
+        self.made += 1;
+        let id = NodeId::new(self.made, 0);
+        let clear = || PropValue::Pose(vec![(Prop::Opacity, PropValue::Number(0.0))]);
+        d.create(id, NodeKind::Image, Some(self.stack), 0)
+            .set(id, Prop::Source, PropValue::Text(source.into()))
+            .set(id, Prop::Width, PropValue::Number(200.0))
+            .set(id, Prop::Height, PropValue::Number(30.0))
+            .set(id, Prop::Enter, clear())
+            .set(id, Prop::Exit, clear());
+        id
+    }
+
+    /// A frame as the shell's loop paints one: `update` previews it at
+    /// the time of the last one painted.
+    fn frame(&mut self) {
+        self.r.update();
+        late_paint(&mut self.r, &mut self.px, self.k);
+        self.k += 1;
+    }
+
+    /// Takes in every decode asked for, plays to rest, then stands idle
+    /// for ten seconds, as a wallpaper does.
+    fn rest(&mut self) -> Vec<[[u8; 4]; 2]> {
+        let mut seen = Vec::new();
+        let late = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            self.frame();
+            seen.push(self.stripe());
+            while self.r.extras.images.pending() > 0 {
+                assert!(std::time::Instant::now() < late, "no decode came");
+                std::thread::sleep(Duration::from_millis(1));
+                self.r.update();
+            }
+            if !self.r.wants_frame(SurfaceId(1)) {
+                self.k += 600;
+                return seen;
+            }
+            assert!(seen.len() < 400, "never settled");
+        }
+    }
+
+    /// The image worker busy until the sender answers or goes.
+    fn hold(&mut self) -> std::sync::mpsc::Sender<()> {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let job = move || -> Result<std::sync::Arc<dyn std::any::Any + Send + Sync>, String> {
+            let _ = held.recv();
+            Err("held".into())
+        };
+        assert!(self.r.extras.images.load_file("hold", job).is_none());
+        release
+    }
+
+    /// The middle of a red stripe and of the green one after it, BGRA.
+    fn stripe(&self) -> [[u8; 4]; 2] {
+        [106usize, 110].map(|x| {
+            let i = (15 * 300 + x) * 4;
+            [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]]
+        })
+    }
+}
+
+const BLUE: [[u8; 4]; 2] = [[255, 0, 0, 255]; 2];
+const STRIPES: [[u8; 4]; 2] = [[0, 0, 255, 255], [0, 255, 0, 255]];
+
+/// No green in the red stripe and no red in the green one: whatever
+/// shows of the picture, it is not its thumbnail blown up.
+fn sharp(p: &[[u8; 4]; 2]) -> bool {
+    p[0][1] <= 2 && p[1][2] <= 2
+}
+
+/// (picture-swap) A picture that replaces another by fading over it (a
+/// wallpaper, with its thumbnail in a picker) waits for its decode with
+/// the old one whole, then both fades play; its thumbnail never shows.
+#[test]
+fn a_picture_that_replaces_another_waits_for_its_decode() {
+    let mut s = Swap::new();
+    let mut d = SceneDiff::new();
+    let (blue, stripes) = (s.blue.clone(), s.stripes.clone());
+    let old = s.add(&mut d, &blue);
+    assert!(s.r.apply(d).is_empty());
+    s.rest();
+    assert_eq!(s.stripe(), BLUE);
+    let release = s.hold();
+    let mut d = SceneDiff::new();
+    d.push(SceneOp::Remove {
+        id: old,
+        window: false,
+    });
+    s.add(&mut d, &stripes);
+    assert!(s.r.apply(d).is_empty());
+    for n in 0..20 {
+        s.frame();
+        assert_eq!(s.stripe(), BLUE, "waiting, frame {n}");
+    }
+    release.send(()).unwrap();
+    let seen = s.rest();
+    assert!(seen.iter().all(sharp), "{seen:?}");
+    let both = |p: &&[[u8; 4]; 2]| p[0][0] > 8 && p[0][2] > 8;
+    assert!(seen.iter().filter(both).count() >= 2, "a fade: {seen:?}");
+    assert_eq!(s.stripe(), STRIPES);
+    assert_eq!(s.r.tree().ghost_count(), 0, "the old one is gone");
+}
+
+/// (picture-swap) The wait has an end: a decode that takes longer than
+/// `PICTURE_SWAP_WAIT` holds neither picture, and what there is comes in.
+#[test]
+fn a_picture_swap_waits_no_longer_than_its_bound() {
+    let mut s = Swap::new();
+    let mut d = SceneDiff::new();
+    let (blue, stripes) = (s.blue.clone(), s.stripes.clone());
+    let old = s.add(&mut d, &blue);
+    assert!(s.r.apply(d).is_empty());
+    s.rest();
+    let release = s.hold();
+    let mut d = SceneDiff::new();
+    d.push(SceneOp::Remove {
+        id: old,
+        window: false,
+    });
+    s.add(&mut d, &stripes);
+    assert!(s.r.apply(d).is_empty());
+    let frames = PICTURE_SWAP_WAIT.as_micros() as u32 / 16_667;
+    for n in 0..frames {
+        s.frame();
+        assert_eq!(s.stripe(), BLUE, "waiting, frame {n}");
+    }
+    for _ in 0..60 {
+        s.frame();
+    }
+    let p = s.stripe();
+    assert!(p[0][0] < 8 && !sharp(&p), "the thumbnail stands in: {p:?}");
+    release.send(()).unwrap();
+    s.rest();
+    assert_eq!(s.stripe(), STRIPES);
+}
+
+/// (picture-swap) One replaced while it waited was never seen, so it
+/// plays no exit; and one that replaces nothing waits for nothing, so
+/// what opens with a picture in it opens at once.
+#[test]
+fn only_a_picture_that_replaces_one_in_view_waits() {
+    let mut s = Swap::new();
+    let mut d = SceneDiff::new();
+    let (blue, stripes) = (s.blue.clone(), s.stripes.clone());
+    let old = s.add(&mut d, &blue);
+    assert!(s.r.apply(d).is_empty());
+    s.rest();
+    let release = s.hold();
+    let mut d = SceneDiff::new();
+    d.push(SceneOp::Remove {
+        id: old,
+        window: false,
+    });
+    let skipped = s.add(&mut d, &stripes);
+    assert!(s.r.apply(d).is_empty());
+    s.frame();
+    let mut d = SceneDiff::new();
+    d.push(SceneOp::Remove {
+        id: skipped,
+        window: false,
+    });
+    s.add(&mut d, &blue);
+    assert!(s.r.apply(d).is_empty());
+    for n in 0..60 {
+        s.frame();
+        let p = s.stripe();
+        assert!(p[0][2] == 0 && p[1][1] == 0, "never seen, frame {n}: {p:?}");
+    }
+    assert_eq!(s.stripe(), BLUE);
+    release.send(()).unwrap();
+    s.rest();
+
+    let mut s = Swap::new();
+    let release = s.hold();
+    let mut d = SceneDiff::new();
+    s.add(&mut d, &stripes);
+    assert!(s.r.apply(d).is_empty());
+    s.frame();
+    s.frame();
+    assert!(s.stripe()[0][3] > 0, "coming in at once");
+    release.send(()).unwrap();
+    s.rest();
+    assert_eq!(s.stripe(), STRIPES);
+}
+
+/// (picture-swap) So does an image with `transition:` whose source
+/// changes: its mask starts at the decode, not at a thumbnail.
+#[test]
+fn a_masked_image_swap_waits_for_its_decode_not_a_thumbnail() {
+    let mut s = Swap::new();
+    let mut d = SceneDiff::new();
+    let (blue, stripes) = (s.blue.clone(), s.stripes.clone());
+    let img = s.add(&mut d, &blue);
+    d.set(img, Prop::Transition, PropValue::Keyword("disc".into()));
+    assert!(s.r.apply(d).is_empty());
+    s.rest();
+    let release = s.hold();
+    let mut d = SceneDiff::new();
+    d.set(img, Prop::Source, PropValue::Text(stripes));
+    assert!(s.r.apply(d).is_empty());
+    for n in 0..20 {
+        s.frame();
+        assert_eq!(s.stripe(), BLUE, "waiting, frame {n}");
+    }
+    release.send(()).unwrap();
+    let seen = s.rest();
+    assert!(seen.iter().all(sharp), "{seen:?}");
+    assert_eq!(s.stripe(), STRIPES);
+}

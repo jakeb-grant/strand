@@ -445,6 +445,8 @@ impl Renderer {
                         || crate::effects::transition::leaves_masked(node))
                     && laid
                     && self.shown(root)
+                    // (picture-swap) Not one replaced before it was drawn.
+                    && !self.anim.never_shown(*id)
                     && self.tree.ghost(*id).is_ok()
                 {
                     // At most a few ghosts per parent: rows removed faster

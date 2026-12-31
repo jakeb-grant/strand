@@ -6,10 +6,107 @@ use strand_scene::{Color, NodeKind, Prop, PropValue, Rect};
 use vello_cpu::kurbo::{self, BezPath, RoundedRectRadii};
 
 use super::paint::radii_zero;
-use super::{Flattener, Item};
+use super::{Flattener, Item, TokenScope};
 use crate::tree::Node;
 
+/// The decode an `image` or `icon` of `kind` in the pixel box `phys`
+/// draws: `None` with no `source`.
+pub(super) fn image_key(
+    kind: NodeKind,
+    source: Option<&PropValue>,
+    fit: Option<&PropValue>,
+    phys: Rect,
+    scale: strand_scene::Scale,
+) -> Option<crate::image::ImageKey> {
+    let source = match source {
+        Some(PropValue::Text(t)) if !t.trim().is_empty() => t.clone(),
+        Some(PropValue::Keyword(k)) => k.clone(),
+        _ => return None,
+    };
+    let fit = match fit {
+        Some(PropValue::Keyword(k)) => crate::image::Fit::from_name(k).unwrap_or_default(),
+        _ => crate::image::Fit::default(),
+    };
+    let (w, h) = crate::image::decode_size(phys.w, phys.h, fit);
+    Some(crate::image::ImageKey {
+        source,
+        icon: kind == NodeKind::Icon,
+        w,
+        h,
+        fit,
+        scale: scale.as_f32().ceil().clamp(1.0, 8.0) as u16,
+        frame: 0,
+    })
+}
+
+/// (picture-swap) Which side of a swap waits ([`Flattener::swap_waits`]).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(super) enum Waits {
+    /// The image coming in: not drawn.
+    In,
+    /// The one leaving: it stands.
+    Out,
+}
+
 impl Flattener<'_> {
+    /// (picture-swap) Whether `node` waits in this frame for a picture
+    /// that takes another's place: an entering `image` over a sibling
+    /// `image` that leaves and has not started to, while the new one
+    /// cannot be shown as it will look ([`ImageStore::shows`]); both
+    /// start in the first frame it can. Only an `image` itself: a page or
+    /// a card with pictures in it would open late. Nor one whose pose
+    /// changes a size, which layout plays.
+    ///
+    /// [`ImageStore::shows`]: crate::image::ImageStore::shows
+    pub(super) fn swap_waits(&self, node: &Node) -> Option<Waits> {
+        if node.kind != NodeKind::Image {
+            return None;
+        }
+        let entering = self.anim.enter_starts(node.id);
+        if !entering && !self.anim.exit_unplayed(node.id) {
+            return None;
+        }
+        let at = |id| self.boxes.rects.get(&id).copied();
+        let own = at(node.id)?;
+        let paired = |id: strand_scene::NodeId| {
+            id != node.id
+                && self.tree.get(id).is_some_and(|n| n.kind == NodeKind::Image)
+                && at(id).is_some_and(|r| r.intersect(own).is_some())
+        };
+        let siblings = &self.tree.get(node.parent?)?.children;
+        let late = |id| self.anim.may_wait(id) && !self.picture_shows(id);
+        if entering {
+            let over = |id: &strand_scene::NodeId| {
+                self.tree.is_ghost(*id) && self.anim.exit_unplayed(*id) && paired(*id)
+            };
+            (late(node.id) && siblings.iter().any(over)).then_some(Waits::In)
+        } else {
+            let under = |id: &strand_scene::NodeId| paired(*id) && late(*id);
+            (self.tree.is_ghost(node.id) && siblings.iter().any(under)).then_some(Waits::Out)
+        }
+    }
+
+    /// (picture-swap) Whether image `id`'s picture can be shown at its
+    /// laid-out size as it will look; true for one with no picture.
+    fn picture_shows(&self, id: strand_scene::NodeId) -> bool {
+        let (Some(node), Some(laid)) = (self.tree.get(id), self.boxes.rects.get(&id)) else {
+            return true;
+        };
+        let tables = super::scope_tables(self.tree, id);
+        let scope = TokenScope::new(&tables);
+        let get = |p: Prop| node.get(p).and_then(|v| scope.resolve(v));
+        let (source, fit) = (get(Prop::Source), get(Prop::Fit));
+        let phys = self.scale.snap_rect(*laid);
+        image_key(
+            node.kind,
+            source.as_deref(),
+            fit.as_deref(),
+            phys,
+            self.scale,
+        )
+        .is_none_or(|k| self.extras.images.shows(&k))
+    }
+
     /// Draws an `icon` or `image` node's source at its box's size, clipped
     /// to its rounded box; asks for it to be decoded when it is not yet.
     #[allow(clippy::too_many_arguments)]
@@ -27,27 +124,17 @@ impl Flattener<'_> {
         sig: &mut DefaultHasher,
         ink: &mut Rect,
     ) {
-        let source = match get(Prop::Source) {
-            Some(PropValue::Text(t)) if !t.trim().is_empty() => t.clone(),
-            Some(PropValue::Keyword(k)) => k.clone(),
-            _ => return,
+        let Some(mut key) = image_key(
+            node.kind,
+            get(Prop::Source),
+            get(Prop::Fit),
+            phys,
+            self.scale,
+        ) else {
+            return;
         };
-        let icon = node.kind == NodeKind::Icon;
-        let fit = match get(Prop::Fit) {
-            Some(PropValue::Keyword(k)) => crate::image::Fit::from_name(k).unwrap_or_default(),
-            _ => crate::image::Fit::default(),
-        };
-        let (w, h) = crate::image::decode_size(phys.w, phys.h, fit);
-        let key_of = |source: String| crate::image::ImageKey {
-            source,
-            icon,
-            w,
-            h,
-            fit,
-            scale: self.scale.as_f32().ceil().clamp(1.0, 8.0) as u16,
-            frame: 0,
-        };
-        let mut key = key_of(source.clone());
+        let (source, icon, fit) = (key.source.clone(), key.icon, key.fit);
+        let first = key.clone();
         // (M4) An animated image draws the frame its time shows, and asks
         // for the next one ahead of its tick.
         if !icon && let Some(tl) = self.extras.images.timeline(&key.source) {
@@ -81,23 +168,28 @@ impl Flattener<'_> {
                 d
             }),
         };
+        // (picture-swap) Not a thumbnail blown up to the box.
+        let shows = self.extras.images.shows(&key);
         self.out.images.push(key);
         // (M4) An image swap under `transition:`: the old source under
         // the new one, which comes in through the mask once decoded
         // (`crate::effects::transition`).
         let decode = {
             use crate::effects::transition::Decode;
-            match (decoded.is_some(), failed) {
-                (true, _) => Decode::Ready,
-                (false, true) => Decode::Failed,
-                (false, false) => Decode::Waiting,
+            match failed {
+                true => Decode::Failed,
+                false if shows => Decode::Ready,
+                false => Decode::Waiting,
             }
         };
         let swap = (node.kind == NodeKind::Image)
             .then(|| self.anim.image_swap(node, &source, decode, scope))
             .flatten();
         let old = swap.as_ref().and_then(|(from, _)| {
-            let k = key_of(from.clone());
+            let k = crate::image::ImageKey {
+                source: from.clone(),
+                ..first.clone()
+            };
             let d = match self.extras.images.get(&k) {
                 Some(Ok(d)) => Some((d.clone(), from.clone())),
                 _ => None,

@@ -14,6 +14,7 @@ use strand_text::{TextLayout, TextStyle};
 use vello_cpu::kurbo::{self, BezPath, RoundedRectRadii, Shape};
 
 use super::hash::{hash_color, hash_f32, hash_item, hash_path};
+use super::image::{Waits, image_key};
 use super::paint::{
     corners_of, cover, kurbo_rect, opaque_bands, opaque_paint, paint_of, radii, radii_zero,
     shape_path, tinted,
@@ -315,8 +316,22 @@ impl<'a> Flattener<'a> {
         if self.anim.enter_starts(node.id) && self.late_text_under(node) {
             self.anim.hold_enter(node.id);
         }
-        self.anim
-            .paint(node, &mut props, &scope, inherited, Some(laid), parent);
+        // (picture-swap) An image that replaces another comes in once its
+        // picture can be shown, and the one before stands until then.
+        let coming = self.swap_waits(node);
+        match coming {
+            Some(Waits::In) => {
+                self.anim.hold_swap_in(node.id);
+                props.retain(|(p, _)| *p != Prop::Opacity);
+                props.push((Prop::Opacity, Cow::Owned(PropValue::Number(0.0))));
+            }
+            Some(Waits::Out) => self.anim.hold_exit(node.id),
+            None => {}
+        }
+        if coming != Some(Waits::In) {
+            self.anim
+                .paint(node, &mut props, &scope, inherited, Some(laid), parent);
+        }
         let sprung = offsets(&props);
         let sprung_opacity = opacity_of(&props);
         let play = self
@@ -668,6 +683,17 @@ impl<'a> Flattener<'a> {
             .trace()
         });
         let opacity = number(get(Prop::Opacity)).unwrap_or(1.0).clamp(0.0, 1.0);
+        // Not drawn, it is asked for all the same.
+        if coming == Some(Waits::In) {
+            let key = image_key(
+                node.kind,
+                get(Prop::Source),
+                get(Prop::Fit),
+                phys,
+                self.scale,
+            );
+            self.out.images.extend(key);
+        }
         if opacity <= 0.0 {
             if follows(Prop::Opacity) {
                 self.run_clock(node.id, clock, playing);

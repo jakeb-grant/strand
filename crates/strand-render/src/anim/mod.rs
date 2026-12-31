@@ -366,6 +366,16 @@ pub(crate) struct Animator {
     text_holds: HashMap<NodeId, Duration>,
     /// The ones held on the frame being drawn ([`Animator::hold_enter`]).
     text_held: HashSet<NodeId>,
+    /// (picture-swap) Images coming in for others that wait for their
+    /// decode, not drawn meanwhile: the painted frame each was first
+    /// held in, `None` before one (a preview's time is the last painted
+    /// frame's, minutes ago on a wallpaper).
+    swaps_in: HashMap<NodeId, Option<Duration>>,
+    /// Exits not played yet: nothing of them has shown.
+    unplayed: HashSet<NodeId>,
+    /// The ones of these that wait on the frame being drawn for what
+    /// takes their place ([`Animator::hold_exit`]).
+    exit_held: HashSet<NodeId>,
     /// (M4) Pointer parallax and tilt (`crate::effects::lean`).
     leans: crate::effects::lean::Leans,
     /// (M4) Transition masks in flight (`crate::effects::transition`).
@@ -1125,8 +1135,56 @@ impl Animator {
         }
     }
 
+    /// (picture-swap) True while entering image `id` may wait for its
+    /// decode: at most
+    /// [`PICTURE_SWAP_WAIT`](crate::renderer::PICTURE_SWAP_WAIT) from the
+    /// first painted frame it waited in, so one that takes longer holds
+    /// nothing.
+    pub(crate) fn may_wait(&self, id: NodeId) -> bool {
+        self.enter_starts(id)
+            && self
+                .swaps_in
+                .get(&id)
+                .copied()
+                .flatten()
+                .is_none_or(|since| {
+                    self.time < since.saturating_add(crate::renderer::PICTURE_SWAP_WAIT)
+                })
+    }
+
+    /// (picture-swap) Entering `id` waits in the frame being drawn: it
+    /// stays entering, and the caller draws nothing of it.
+    pub(crate) fn hold_swap_in(&mut self, id: NodeId) {
+        let since = self.swaps_in.entry(id).or_default();
+        if self.commit && since.is_none() {
+            *since = Some(self.time);
+        }
+        self.drawn.insert(id);
+        self.active = true;
+    }
+
+    /// (picture-swap) True if `id` was held back since it was made: no
+    /// frame has shown it.
+    pub(crate) fn never_shown(&self, id: NodeId) -> bool {
+        self.swaps_in.contains_key(&id)
+    }
+
+    /// (picture-swap) True if `id` leaves and no frame has played it.
+    pub(crate) fn exit_unplayed(&self, id: NodeId) -> bool {
+        self.unplayed.contains(&id)
+    }
+
+    /// (picture-swap) Leaving `id` stands as it is in the frame being
+    /// drawn; its exit plays from the first frame that does not hold it.
+    pub(crate) fn hold_exit(&mut self, id: NodeId) {
+        self.exit_held.insert(id);
+        self.active = true;
+    }
+
     /// `id` plays its exit pose.
     pub fn exit(&mut self, id: NodeId, kind: ExitKind) {
+        self.unplayed.insert(id);
+        self.swaps_in.remove(&id);
         self.enter.remove(&id);
         self.enter_size.remove(&id);
         self.size_held.remove(&id);
@@ -1143,6 +1201,7 @@ impl Animator {
     pub fn cancel_exit(&mut self, id: NodeId) {
         self.exits_due.remove(&id);
         self.rested.remove(&id);
+        self.unplayed.remove(&id);
         if self.exits.remove(&id).is_some() {
             let na = self.nodes.entry(id).or_default();
             na.respring = true;
@@ -1254,6 +1313,8 @@ impl Animator {
         self.opened.remove(&id);
         self.morph_took_enter.remove(&id);
         self.text_holds.remove(&id);
+        self.swaps_in.remove(&id);
+        self.unplayed.remove(&id);
         self.line_holds.remove(&id);
         self.rested.remove(&id);
         self.exits.remove(&id);
@@ -1270,11 +1331,14 @@ impl Animator {
     pub fn drop_undrawn_enters(&mut self, mut under: impl FnMut(NodeId) -> bool) {
         // (late-text-dip) One drawn held at its pose for its text stays
         // entering.
-        let (drawn, holds) = (&self.drawn, &self.text_holds);
+        // So does an image held for its decode (picture-swap).
+        let (drawn, holds, swaps) = (&self.drawn, &self.text_holds, &self.swaps_in);
+        let held = |id: &NodeId| holds.contains_key(id) || swaps.contains_key(id);
         self.enter
-            .retain(|id| drawn.contains(id) && holds.contains_key(id) || !under(*id));
+            .retain(|id| drawn.contains(id) && held(id) || !under(*id));
         let enter = &self.enter;
         self.text_holds.retain(|id, _| enter.contains(id));
+        self.swaps_in.retain(|id, _| enter.contains(id));
         let drawn = &self.drawn;
         self.staggers.retain(|id| drawn.contains(&id) || !under(id));
         self.image_swaps
@@ -1413,8 +1477,10 @@ impl Animator {
         self.enter_size.retain(|id| keep(*id));
         self.size_held.retain(|id, _| keep(*id));
         self.text_holds.retain(|id, _| keep(*id));
+        self.swaps_in.retain(|id, _| keep(*id));
         self.exits.retain(|id, _| keep(*id));
         let exits = &self.exits;
+        self.unplayed.retain(|id| exits.contains_key(id));
         self.rested.retain(|id| exits.contains_key(id));
         self.exit_started.retain(|id, _| exits.contains_key(id));
         self.exits_due.retain(|id| exits.contains_key(id));
@@ -1674,7 +1740,18 @@ impl Animator {
         };
         let id = node.id;
         let text_held = self.text_held.remove(&id);
-        let exiting = self.exits.get(&id).copied();
+        // (picture-swap) Held, it is drawn as if it did not leave yet.
+        let exit_held = self.exit_held.remove(&id);
+        if exit_held {
+            self.drawn.insert(id);
+            if self.snapping() {
+                return;
+            }
+        } else {
+            self.unplayed.remove(&id);
+            self.swaps_in.remove(&id);
+        }
+        let exiting = self.exits.get(&id).copied().filter(|_| !exit_held);
         // Drawn this frame: its motions (an enter pose that starts now
         // included) survive `finish_undrawn`.
         let waiting = self.staggers.planned(id);
@@ -1761,7 +1838,8 @@ impl Animator {
         } else {
             touched
         };
-        let respring = std::mem::take(&mut na.respring);
+        let respring = na.respring;
+        na.respring = exit_held && respring;
         let mut moving = false;
         let mut exit_done = true;
         // A lone-radius glow springs in the colour flatten draws it in at

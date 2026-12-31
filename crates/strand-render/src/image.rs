@@ -1497,6 +1497,21 @@ struct Entry {
     used: u64,
 }
 
+/// (picture-swap) How sharp `d` is, and how sharp a `w × h` box showing
+/// its source by `fit` is: pixels to a pixel of the source. Both 0 for a
+/// source of no size.
+fn sharpness(d: &Decoded, w: f64, h: f64, fit: Fit) -> (f64, f64) {
+    let (sw, sh) = d.source;
+    if !(sw > 0.0 && sh > 0.0) {
+        return (0.0, 0.0);
+    }
+    let (pw, ph) = (f64::from(d.pixmap.width()), f64::from(d.pixmap.height()));
+    (
+        placement(sw, sh, pw, ph, d.fit).2 / sw,
+        placement(sw, sh, w, h, fit).2 / sw,
+    )
+}
+
 /// One source drawn by one node kind with one fit at one scale: what a
 /// decode at another size of it can stand in for.
 /// A source as decodes of it stand in for one another: its path or
@@ -1794,16 +1809,7 @@ impl ImageStore {
         // Ordered: smaller is better.
         let rank = |d: &Decoded| {
             let bare = d.holds(w, h, key.fit).1;
-            let (sw, sh) = d.source;
-            let (pw, ph) = (f64::from(d.pixmap.width()), f64::from(d.pixmap.height()));
-            let (sharp, need) = if sw > 0.0 && sh > 0.0 {
-                (
-                    placement(sw, sh, pw, ph, d.fit).2 / sw,
-                    placement(sw, sh, w, h, key.fit).2 / sw,
-                )
-            } else {
-                (0.0, 0.0)
-            };
+            let (sharp, need) = sharpness(d, w, h, key.fit);
             if bare > STAND_IN_BARE {
                 (2, bare)
             } else if sharp >= need * (1.0 - 1e-9) {
@@ -1826,6 +1832,20 @@ impl ImageStore {
             }
         }
         best.map(|(_, k, d)| (k, d))
+    }
+
+    /// (picture-swap) Whether `key`'s picture can be shown as it is meant
+    /// to look: it is decoded (or failed, so nothing better comes), or a
+    /// decode at another size holds what its box shows about as sharp as
+    /// it will be. A thumbnail blown up to a wallpaper is not: it stands
+    /// in for a picture already in view, not for one coming in.
+    pub fn shows(&self, key: &ImageKey) -> bool {
+        self.entries.contains_key(key)
+            || self.stand_in(key).is_some_and(|(_, d)| {
+                let (w, h) = (f64::from(key.w), f64::from(key.h));
+                let (sharp, need) = sharpness(d, w, h, key.fit);
+                d.holds(w, h, key.fit).1 <= STAND_IN_BARE && sharp >= need * 0.9
+            })
     }
 
     /// A stand-in for `key` that holds what its box shows, within
