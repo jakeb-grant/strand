@@ -610,6 +610,9 @@ struct Inherited<'a> {
     morphs: kurbo::Affine,
     /// Inside a subtree playing its exit pose: drawn, never hit.
     inert: bool,
+    /// (example-shells) Inside a subtree fading out: nothing in it blurs
+    /// what is behind.
+    clears: bool,
     /// (M4) A `tokens` override in scope reads time: every node under it
     /// is evaluated at its own time.
     timed: bool,
@@ -818,6 +821,7 @@ fn flatten_with(
         flight: (0.0, 0.0),
         morphs: kurbo::Affine::IDENTITY,
         inert: false,
+        clears: false,
         timed: false,
         reach: 0,
         input_done: false,

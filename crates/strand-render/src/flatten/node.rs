@@ -353,6 +353,7 @@ impl<'a> Flattener<'a> {
             || self.tree.is_ghost(node.id)
             // (panel-exit) Mounted still, and leaving all the same.
             || self.anim.exiting(node.id) == Some(crate::anim::ExitKind::Content);
+        let clears = inh.clears || self.anim.fades_out(node.id);
         let get = |p: Prop| props.iter().find(|(q, _)| *q == p).map(|(_, v)| v.as_ref());
 
         // Inherited props, as the children see them.
@@ -970,6 +971,10 @@ impl<'a> Flattener<'a> {
         // alpha by 0.15 so text over it stays readable (`blur_fallback:
         // none` keeps it as written).
         // (M6) A blur behind the box draws for input too (`input_region`).
+        // (example-shells) A compositor's blur is there or not, at one
+        // strength however faint the box: it goes as the box starts to
+        // fade out, while the box's own colour covers the change, not at
+        // the end, when nothing does.
         let blur_start = self.out.blur.len();
         let blur = number(get(Prop::Blur)).filter(|b| *b > 0.0);
         let tint = blur.is_some()
@@ -978,6 +983,7 @@ impl<'a> Flattener<'a> {
         if let Some(radius) = blur
             && has_area
             && !inert
+            && !clears
         {
             self.out.blur.push(BlurRegion {
                 rect: map_rect(self.xform, phys)
@@ -2074,6 +2080,7 @@ impl<'a> Flattener<'a> {
             flight,
             morphs,
             inert,
+            clears,
             timed: timed_scope,
             reach,
             input_done,

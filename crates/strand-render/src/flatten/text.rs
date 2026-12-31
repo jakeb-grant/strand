@@ -423,6 +423,7 @@ pub fn natural_texts(
         flight: (0.0, 0.0),
         morphs: vello_cpu::kurbo::Affine::IDENTITY,
         inert: false,
+        clears: false,
         timed: false,
         reach: 0,
         input_done: false,

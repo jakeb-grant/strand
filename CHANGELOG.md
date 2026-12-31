@@ -27,8 +27,8 @@ error overlay cut off on narrow monitors. No config needs an edit.
   portrait one. Both ends and the close mark were cut off.
 - A top or bottom panel sized by its content is tall enough for text
   that wraps. The last lines could be cut off.
-- A panel with a blurred background fades out together with its blur.
-  When the GPU drew it, the blur stayed and then vanished at once.
+- Closing a panel with a blurred background ends smoothly. The blur
+  stayed after the panel had faded, then vanished at once.
 - A panel no longer flickers as it opens or shows another page. It asked
   for its size before its text was measured, then resized in view.
 - A panel sized by a box inside it with an animated size

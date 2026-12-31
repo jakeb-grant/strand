@@ -2212,6 +2212,71 @@ fn the_frame_that_ends_an_exit_keeps_its_blur_region() {
     assert_eq!(h.r.tree().ghost_count(), 0, "unmounted");
 }
 
+/// (example-shells) A compositor blurs behind a box at one strength
+/// however faint the box is, so a box on its way to nothing gives its
+/// blur up in the first frame of the fade, the blur of a box inside it
+/// too, and has it back when the fade is called off. One that only moves,
+/// or fades to something still seen, keeps it.
+#[test]
+fn what_fades_out_gives_its_blur_up_as_it_starts() {
+    use strand_scene::Painter;
+    let faded = |to: f32| pose(vec![(Prop::Opacity, num(to))]);
+    for (case, exit, inside, gives_up) in [
+        ("a fade out", faded(0.0), false, true),
+        (
+            "a fade out, the blur on a box inside",
+            faded(0.0),
+            true,
+            true,
+        ),
+        ("a fade to a trace", faded(0.3), false, false),
+        ("a move", pose(vec![(Prop::Y, num(-12.0))]), false, false),
+    ] {
+        let glass = |on: bool| {
+            if on {
+                vec![
+                    (Prop::Bg, PropValue::Color(hex("#1e1e2e").with_alpha(0.6))),
+                    (Prop::Blur, num(12.0)),
+                ]
+            } else {
+                vec![]
+            }
+        };
+        let mut b = Builder::default();
+        let mut props = vec![
+            (Prop::Width, num(60.0)),
+            (Prop::Height, num(30.0)),
+            (Prop::Open, PropValue::Bool(true)),
+            (Prop::Exit, exit),
+        ];
+        props.extend(glass(!inside));
+        let root = b.node(NodeKind::Panel, None, props);
+        let mut props = vec![(Prop::Width, num(40.0)), (Prop::Height, num(20.0))];
+        props.extend(glass(inside));
+        b.node(NodeKind::Box, Some(root), props);
+        let mut h = Host::new(b.diff, root);
+        h.run();
+        let id = h.surface.as_ref().map(|(id, ..)| *id).unwrap();
+        let open = |h: &mut Host, open: bool| {
+            let mut d = SceneDiff::new();
+            d.set(root, Prop::Open, PropValue::Bool(open));
+            h.apply(d);
+        };
+        let left = usize::from(!gives_up);
+        assert_eq!(h.r.blur_region(id).len(), 1, "{case}: open");
+        open(&mut h, false);
+        for n in 1..=3 {
+            assert!(h.frame(), "{case}: frame {n} of the exit");
+            assert_eq!(h.r.blur_region(id).len(), left, "{case}: frame {n}");
+        }
+        open(&mut h, true);
+        assert!(h.frame(), "{case}: called off");
+        assert_eq!(h.r.blur_region(id).len(), 1, "{case}: called off");
+        h.run();
+        assert_eq!(h.r.blur_region(id).len(), 1, "{case}: open again");
+    }
+}
+
 /// A content-sized panel shrinks after a change that moves nothing (a
 /// row removed at the end, a height set `~ instant`), and after one that
 /// springs, once it settled, all with no other input.

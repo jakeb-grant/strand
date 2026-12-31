@@ -1178,6 +1178,16 @@ impl Animator {
         self.exits.get(&id).copied()
     }
 
+    /// (example-shells) Whether the opacity of `id` is on its way to 0, by
+    /// a prop or a pose: what it draws is leaving, whatever still shows.
+    pub fn fades_out(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| {
+            n.props.iter().any(|(p, m)| {
+                *p == Prop::Opacity && matches!(m.target(), motion::Enc::One([v]) if v <= 0.0)
+            })
+        })
+    }
+
     /// Every exit in flight, with when it started.
     pub fn exit_times(&mut self) -> Vec<(NodeId, Instant)> {
         let exits = &self.exits;
