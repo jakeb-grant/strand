@@ -267,6 +267,63 @@ fn rail_keeps_the_window_in_use_while_a_panel_has_the_keyboard() {
     }
 }
 
+/// The rail's map lists a workspace's windows from left to right as they
+/// are on the screen, then down, however the compositor lists them. niri's
+/// are in its strip's order already, and those out of sight have no place.
+#[test]
+fn rails_map_is_in_the_order_of_the_screen() {
+    let (rt, host, inst) = boot("rail");
+    let window = |id: &str, (x, y): (f64, f64)| {
+        let rect = host.record(
+            "Rect",
+            &[
+                ("x", Value::float(x)),
+                ("y", Value::float(y)),
+                ("width", Value::float(900.0)),
+                ("height", Value::float(500.0)),
+            ],
+        );
+        host.record(
+            "Window",
+            &[
+                ("id", Value::text(id)),
+                ("app_id", Value::text(id)),
+                ("rect", rect),
+            ],
+        )
+    };
+    let windows = vec![
+        window("q", (993.0, 542.0)),
+        window("w", (76.0, 14.0)),
+        window("z", (993.0, 14.0)),
+    ];
+    let all = host.record(
+        "Workspace",
+        &[
+            ("id", Value::int(2)),
+            ("name", Value::text("2")),
+            ("active", Value::Bool(true)),
+            ("focused", Value::Bool(true)),
+            ("occupied", Value::Bool(true)),
+            ("screen", Value::text("DP-1")),
+            ("windows", Value::list(windows)),
+        ],
+    );
+    host.set(&rt, "workspaces.all", Value::list(vec![all]))
+        .unwrap();
+    for (wm, order) in [("Hyprland", ["W", "Z", "Q"]), ("niri", ["Q", "W", "Z"])] {
+        host.set(&rt, "wm.name", Value::text(wm)).unwrap();
+        let u = inst.flush();
+        assert!(u.errors.is_empty(), "{:?}", u.errors);
+        let map = inst.dump(None).unwrap().to_string();
+        let at = order.map(|w| {
+            map.find(&format!("\"{w}\""))
+                .unwrap_or_else(|| panic!("{wm}: no {w} in {map}"))
+        });
+        assert!(at.is_sorted(), "{wm}: {order:?} at {at:?}");
+    }
+}
+
 /// Pocket's poster is numbered, and arranged, by the workspace's own name,
 /// as its bar is. sway and Hyprland list only the workspaces in use, so by
 /// its place in the list workspace 2 was "Workspace 1" once 1 was empty.

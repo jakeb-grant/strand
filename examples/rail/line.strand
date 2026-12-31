@@ -3,17 +3,14 @@
 // a map of its windows. A click goes there, the wheel goes to the next or the previous one,
 // and pointing at a stop shows its windows in the drawer.
 //
-// The map is the screen turned to run down the rail: left is up. Where the
-// compositor says where each window is (Hyprland, sway) they are drawn in
-// proportion. niri's windows scroll out of sight, and only those in sight have a
-// place, so there they are a strip of equal tiles in the order of niri's own, which
+// The map is a strip of equal tiles down the rail, one for each window: from left to
+// right as they are on the screen, and from the top down where they share a column. It
 // scrolls to keep the one in use in sight. A click goes to a window, a middle click
 // closes it.
 
 let stop_h  = 30                 // a stop's number
 let map_w   = 44                 // across the rail
-let map_h   = 132                // a whole screen's width, down it
-let tile_h  = 42                 // a tile where no place is known
+let tile_h  = 42                 // a window's tile, down it
 let tile_gap = 4
 
 // The window in use, by id. On niri no window has the focus while the drawer or the
@@ -49,7 +46,7 @@ component Stop(ws: Workspace, s: Screen, room: float) {
   let shown = here && ws.windows.len > 0
   let lit = drawer.wanted && drawer.page == spaces && drawer.at == s.name && drawer.look == ws.id
   col { id: st; width: 52; align: center; clip: true; radius: 17; corners: squircle; cursor: pointer
-    height: (shown ? stop_h + map_len(ws, s, room) + 4 : ws.occupied || here ? stop_h : 14) ~ theme.glide
+    height: (shown ? stop_h + min(strip_len(ws.windows.len), room) + 4 : ws.occupied || here ? stop_h : 14) ~ theme.glide
     bg: (shown ? raised : raised.alpha(0)) ~ theme.glide
     on click { ws.focus(); drawer.hush = true }
     on change st.hover after 240ms {
@@ -68,61 +65,47 @@ component Stop(ws: Workspace, s: Screen, room: float) {
       // on the line, and lit while pointed at
       box { width: 6; height: 6; radius: full; margin: 4, 0; bg: st.hover ? $accent : theme.ground.mix($fg, 0.34) }
     }
-    if shown { Map ws { s: s; room: room } }
+    if shown { Map ws { room: room } }
   }
 }
 
 // --- the map ----------------------------------------------------------------------
 
-// every window's place is known, and stays so: draw them where they are
-fn placed(ws: Workspace) -> bool { wm.name != "niri" && ws.windows.all(w => w.rect != null) }
+// A workspace's windows in the order of the strip. niri lists them so already, and
+// gives a place only to those in sight.
+fn in_order(ws: Workspace) -> [Window] {
+  wm.name == "niri" ? ws.windows : ws.windows.sort_by(w => (w.rect?.x ?? 0) * 10000 + (w.rect?.y ?? 0))
+}
 fn strip_len(n: int) -> float { n * tile_h + (n - 1) * tile_gap }
-fn map_len(ws: Workspace, s: Screen, room: float) -> float {
-  placed(ws) ? map_h : min(strip_len(ws.windows.len), room)
-}
 
-type Tile { x: float; y: float; w: float; h: float }
-// where window `i` goes in the map: across is the screen's height, down its width
-fn tile_of(ws: Workspace, w: Window, i: int, s: Screen) -> Tile {
-  if_known(placed(ws) ? w.rect : null, s) ?? Tile(x: 0, y: i * (tile_h + tile_gap), w: map_w, h: tile_h)
-}
-fn if_known(r: Rect?, s: Screen) -> Tile? {
-  r == null ? null : Tile(
-    x: clamp((r?.y ?? 0) / s.height * map_w, 0, map_w - 8), y: clamp((r?.x ?? 0) / s.width * map_h, 0, map_h - 8),
-    w: clamp((r?.height ?? 0) / s.height * map_w - 1.5, 6, map_w), h: clamp((r?.width ?? 0) / s.width * map_h - 1.5, 6, map_h))
-}
-
-component Map(ws: Workspace, s: Screen, room: float) {
-  let known = placed(ws)
-  let on = ws.windows.index_of(w => w.id == current)
-  let len = map_len(ws, s, room)
-  let all_len = known ? map_h : strip_len(ws.windows.len)
+component Map(ws: Workspace, room: float) {
+  let wins = in_order(ws)
+  let on = wins.index_of(w => w.id == current)
+  let all_len = strip_len(wins.len)
+  let len = min(all_len, room)
   // the strip moved so that window's tile is in the middle, as far as its ends allow
-  let shift = known ? 0 : clamp((on ?? 0) * (tile_h + tile_gap) + tile_h / 2 - len / 2, 0, max(all_len - len, 0))
-  let lit = ws.windows.filter(w => w.id == current).map(w => tile_of(ws, w, on ?? 0, s)).first
+  let shift = clamp((on ?? 0) * (tile_h + tile_gap) + tile_h / 2 - len / 2, 0, max(all_len - len, 0))
   stack { width: map_w; height: len; clip: true; shrink: 0; enter { opacity: 0 }; exit { opacity: 0 } radius: 13; corners: squircle
     stack { width: map_w; height: all_len; y: -shift ~ theme.glide
-      for w in ws.windows key w.id {
-        TileOf w { known: known; t: tile_of(ws, w, ws.windows.index_of(x => x.id == w.id) ?? 0, s) }
+      for w in wins key w.id {
+        TileOf w { at: (wins.index_of(x => x.id == w.id) ?? 0) * (tile_h + tile_gap) }
       }
-      if lit != null {
-        box { hit: none; radius: 13; corners: squircle; border: 2, $accent; bg: $accent.alpha(0.14)
-          x: (lit?.x ?? 0) ~ theme.glide; y: (lit?.y ?? 0) ~ theme.glide
-          width: (lit?.w ?? 0) ~ theme.glide; height: (lit?.h ?? 0) ~ theme.glide
+      if on != null {
+        box { hit: none; width: map_w; height: tile_h; radius: 13; corners: squircle; border: 2, $accent; bg: $accent.alpha(0.14)
+          y: (on ?? 0) * (tile_h + tile_gap) ~ theme.glide
           enter { opacity: 0 } }
       }
     }
   }
 }
 
-component TileOf(w: Window, t: Tile, known: bool) {
-  let small = min(t.w, t.h)
-  row { id: tl; x: t.x ~ theme.glide; y: t.y ~ theme.glide; width: t.w ~ theme.glide; height: t.h ~ theme.glide
+component TileOf(w: Window, at: float) {
+  row { id: tl; y: at ~ theme.glide; width: map_w; height: tile_h
     radius: 13; corners: squircle; justify: center; align: center; cursor: pointer
-    bg: w.urgent ? $error.alpha(0.35) : tl.hover ? $fg.alpha(0.12) : $fg.alpha(known ? 0.07 : 0)
+    bg: w.urgent ? $error.alpha(0.35) : $fg.alpha(tl.hover ? 0.12 : 0)
     enter { opacity: 0; scale: 0.7 }
     on click { w.focus(); drawer.hush = true }
     on middle { w.close() }
-    if small >= 10 { AppFace w { size: known ? min(small - 4, 20) : 30 } }
+    AppFace w { size: 30 }
   }
 }
