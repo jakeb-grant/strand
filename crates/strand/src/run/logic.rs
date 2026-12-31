@@ -405,6 +405,8 @@ pub fn logic(
     let start = Instant::now();
     // The reduced-motion preference render last heard of.
     let mut reduced_sent = false;
+    // The outputs service's monitor ids as main last heard of them.
+    let mut ids_sent = Vec::new();
     // When the allocator's freed memory goes back to the system: once the
     // process has been quiet a moment ([`trim`]).
     let mut trimmer = Trimmer::default();
@@ -445,7 +447,11 @@ pub fn logic(
         shell.record_diff(&diff);
         shell.record_secret();
         let shaped = structural(&diff);
-        if !diff.is_empty() {
+        // (output-id-order) Main reads the monitors' ids when a diff comes:
+        // ids that changed with nothing to draw send an empty one.
+        let ids = strand_services::outputs::ids();
+        if !diff.is_empty() || ids != ids_sent {
+            ids_sent = ids;
             if let Some(d) = &drawn {
                 d.sent();
             }

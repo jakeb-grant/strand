@@ -2439,7 +2439,8 @@ Interface (main thread; `SurfaceManager<H>` owns the calloop
   name among those shown and the connectors the list gives that
   identity. It is read at each plug and unplug and at each
   `State::poll` (where a list gone empty, the run stopped, renames
-  nothing); a monitor shown whose id that changes (an identical
+  nothing), and logic sends an empty diff when only the list changed,
+  so a poll follows; a monitor shown whose id that changes (an identical
   one plugged in on a port named before its own, one unplugged, the
   list arriving) is unplugged and plugged in again with the new id, as
   one whose description changed is, so `Screen.id` is `Output.id`.
