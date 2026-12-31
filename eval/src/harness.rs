@@ -1637,8 +1637,7 @@ impl Harness {
                 .set_token_overlay(token, &text)
                 .map_err(|e| e.to_string());
         }
-        let first = path.split('.').next().unwrap_or(path);
-        if self.is_service(first) {
+        if self.is_service_path(path) {
             let ty = self.service_path_ty(path)?;
             let prog = &self.inst.vm().prog;
             let v = strand_compiler::vm::json::from_json(&prog.types, &ty, &j)?;
@@ -1697,6 +1696,14 @@ impl Harness {
     /// declares.
     fn is_service(&self, name: &str) -> bool {
         self.service_record(name).is_some()
+    }
+
+    /// Whether `path` is a service's. A config file may have a service's
+    /// name (`tray.strand`): a state of that file which is no field of
+    /// the service is a cell.
+    fn is_service_path(&self, path: &str) -> bool {
+        self.is_service(path.split('.').next().unwrap_or(path))
+            && (self.service_path_ty(path).is_ok() || self.inst.cell_type(path).is_none())
     }
 
     /// The record of service `svc`: the schema's, else (report) the one a
@@ -1989,8 +1996,7 @@ impl Harness {
                 .set_token_overlay(token, text)
                 .map_err(|e| e.to_string());
         }
-        let first = path.split('.').next().unwrap_or(path);
-        if self.is_service(first) {
+        if self.is_service_path(path) {
             return self.set_service(path, text);
         }
         let exported = self.inst.set_text(path, text);

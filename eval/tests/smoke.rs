@@ -1385,6 +1385,40 @@ rest
     assert!(!drawn_last(&t, "five"));
 }
 
+/// A config file named as a service (`tray.strand`): its states seed and
+/// set as cells, and the service's fields beside them still as fields.
+#[test]
+fn a_file_named_as_a_service_keeps_its_states() {
+    let t = go(r##"id = "seed-name"
+screen = { width = 300, scale = 1.0 }
+
+[seed]
+"battery.shown" = "3"
+"battery.percent" = "42"
+
+=== battery.strand
+state shown = 0
+bar Top {
+  height: 30
+  row {
+    if shown == 3 { box { id: seeded; width: 10; height: 10; bg: #ff0000 } }
+    if shown == 4 { box { id: stepped; width: 10; height: 10; bg: #00ff00 } }
+    if battery.percent == 42 { box { id: pct; width: 10; height: 10; bg: #ffff00 } }
+  }
+}
+
+=== steps
+rest
+set battery.shown 4
+rest
+"##);
+    for id in ["seeded", "pct"] {
+        let k = key(&t, id);
+        assert!(row(&t.frames[0], &k).is_some(), "#{id} on the first frame");
+    }
+    assert!(drawn_last(&t, "stepped"), "the set reached the service");
+}
+
 /// (replayfix) A seeded cell of a component inside a popup not open at
 /// boot (the owner's dashboard calendar) waits for the popup's mount,
 /// rather than stopping the run as a cell that does not exist.
