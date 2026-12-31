@@ -2972,7 +2972,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "strand"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "calloop",
@@ -3014,7 +3014,7 @@ dependencies = [
 
 [[package]]
 name = "strand-auth"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "libc",
  "strand-test-support",
@@ -3024,7 +3024,7 @@ dependencies = [
 
 [[package]]
 name = "strand-compiler"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "chrono",
@@ -3048,7 +3048,7 @@ dependencies = [
 
 [[package]]
 name = "strand-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "criterion",
  "foldhash",
@@ -3063,7 +3063,7 @@ dependencies = [
 
 [[package]]
 name = "strand-dev"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "crossbeam-channel",
@@ -3086,7 +3086,7 @@ dependencies = [
 
 [[package]]
 name = "strand-fake-wayland"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustix",
  "tempfile",
@@ -3098,7 +3098,7 @@ dependencies = [
 
 [[package]]
 name = "strand-fuzzy"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "nucleo-matcher",
  "unicode-segmentation",
@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "strand-gpu"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ash",
  "log",
@@ -3121,11 +3121,11 @@ dependencies = [
 
 [[package]]
 name = "strand-icons"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "strand-introspect"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "log",
  "strand-test-support",
@@ -3135,7 +3135,7 @@ dependencies = [
 
 [[package]]
 name = "strand-render"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "criterion",
  "gif",
@@ -3160,7 +3160,7 @@ dependencies = [
 
 [[package]]
 name = "strand-scene"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "log",
  "proptest",
@@ -3171,7 +3171,7 @@ dependencies = [
 
 [[package]]
 name = "strand-services"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "freedesktop-desktop-entry",
@@ -3212,7 +3212,7 @@ dependencies = [
 
 [[package]]
 name = "strand-services-macros"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3221,11 +3221,11 @@ dependencies = [
 
 [[package]]
 name = "strand-services-schema"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "strand-site"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "png",
@@ -3242,7 +3242,7 @@ dependencies = [
 
 [[package]]
 name = "strand-surface"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "calloop",
  "log",
@@ -3269,11 +3269,11 @@ dependencies = [
 
 [[package]]
 name = "strand-test-support"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "strand-text"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "parley",
  "png",
@@ -3285,7 +3285,7 @@ dependencies = [
 
 [[package]]
 name = "strand-theme"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "crc32fast",
@@ -3306,7 +3306,7 @@ dependencies = [
 
 [[package]]
 name = "strand-watch"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "futures-lite",
@@ -3320,7 +3320,7 @@ dependencies = [
 
 [[package]]
 name = "strand-web"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "serde_json",
@@ -3733,7 +3733,7 @@ checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
 
 [[package]]
 name = "tree-sitter-strand"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "cc",
  "tree-sitter",

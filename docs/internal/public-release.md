@@ -137,9 +137,9 @@ Read 2026-12-24. What each read found and what was done about it is in
       installed from the AUR in a fresh Arch container (the recipe is
       `packaging/aur/strand-bin`; `strand` finds its helper in
       `/usr/lib/strand` and the lock gets `/etc/pam.d/strand`)
-- [ ] CI updates it at each release (the `aur` job,
-      `scripts/release/aur.sh`; the secret is set, 2026-12-30). Tick
-      this once the next release's run has pushed it
+- [x] CI updates it at each release (the `aur` job,
+      `scripts/release/aur.sh`; the secret is set, 2026-12-30). Its first
+      push was 0.2.1 (2026-12-30)
 - [x] A release with this work in it: 0.2.0 (2026-12-30), what the
       installer gives by default. 0.1.0 has none of the security fixes
       the changelog lists

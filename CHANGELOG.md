@@ -4,6 +4,32 @@ Newest first. A change that can stop a config from working as it did on
 the release before is listed under **Changed, and may need an edit**.
 The language may still change before 1.0.
 
+## 0.2.2 (2026-12-31)
+
+Fixes colours that flashed or ran ahead during a theme switch, and an
+error overlay cut off on narrow monitors. No config needs an edit.
+
+### Added
+
+- `strand check` offers `true`, `false` or `null` for a misspelling of
+  one (`dark: bool? = ture`).
+
+### Fixed
+
+- A colour with a timed animation (`~ 200ms`), changed by the same click
+  that switches the theme, could flash a colour neither theme has. It
+  now reaches its new colour on time.
+- A `canvas` changes colour together with the box around it when the
+  theme switches. It used to jump to the new colour at once.
+- Saving a change to the theme showed the new colours for one frame
+  before animating to them.
+- The error overlay fits a monitor narrower than 960 px, such as a
+  portrait one. Both ends and the close mark were cut off.
+- A top or bottom panel sized by its content is tall enough for text
+  that wraps. The last lines could be cut off.
+- With several identical monitors, unplugging one could leave the others
+  with their old `Screen.id` until something on screen changed.
+
 ## 0.2.1 (2026-12-30)
 
 Works with niri 26.12, and fixes window previews that stayed empty on
