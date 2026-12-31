@@ -125,8 +125,8 @@ Read 2026-12-24. What each read found and what was done about it is in
 - [x] The new mark on the site, the README, the report pages, the
       picture a shared link shows and a phone's home-screen icon
       (2026-12-28, `scripts/site/brand.sh`)
-- [x] The launch film on the site's home page (2026-12-28,
-      `site/assets/film.mp4`)
+- [x] The launch film on the site's home page (2026-12-28, a new cut
+      2026-12-30, `site/assets/film.mp4`)
 - [x] The new `site/assets/social.png` uploaded in the repository's
       settings, in place of the one from 2026-12-25 (2026-12-30)
 - [x] `CHANGELOG.md`, with breaking language changes called out
