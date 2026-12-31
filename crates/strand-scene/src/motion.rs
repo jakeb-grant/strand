@@ -244,6 +244,12 @@ struct Segment<const N: usize> {
     vel: [f32; N],
     target: [f32; N],
     curve: Curve,
+    /// (theme-colours) How far a timed curve's place was from where its
+    /// new target would have put it when that target last moved under it
+    /// ([`Motion::steer`]), and the share of its time gone by then. It
+    /// fades out over the time left, as `lag·((1 − u)/(1 − u₀))²`.
+    lag: [f32; N],
+    lag_from: f64,
 }
 
 impl<const N: usize> Segment<N> {
@@ -281,10 +287,20 @@ impl<const N: usize> Segment<N> {
                 let u = (t / d).min(1.0);
                 let carry = (t.min(d) * (1.0 - u) * (1.0 - u)) as f32;
                 let dcarry = ((1.0 - u) * (1.0 - 3.0 * u)) as f32;
+                // `lag_from` is below 1: a curve that has ended is not
+                // steered.
+                let left = (1.0 - u) / (1.0 - self.lag_from);
+                let lag = (left * left) as f32;
+                let dlag = (-2.0 * left / ((1.0 - self.lag_from) * d)) as f32;
                 for i in 0..N {
                     let span = self.target[i] - self.from[i];
-                    pos[i] = self.from[i] + span * e + self.vel[i] * carry;
-                    vel[i] = span * de + if p < 1.0 { self.vel[i] * dcarry } else { 0.0 };
+                    pos[i] = self.from[i] + span * e + self.vel[i] * carry + self.lag[i] * lag;
+                    vel[i] = span * de
+                        + if p < 1.0 {
+                            self.vel[i] * dcarry + self.lag[i] * dlag
+                        } else {
+                            0.0
+                        };
                 }
             }
         }
@@ -428,6 +444,8 @@ impl<const N: usize> Motion<N> {
                 vel: [0.0; N],
                 target: value,
                 curve: Curve::Instant,
+                lag: [0.0; N],
+                lag_from: 0.0,
             },
             pending: None,
             eps: eps.map(|e| if e.is_finite() && e > 0.0 { e } else { 1e-3 }),
@@ -459,6 +477,32 @@ impl<const N: usize> Motion<N> {
             curve,
             shift,
         });
+    }
+
+    /// (theme-colours) Its target moved by itself: nothing set the value,
+    /// but what it is worked out from is in motion (a theme's colours, a
+    /// box a percentage is of, a time signal), so this comes every frame.
+    /// A timed curve keeps its clock: it goes on from where it is, closes
+    /// on the target wherever that has got to, and ends on it on time.
+    /// Sent off again each frame, it would never end, and the speed it
+    /// carries over ([`Motion::retarget`]) would add up until it shot past.
+    /// What it draws is an average of where it started and where its target
+    /// has been, for an easing that stays between 0 and 1. A spring chases
+    /// a moving target as it is, and is retargeted along `curve`.
+    pub fn steer(&mut self, target: [f32; N], curve: Curve) {
+        let at = self.last.unwrap_or(self.seg.start).max(self.seg.start);
+        let Curve::Timed { duration, .. } = self.seg.curve else {
+            return self.retarget(target, curve);
+        };
+        if self.pending.is_some() || self.seg.settled(at, &self.eps) {
+            return self.retarget(target, curve);
+        }
+        let here = self.seg.at(at).0;
+        self.seg.target = target.map(|v| if v.is_finite() { v } else { 0.0 });
+        self.seg.lag = [0.0; N];
+        let there = self.seg.at(at).0;
+        self.seg.lag = std::array::from_fn(|i| here[i] - there[i]);
+        self.seg.lag_from = (at - self.seg.start).as_secs_f64() / duration.as_secs_f64().max(1e-6);
     }
 
     /// Like [`Motion::retarget`], starting at `at` rather than at the next
@@ -528,6 +572,8 @@ impl<const N: usize> Motion<N> {
             vel,
             target: p.target,
             curve: p.curve,
+            lag: [0.0; N],
+            lag_from: 0.0,
         };
         if p.curve == Curve::Instant {
             self.seg.from = p.target;
@@ -642,9 +688,12 @@ pub fn color_channels(c: Color) -> [f32; 4] {
 }
 
 /// The colour of [`color_channels`]; alpha is clamped to `0..=1`
-/// (a spring overshooting transparent stays transparent).
+/// (a spring overshooting transparent stays transparent). One
+/// overshooting opaque keeps its colour: the other channels hold the
+/// colour times the alpha it has reached, so they are divided by that,
+/// not by the clamped one, which drew it too bright (theme-colours).
 pub fn channels_color(ch: [f32; 4]) -> Color {
-    let alpha = ch[3].clamp(0.0, 1.0) as f64;
+    let alpha = ch[3] as f64;
     if alpha <= 1e-6 {
         return Color::TRANSPARENT;
     }
@@ -652,7 +701,7 @@ pub fn channels_color(ch: [f32; 4]) -> Color {
         l: ch[0] as f64 / alpha,
         a: ch[1] as f64 / alpha,
         b: ch[2] as f64 / alpha,
-        alpha,
+        alpha: alpha.min(1.0),
     })
 }
 
@@ -1044,6 +1093,102 @@ mod tests {
             t0,
         );
         assert!((r.peek(t0 + ms(100))[0] - 5.0).abs() < 1e-4);
+    }
+
+    /// (theme-colours) A target that moves by itself, a little every
+    /// frame, under a timed curve: the value stays between where it began
+    /// and where the target has been, never turns back, and is on the
+    /// target when its time is up, at any frame rate.
+    #[test]
+    fn a_timed_motion_is_steered_to_a_moving_target() {
+        let curve = Curve::of(&Transition::Duration {
+            duration: ms(120),
+            easing: Easing::STANDARD,
+        });
+        for hz in [24, 60, 144, 240] {
+            let at = |k: u32| ms(1000) + Duration::from_secs(1) * k / hz;
+            let target =
+                |t: Duration| 100.0 + 50.0 * (1.0 - (-(t - ms(1000)).as_secs_f32() / 0.05).exp());
+            let mut m = Motion::<1>::rest([0.0], 0.01);
+            m.sample(at(0));
+            m.retarget([target(at(0))], curve);
+            // It starts one frame before the first that shows it, by at
+            // most START_LEAD.
+            let end = at(1) - START_LEAD.min(at(1) - at(0)) + ms(120);
+            let mut was = 0.0;
+            for k in 1..=hz {
+                let t = at(k);
+                m.steer([target(t)], curve);
+                let x = m.sample_frame(t, Duration::from_secs(1) / hz)[0];
+                assert!(x >= was - 1e-3 && x <= target(t) + 1e-3, "{hz} Hz: {x}");
+                if t >= end {
+                    assert_eq!(x, target(t), "{hz} Hz: on it when its time is up");
+                    break;
+                }
+                // Sampled again for the same frame, sent there again.
+                m.steer([target(t)], curve);
+                assert!((m.peek(t)[0] - x).abs() < 1e-3, "{hz} Hz: the same frame");
+                was = x;
+            }
+        }
+    }
+
+    /// (theme-colours) A target that moves once under a timed curve (an
+    /// inherited colour changes) bends its way: no step in the value, and
+    /// the end at the same moment.
+    #[test]
+    fn a_timed_motion_steered_once_does_not_step() {
+        let curve = Curve::Timed {
+            duration: ms(200),
+            easing: Easing::STANDARD,
+        };
+        let t0 = ms(1000);
+        let mut m = Motion::<1>::rest([0.0], 0.01);
+        m.retarget_at([100.0], curve, t0);
+        let x = m.sample(t0 + ms(80))[0];
+        m.steer([-100.0], curve);
+        assert!((m.peek(t0 + ms(80))[0] - x).abs() < 1e-3);
+        let xs: Vec<f32> = (80..=200).map(|i| m.peek(t0 + ms(i))[0]).collect();
+        for w in xs.windows(2) {
+            assert!((w[1] - w[0]).abs() < 6.0, "{w:?}");
+        }
+        assert_eq!(m.sample(t0 + ms(200)), [-100.0]);
+        assert!(m.is_settled(t0 + ms(200)));
+        // At rest, or on a spring, it is a retarget.
+        for curve in [Curve::Spring(SPATIAL), curve] {
+            let mut a = Motion::<1>::rest([0.0], 0.01);
+            a.sample(t0);
+            let mut b = a.clone();
+            if let Curve::Spring(_) = curve {
+                for m in [&mut a, &mut b] {
+                    m.retarget([10.0], curve);
+                    m.sample(t0 + ms(20));
+                }
+            }
+            a.steer([40.0], curve);
+            b.retarget([40.0], curve);
+            for i in 1..30 {
+                let t = t0 + ms(20 + 8 * i);
+                assert_eq!(a.sample(t), b.sample(t));
+            }
+        }
+    }
+
+    /// (theme-colours) A colour whose spring passes opaque keeps its
+    /// colour: at 1.2 times over it is itself, not brighter.
+    #[test]
+    fn a_colour_past_opaque_keeps_its_colour() {
+        let orange = Color::from_hex("#e69924").unwrap();
+        let ch = color_channels(orange);
+        for over in [1.0, 1.05, 1.2, 1.5] {
+            let c = channels_color(ch.map(|v| v * over));
+            assert_eq!(c.a, 1.0);
+            let (got, want) = (color_channels(c), ch);
+            for i in 0..4 {
+                assert!((got[i] - want[i]).abs() < 1e-4, "{over}: {got:?} {want:?}");
+            }
+        }
+        assert_eq!(channels_color(ch.map(|v| v * -0.1)), Color::TRANSPARENT);
     }
 
     #[test]

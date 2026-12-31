@@ -810,7 +810,7 @@ fn every_mutant_line_names_what_exists() {
         }
         n += 1;
     }
-    assert_eq!(n, 62);
+    assert_eq!(n, 63);
 }
 
 /// (report) The header keys a replay writes: `[seed]` (JSON values),

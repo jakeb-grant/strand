@@ -76,6 +76,10 @@ border-fade-snap.patch  regressions/border-fade-snap.scn continuity:#chip contin
 text-exit-squeeze.patch regressions/text-exit-squeeze.scn contain:#plug contain:#badge expect
 clip-carries-rows.patch regressions/clip-carries-rows.scn vanish
 shrink-keeps-edge.patch regressions/shrink-keeps-edge.scn bystander expect
+# theme-swap-timed-fill.patch: theme-colours' steering turned off (decisions.md
+# theme-colours): a timed fill sent to a colour the theme is moving starts
+# over every frame, gathers speed and shoots past it.
+theme-swap-timed-fill.patch regressions/theme-swap-timed-fill.scn colour:#chosen colour:#was
 # unhold-flip.patch: the same revert as shrink-keeps-edge's (boxes compared
 # in their buffers again), caught by the regression of the case it was
 # found by second: a held centred launcher letting go as a query lays its

@@ -1,0 +1,40 @@
+id     = "theme-swap-timed-fill"
+about  = """Rail's switch from dark to light (docs/internal/decisions.md theme-colours): the
+tile that becomes the chosen one is lit in `$accent` along a curve of its own
+time (`~ 120ms`) by the change that swaps the theme, so the accent moves while
+the tile's fill does. The fill was sent off again toward it every frame with
+the speed it had, never got there in its time, and shot past: opaque and half
+as bright again, a yellow neither theme has. It now keeps its clock and closes
+on the accent as that moves (`colour`: a colour on its way shows none that
+neither end has; `continuity`: `steer`). A canvas beside the bar's own fill is
+painted in the same colour, which the change also picks, and they stay one
+colour (the reference; strand-render tests/theme_colours.rs)."""
+screen = { width = 240, scale = 1.0 }
+hz     = 60
+
+=== shell.strand
+state dark = true
+let scheme: Palette = dark ? import("catppuccin:mocha") : import("catppuccin:latte")
+use palette scheme
+let ground = dark ? $surface_low : $surface_high.mix(#5f6b73, 0.09)
+bar Top {
+  height: 40
+  bg: ground
+  row { height: 40; gap: 16; align: center; pad: 0, 12
+    box { id: was; width: 48; height: 24; radius: 6
+          bg: dark ? $accent : $fg.alpha(0) ~ 120ms }
+    box { id: chosen; width: 48; height: 24; radius: 6
+          bg: dark ? $fg.alpha(0) : $accent ~ 120ms }
+    canvas { id: nook; width: 24; height: 40
+             draw: (c) => { c.rect(0, 0, 24, 40); c.fill(ground) } }
+  }
+}
+
+=== steps
+rest
+mark light
+set dark false
+rest
+mark dark
+set dark true
+rest

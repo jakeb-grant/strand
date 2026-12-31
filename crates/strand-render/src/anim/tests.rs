@@ -138,7 +138,12 @@ fn shader_uniforms_spring_between_values_of_one_shape() {
     assert_eq!(decode(Prop::Uniforms, &et), to, "round trip");
     let t0 = Duration::from_millis(1000);
     let mut m = PropMotion::rest(Prop::Uniforms, &ef, Some(t0), 1.0);
-    assert!(m.retarget(&et, Curve::Spring(strand_scene::motion::SPATIAL), Some(t0)));
+    assert!(m.retarget(
+        &et,
+        Curve::Spring(strand_scene::motion::SPATIAL),
+        Some(t0),
+        true
+    ));
     let mid = decode(
         Prop::Uniforms,
         &m.value(t0 + Duration::from_millis(60), true, START_LEAD),
@@ -158,7 +163,12 @@ fn shader_uniforms_spring_between_values_of_one_shape() {
     // Another name, or a value that cannot spring: it snaps.
     let renamed = PropValue::Uniforms(vec![("u_other".into(), PropValue::Number(1.0))]);
     let er = encode(Prop::Uniforms, Some(&renamed), Color::WHITE, b).unwrap();
-    assert!(!m.retarget(&er, Curve::Spring(strand_scene::motion::SPATIAL), Some(t0)));
+    assert!(!m.retarget(
+        &er,
+        Curve::Spring(strand_scene::motion::SPATIAL),
+        Some(t0),
+        true
+    ));
     let timed = PropValue::Uniforms(vec![(
         "u_d".into(),
         PropValue::Duration(Duration::from_secs(1)),

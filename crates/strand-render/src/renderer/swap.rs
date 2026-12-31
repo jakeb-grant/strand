@@ -241,6 +241,15 @@ pub(super) struct Plan {
     curve: Curve,
 }
 
+impl Plan {
+    /// (theme-colours) Whether the theme's colours move, each by its own
+    /// spring or all under a crossfade: not for a table that snaps, or one
+    /// that brings no new colour.
+    pub(super) fn moves(&self) -> bool {
+        !self.snap && (self.all || !self.roots.is_empty())
+    }
+}
+
 /// How a frame of a surface shows a crossfade.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(super) enum FadeFrame {

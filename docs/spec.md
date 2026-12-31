@@ -1737,7 +1737,10 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
 - **Every visual prop springs.** When a prop's value changes, the node
   animates to it. Movement and size use `$motion.spatial`; colour and
   opacity use `$motion.effects`. A spring retargeted mid-flight keeps
-  its velocity.
+  its velocity. A timed animation whose target moves by itself (a
+  theme's colour mid-swap, a percentage of a box that is springing)
+  keeps its own time: it closes on the target as that moves, and is on
+  it when the time is up (decisions.md theme-colours).
 - **`~` overrides the transition** for one prop:
   `width: 24 ~ $motion.bouncy`, `~ 200ms`, `~ instant`,
   `~ ease(out_back, 300ms)`, `~ bezier(0.05, 0.9, 0.1, 1.05)`. In a
@@ -2913,6 +2916,11 @@ Writing the value a theme reads, a portal change, a new wallpaper,
 1. Dependent tokens re-resolve.
 2. Only the palette roots spring, in OKLab; every derived token is
    re-evaluated from them each frame, so it stays exact mid-animation.
+   A colour prop the same change also gives another expression
+   (`bg: dark ? $a : $b`) springs from what was on screen to it as it
+   moves; so do the solid paints of a `canvas` that draws the same
+   shapes with other colours. A `canvas` that changes with no theme
+   change shows what it draws at once (decisions.md theme-colours).
 3. **Contrast guard.** Text lightness is solved to keep the declared
    text/background pairs at 3:1 or better throughout. Where a light↔dark
    swap makes that impossible, the surface snapshots its old frame once

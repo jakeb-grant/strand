@@ -1263,7 +1263,7 @@ impl<'a> Flattener<'a> {
             && node.kind == NodeKind::Canvas
             && let Some(PropValue::DrawList(ops)) = get(Prop::Draw)
         {
-            let themed = |v: &PropValue| scope.resolve(v).and_then(|v| paint_of(Some(&v)));
+            let themed = |v: &PropValue| super::themed_paint(&scope, v);
             // Its texts: one request each (parts 1..), drawn once shaped.
             let shaped: &[Shaped] = self.layouts.get(&node.id).map_or(&[], Vec::as_slice);
             let scale = self.scale;

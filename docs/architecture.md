@@ -1061,6 +1061,10 @@ is being saved, so the idle-wakeup windows hold.
   never before the previous sample), so one frame's changes start
   together (decisions.md launcher-flip-pass); a retarget *keeps its
   velocity*; `peek`, `velocity`, `is_settled` and `probe` start nothing.
+  `steer` is for a target that moves by itself, frame after frame, with
+  nothing set: a `Timed` curve keeps its clock, starts from its place at
+  its last sample and ends on the target on time; any other curve
+  retargets (decisions.md theme-colours).
   A spring is settled once each channel's amplitude is within its
   tolerance, and stays settled, independent of frame rate (decisions.md
   roll-rate). Everything is a pure function of the timestamps sampled,
@@ -1189,7 +1193,13 @@ is being saved, so the idle-wakeup windows hold.
   pass that starts the step included; a wheel step or snap of a `scroll`
   or `list` takes the one in scope at that node, never the step's
   (`Renderer::scroll_curve`; decisions.md glide-curve). A target changed by tokens or inheritance snaps at rest and
-  steers a motion in flight.
+  steers a motion in flight (`Motion::steer`). A `canvas`'s `draw`
+  changes at once, but in a diff whose `SetTokens` springs its solid
+  paints move as a `bg` does, call by call (`PropMotion::Paints`), while
+  its shapes are the new list's; one the new list names by the same
+  tokens has no motion and is the token's colour in every frame. A prop springs from what it showed
+  before the diff, whichever of the prop and the table (`SetTokens`, a
+  scope's `Tokens`) the diff has first (`apply.rs`, `Recolour`).
 
   `enter` plays for a node created on a shown surface or in the diff that
   opens it. `Remove` of a node with a pose makes its subtree a ghost

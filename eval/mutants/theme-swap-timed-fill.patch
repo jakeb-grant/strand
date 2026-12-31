@@ -1,0 +1,16 @@
+--- a/crates/strand-render/src/anim/motion.rs
++++ b/crates/strand-render/src/anim/motion.rs
+@@ -507,11 +507,8 @@
+         set: bool,
+     ) -> bool {
+         fn go<const N: usize>(m: &mut Motion<N>, to: [f32; N], curve: Curve, set: bool) {
+-            if set {
+-                m.retarget(to, curve);
+-            } else {
+-                m.steer(to, curve);
+-            }
++            let _ = set;
++            m.retarget(to, curve);
+         }
+         match (self, e) {
+             (PropMotion::One(m), Enc::One(v)) => go(m, *v, curve, set),

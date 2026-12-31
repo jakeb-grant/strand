@@ -5562,6 +5562,56 @@ fn continuity_passes_a_spring_retargeted_mid_flight() {
     }
 }
 
+/// (theme-colours) A timed way whose target moves every frame with no
+/// change started, as the renderer steers it (`steers`), or drawn where
+/// the curve to the new target alone would put it: ahead of a value that
+/// goes on from where it was. The check follows the first and fails the
+/// second, so it holds such a way and does not just let it go.
+#[test]
+fn continuity_follows_a_timed_way_to_a_moving_target() {
+    let sc = scenario("");
+    let curve = Curve::Timed {
+        duration: Duration::from_millis(200),
+        easing: strand_scene::Easing::STANDARD,
+    };
+    let period = Duration::from_nanos(16_666_667);
+    for steers in [true, false] {
+        let mut m = Motion::rest([0.0], 0.002).sampled_at(Some(tick(0)));
+        let mut t = shape(20, |_| vec![row("pill", [10.0, 8.0, 40.0, 12.0])]);
+        for (k, f) in t.frames.iter_mut().enumerate().skip(1) {
+            let to = [100.0 + 40.0 * (k as f32 / 4.0).min(4.0)];
+            if k == 1 {
+                m.retarget(to, curve);
+            } else if m.is_settled(tick(k as u32 - 1)) {
+                break;
+            } else {
+                m.steer(to, curve);
+            }
+            let pre = m.view();
+            let mut v = m.sample_frame(tick(k as u32), period);
+            if !steers {
+                let p = (k as f32 * 16.666_667 / 200.0).min(1.0);
+                v = [to[0] * strand_scene::motion::ease(strand_scene::Easing::STANDARD, p)];
+            }
+            f.period.insert(1, period.as_nanos() as u64);
+            f.sp = vec![sample_rec("pill", "x", &pre, v)];
+            if !m.is_settled(tick(k as u32)) {
+                f.wants = vec![1];
+            }
+        }
+        assert!(t.frames.iter().filter(|f| !f.sp.is_empty()).count() > 10);
+        t.seal();
+        let r = check(&sc, &t);
+        let want = if steers { Status::Pass } else { Status::Fail };
+        assert_eq!(
+            status(&r, CheckId::Continuity),
+            want,
+            "steers {steers}: {}",
+            show(&r, &t)
+        );
+    }
+}
+
 /// design.md: "Retargeting mid-flight keeps velocity, so interrupted
 /// animations never jolt".
 #[test]
@@ -6329,6 +6379,7 @@ fn a_way_rests_when_the_products_spring_does() {
         target: vec![0.0],
         curve: CurveRec::Spring { k: 25.0, z: 0.3 },
         eps: vec![0.05],
+        lag: None,
     };
     // ω₀ = 5: 0.4 px/s is 0.08 of amplitude, past eps (the old rule's
     // |v| <= 0.5 called it at rest); 0.2 px/s is 0.04, within it.

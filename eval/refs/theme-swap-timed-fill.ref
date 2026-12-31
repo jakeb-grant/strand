@@ -1,0 +1,169 @@
+# strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
+ref "theme-swap-timed-fill"
+verdict good
+note "new scenario: a timed fill and a canvas in a theme swap go from one theme's colour to the other's with nothing between that neither has (decisions.md theme-colours)"
+date 2026-12-31
+rev "b4a4ae25+changes"
+approver "claude"
+scenario 0d95c2fe1ab5440f
+seal 7ddc1bcc6206d82b
+S1 0 - "bar Top"
+N0 "chosen|shell.strand:11:5|[Mock | DP-1]#1" "box#chosen"
+N1 "nook|shell.strand:13:5|[Mock | DP-1]#0" "canvas#nook"
+N2 "was|shell.strand:9:5|[Mock | DP-1]#0" "box#was"
+N3 "|shell.strand:5:1|[Mock | DP-1]#0" "bar@shell.strand:5"
+N4 "|shell.strand:8:3|[Mock | DP-1]#0" "row@shell.strand:8"
+k0 p1
+s1 z=240,40
+n0 x=76 y=8 w=48 h=24 ord=3 bg=cdd6f400
+n1 x=140 y=0 w=24 h=40 ord=4 bg=181825ff
+n2 x=12 y=8 w=48 h=24 ord=2 bg=cba6f7ff
+n3 x=0 y=0 w=240 h=40 bg=181825ff
+n4 x=0 y=0 w=240 h=40 ord=1
+k1
+n0 bg=c099f74f
+n1 bg=20212eff
+n2 bg=cba6f7b0
+n3 bg=20212eff
+k2
+n0 bg=b589f6a7
+n1 bg=323341ff
+n2 bg=cba6f758
+n3 bg=323341ff
+k3
+n0 bg=ab7cf5d0
+n1 bg=474958ff
+n2 bg=cba6f72f
+n3 bg=474958ff
+k4
+n0 bg=a26df4e8
+n1 bg=5e6070ff
+n2 bg=cba6f717
+n3 bg=5e6070ff
+k5
+n0 bg=985df2f5
+n1 bg=727684ff
+n2 bg=cba6f70a
+n3 bg=727684ff
+k6
+n0 bg=914df1fc
+n1 bg=848896ff
+n2 bg=cba6f703
+n3 bg=848896ff
+k7
+n0 bg=8b42f0ff
+n1 bg=9296a3ff
+n2 bg=cba6f700
+n3 bg=9296a3ff
+k8
+n0 bg=8a3eefff
+n1 bg=9ca1aeff
+n2 bg=00000000
+n3 bg=9ca1aeff
+k9
+n0 bg=893cefff
+n1 bg=a4a8b5ff
+n2 bg=4e516b00
+n3 bg=a4a8b5ff
+k10
+n0 bg=893befff
+n1 bg=a9aebaff
+n2 bg=4d506a00
+n3 bg=a9aebaff
+k11
+n0 bg=883aefff
+n1 bg=adb1bdff
+n3 bg=adb1bdff
+k12
+n0 bg=8839efff
+n1 bg=afb4c0ff
+n2 bg=4c4f6900
+n3 bg=afb4c0ff
+k13
+n1 bg=b1b5c1ff
+n3 bg=b1b5c1ff
+k14
+n1 bg=b2b6c2ff
+n3 bg=b2b6c2ff
+k15
+n1 bg=b2b7c3ff
+n3 bg=b2b7c3ff
+k16
+n1 bg=b3b7c3ff
+n3 bg=b3b7c3ff
+k17
+n1 bg=b3b8c4ff
+n3 bg=b3b8c4ff
+k18
+n0 bg=8839efb0
+n1 bg=b6bac5ff
+n2 bg=914ef14f
+n3 bg=b6bac5ff
+k19
+n0 bg=8839ef58
+n1 bg=b2b6c0ff
+n2 bg=9b61f3a7
+n3 bg=b2b6c0ff
+k20
+n0 bg=8839ef2f
+n1 bg=a2a5afff
+n2 bg=a470f4d0
+n3 bg=a2a5afff
+k21
+n0 bg=8839ef17
+n1 bg=8a8c97ff
+n2 bg=ad7ff5e8
+n3 bg=8a8c97ff
+k22
+n0 bg=8839ef0a
+n1 bg=70717dff
+n2 bg=b78df6f5
+n3 bg=70717dff
+k23
+n0 bg=8839ef03
+n1 bg=585966ff
+n2 bg=c099f7fc
+n3 bg=585966ff
+k24
+n0 bg=8839ef00
+n1 bg=454653ff
+n2 bg=c7a1f7ff
+n3 bg=454653ff
+k25
+n0 bg=00000000
+n1 bg=373844ff
+n2 bg=c9a3f7ff
+n3 bg=373844ff
+k26
+n0 bg=cbd3f100
+n1 bg=2d2d3aff
+n2 bg=caa4f7ff
+n3 bg=2d2d3aff
+k27
+n0 bg=ccd5f300
+n1 bg=252633ff
+n2 bg=caa5f7ff
+n3 bg=252633ff
+k28
+n1 bg=21212eff
+n2 bg=cba5f7ff
+n3 bg=21212eff
+k29
+n0 bg=cdd6f400
+n1 bg=1d1e2bff
+n2 bg=cba6f7ff
+n3 bg=1d1e2bff
+k30
+n1 bg=1b1c29ff
+n3 bg=1b1c29ff
+k31
+n1 bg=1a1a27ff
+n3 bg=1a1a27ff
+k32
+n1 bg=191926ff
+n3 bg=191926ff
+k33
+k34
+n1 bg=181825ff
+n3 bg=181825ff
+k35

@@ -16,8 +16,13 @@
 //!   ([`Animator::touch_size`]; see `Renderer`'s layout step).
 //!
 //! A target that changes for any other reason (a token swap, an inherited
-//! colour) snaps at rest and steers a motion in flight. Paint at time zero
-//! (a host with no clock), and `reduced_motion`, snap everything.
+//! colour) snaps at rest and steers a motion in flight: a timed one ends on
+//! it on time ([`strand_scene::Motion::steer`]). Paint at time zero (a host
+//! with no clock), and `reduced_motion`, snap everything.
+//!
+//! (theme-colours) A `canvas`'s drawing changes as logic records it, but
+//! for the colours a theme swap changes in it: they spring as a box's
+//! `bg` does (`Renderer::apply` touches [`Prop::Draw`] then).
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -42,7 +47,7 @@ mod stagger;
 pub(crate) use morph::MorphBox;
 use morph::Start;
 pub(crate) use motion::Extents;
-use motion::{PropMotion, decode, encode, glow_color};
+use motion::{Enc, PropMotion, decode, encode, glow_color};
 pub use pages::PageSwap;
 pub(crate) use pages::slide as page_slide;
 use pose::has_enter;
@@ -128,7 +133,9 @@ fn eps(p: Prop) -> f32 {
         Prop::Opacity => 0.002,
         Prop::Scale => 0.0005,
         Prop::Rotate => 0.05,
-        Prop::Bg | Prop::Color | Prop::Track | Prop::Fill | Prop::Uniforms => COLOUR_EPS,
+        Prop::Bg | Prop::Color | Prop::Track | Prop::Fill | Prop::Uniforms | Prop::Draw => {
+            COLOUR_EPS
+        }
         Prop::Value => 0.0005,
         _ => 0.05,
     }
@@ -1767,19 +1774,27 @@ impl Animator {
         let unset_bg =
             crate::flatten::default_fill(node.kind, node.parent.is_none(), scope, text_color)
                 .map(PropValue::Color);
+        let drawing_of = |ops: &[strand_scene::canvas::DrawOp], left: bool| {
+            Enc::paints(ops, |v| crate::flatten::themed_paint(scope, v), left)
+        };
         let encode = |p: Prop, v: Option<&PropValue>, inh: Color, boxes: Extents| {
             let v = match v {
                 None | Some(PropValue::Unset) if p == Prop::Bg => unset_bg.as_ref(),
                 v => v,
             };
-            encode(p, v, inh, boxes)
+            match v {
+                Some(PropValue::DrawList(ops)) => Some(drawing_of(ops, false)),
+                v => encode(p, v, inh, boxes),
+            }
         };
         // (review) A ranged widget's `value` is in its range's units, so
         // it settles within its tolerance of that range's span, as a
         // value of 0 to 1 did: a meter of bytes no longer springs until
         // within 0.0005 of a byte.
         let value_scale = value_scale(node, props, self.ranges.get(&id));
-        for p in ANIMATED {
+        let drawing = na.props.iter().any(|(p, _)| *p == Prop::Draw)
+            || touched.iter().any(|(p, _)| *p == Prop::Draw);
+        for p in ANIMATED.into_iter().chain(drawing.then_some(Prop::Draw)) {
             let inh = if p == Prop::Glow { glow_inh } else { inh };
             let k = if p == Prop::Value { value_scale } else { 1.0 };
             let own = props.iter().position(|(q, _)| *q == p);
@@ -1792,19 +1807,31 @@ impl Animator {
                 continue;
             };
             let slot = na.props.iter().position(|(q, _)| *q == p);
-            let touch = touched.iter().find(|(q, _)| *q == p);
+            let touch = touched
+                .iter()
+                .find(|(q, _)| *q == p)
+                .map(|(_, old)| match old {
+                    Some(PropValue::DrawList(ops)) => Some(drawing_of(ops, true)),
+                    old => encode(p, old.as_ref(), inh, boxes),
+                });
             let transition = node
                 .props
                 .iter()
                 .find(|e| e.prop == p)
                 .map_or(Transition::Default, |e| e.transition.clone());
-            let curve = Curve::of(&scope.transition(&transition, p));
+            // A drawing's colours move as a box's.
+            let class = if p == Prop::Draw { Prop::Bg } else { p };
+            let curve = Curve::of(&scope.transition(&transition, class));
             match slot {
                 Some(i) => {
                     let m = &mut na.props[i].1;
+                    if let (Prop::Draw, Some(Some(old))) = (p, &touch) {
+                        m.leave(old, last);
+                    }
                     if m.target() != target {
-                        let springs = respring || touch.is_some() || !m.settled(at);
-                        if !(springs && m.retarget(&target, curve, last)) {
+                        let set = respring || touch.is_some();
+                        let springs = set || !m.settled(at);
+                        if !(springs && m.retarget(&target, curve, last, set)) {
                             *m = PropMotion::rest(p, &target, last, k);
                         }
                     }
@@ -1814,8 +1841,8 @@ impl Animator {
                     // replaced, or (an exit) the node's own value.
                     let from = if let Some((_, v)) = enter_pose.iter().find(|(q, _)| *q == p) {
                         Some(encode(p, Some(v), inh, boxes))
-                    } else if let Some((_, old)) = touch {
-                        Some(encode(p, old.as_ref(), inh, boxes))
+                    } else if let Some(old) = touch {
+                        Some(old)
                     } else if in_exit.is_some() || respring {
                         Some(encode(p, own_v.as_ref(), inh, boxes))
                     } else {
@@ -1825,7 +1852,7 @@ impl Animator {
                         && from != target
                     {
                         let mut m = PropMotion::rest(p, &from, last, k);
-                        if !m.retarget(&target, curve, last) {
+                        if !m.retarget(&target, curve, last, true) {
                             continue;
                         }
                         na.props.push((p, m));

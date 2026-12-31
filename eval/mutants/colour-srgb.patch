@@ -9,7 +9,7 @@
  use crate::protocol::{Easing, Transition};
  
  /// A damped spring: `spring(stiffness, damping)` with unit mass, so the
-@@ -631,29 +631,23 @@
+@@ -677,14 +677,8 @@
  /// A colour as springs move it: premultiplied OKLab plus alpha, so a fade
  /// to transparent keeps its hue (as [`Color::lerp_oklab`]).
  pub fn color_channels(c: Color) -> [f32; 4] {
@@ -26,10 +26,12 @@
  }
  
  /// The colour of [`color_channels`]; alpha is clamped to `0..=1`
- /// (a spring overshooting transparent stays transparent).
+@@ -693,16 +687,16 @@
+ /// colour times the alpha it has reached, so they are divided by that,
+ /// not by the clamped one, which drew it too bright (theme-colours).
  pub fn channels_color(ch: [f32; 4]) -> Color {
--    let alpha = ch[3].clamp(0.0, 1.0) as f64;
-+    let alpha = ch[3].clamp(0.0, 1.0);
+-    let alpha = ch[3] as f64;
++    let alpha = ch[3];
      if alpha <= 1e-6 {
          return Color::TRANSPARENT;
      }
@@ -37,13 +39,13 @@
 -        l: ch[0] as f64 / alpha,
 -        a: ch[1] as f64 / alpha,
 -        b: ch[2] as f64 / alpha,
--        alpha,
+-        alpha: alpha.min(1.0),
 -    })
 +    Color {
 +        r: ch[0] / alpha,
 +        g: ch[1] / alpha,
 +        b: ch[2] / alpha,
-+        a: alpha,
++        a: alpha.min(1.0),
 +    }
  }
  

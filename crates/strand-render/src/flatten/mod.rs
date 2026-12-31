@@ -1092,5 +1092,11 @@ pub fn scope_tables(tree: &SceneTree, id: NodeId) -> Vec<&TokenTable> {
     chain
 }
 
+/// (theme-colours) What a paint that names tokens (a drawing's) is in
+/// `scope`.
+pub(crate) fn themed_paint(scope: &TokenScope<'_>, v: &PropValue) -> Option<Paint> {
+    scope.resolve(v).and_then(|v| paint::paint_of(Some(&v)))
+}
+
 #[cfg(test)]
 mod tests;

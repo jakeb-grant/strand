@@ -2,12 +2,36 @@
 
 use strand_scene::time::Instant;
 
+use std::collections::HashMap;
+
 use strand_scene::{NodeId, NodeKind, Prop, PropValue, SceneDiff, SceneOp, TokenScope};
 
 use super::{MAX_GHOSTS_PER_PARENT, Renderer};
 use crate::anim::{ExitKind, exit_pose, is_pose};
-use crate::flatten::scope_tables;
+use crate::canvas;
+use crate::flatten::{scope_tables, themed_paint};
 use crate::tree::SceneError;
+
+/// (theme-colours) What a diff that changes a token table does to the
+/// props it changes too.
+#[derive(Default)]
+pub(super) struct Recolour {
+    /// What the springing props the diff sets were before it. A table (the
+    /// theme's, or a `set { }` scope's) can come before the props that
+    /// read it: a save's comes first, a tick's scope whenever its binding
+    /// ran. Read then, the old value would show the new colour for a frame.
+    before: HashMap<(NodeId, Prop), Option<PropValue>>,
+    /// The diff moves the theme's colours: the colours it changes in a
+    /// drawing move with them.
+    moves: bool,
+}
+
+impl Recolour {
+    /// Whether a change to `prop` of a `kind` springs in this diff.
+    fn springs(&self, kind: NodeKind, prop: Prop) -> bool {
+        crate::anim::springs(kind, prop) || (prop == Prop::Draw && self.moves)
+    }
+}
 
 /// Layout lengths that snap to a new value while the boxes they move
 /// glide there (design.md, snap rules); `width`, `height` and `size`
@@ -156,6 +180,7 @@ impl Renderer {
             .collect();
         // A theme swap is planned against the table and frames on screen.
         let swap = self.plan_swap(&diff);
+        let recolour = self.recolour(&diff, swap.as_ref().is_some_and(super::swap::Plan::moves));
         let mut watched = Vec::new();
         // Nodes whose `set { }` scopes may be new to a swap in flight.
         let mut scoped = Vec::new();
@@ -225,7 +250,7 @@ impl Renderer {
                 _ => false,
             };
             let shapes = shapes && !stays;
-            let result = if self.animate_op(&op) {
+            let result = if self.animate_op(&op, &recolour) {
                 Ok(())
             } else {
                 self.tree.apply_op(op)
@@ -342,7 +367,7 @@ impl Renderer {
     /// ghost (returns true: the removal is done), and structural changes
     /// glide their siblings. Nothing animates on a surface not shown
     /// with a clock, or under `reduced_motion`.
-    pub(super) fn animate_op(&mut self, op: &SceneOp) -> bool {
+    pub(super) fn animate_op(&mut self, op: &SceneOp, recolour: &Recolour) -> bool {
         let reduced = self.anim.reduced();
         match op {
             // A row a list's window mounts (`window: true`) comes into
@@ -478,7 +503,9 @@ impl Renderer {
                 self.flip(old);
                 self.flip(*parent);
             }
-            SceneOp::SetProp { id, prop, .. } => {
+            SceneOp::SetProp {
+                id, prop, value, ..
+            } => {
                 if !self.tree.contains_live(*id) {
                     return false;
                 }
@@ -488,15 +515,11 @@ impl Renderer {
                 let root = self.tree.root_of(*id);
                 let animates = !reduced && self.shown(root) && !self.lists.still.contains(id);
                 let kind = self.tree.get(*id).map(|n| n.kind);
-                if animates && kind.is_some_and(|k| crate::anim::springs(k, *prop)) {
-                    let tables = scope_tables(&self.tree, *id);
-                    let scope = TokenScope::new(&tables);
-                    let old = self
-                        .tree
-                        .get(*id)
-                        .and_then(|n| n.get(*prop))
-                        .and_then(|v| scope.resolve(v))
-                        .map(std::borrow::Cow::into_owned);
+                if animates && kind.is_some_and(|k| recolour.springs(k, *prop)) {
+                    let old = match recolour.before.get(&(*id, *prop)) {
+                        Some(old) => old.clone(),
+                        None => self.shown_value(*id, *prop, value),
+                    };
                     self.anim.touch(*id, *prop, old);
                 }
                 if animates && crate::anim::is_size(*prop) {
@@ -516,6 +539,68 @@ impl Renderer {
             }
         }
         false
+    }
+
+    /// (theme-colours) What `diff`, not applied yet, does to colours
+    /// ([`Recolour`]); `moves`: it springs the theme's.
+    fn recolour(&self, diff: &SceneDiff, moves: bool) -> Recolour {
+        let mut out = Recolour {
+            moves,
+            ..Recolour::default()
+        };
+        let table = |op: &SceneOp| {
+            matches!(
+                op,
+                SceneOp::SetTokens { .. }
+                    | SceneOp::SetProp {
+                        prop: Prop::Tokens,
+                        ..
+                    }
+            )
+        };
+        if self.anim.reduced() || !diff.ops.iter().any(table) {
+            return out;
+        }
+        for op in &diff.ops {
+            if let SceneOp::SetProp {
+                id, prop, value, ..
+            } = op
+                && self.tree.contains_live(*id)
+                && let Some(kind) = self.tree.get(*id).map(|n| n.kind)
+                && out.springs(kind, *prop)
+            {
+                out.before
+                    .insert((*id, *prop), self.shown_value(*id, *prop, value));
+            }
+        }
+        out
+    }
+
+    /// (theme-colours) `prop` of `id` as it is shown, its tokens resolved,
+    /// before `next` takes its place. In a drawing, a paint `next` names by
+    /// the same tokens stays named: it does not change, the tokens do.
+    fn shown_value(&self, id: NodeId, prop: Prop, next: &PropValue) -> Option<PropValue> {
+        let v = self.tree.get(id).and_then(|n| n.get(prop))?;
+        let tables = scope_tables(&self.tree, id);
+        let scope = TokenScope::new(&tables);
+        match v {
+            PropValue::DrawList(ops) => {
+                let next = match next {
+                    PropValue::DrawList(next) => &next[..],
+                    _ => &[],
+                };
+                let left = ops.iter().enumerate().map(|(i, op)| {
+                    let name = canvas::named(op);
+                    if name.is_some() && name == next.get(i).and_then(canvas::named) {
+                        op.clone()
+                    } else {
+                        canvas::resolved(op, |v| themed_paint(&scope, v))
+                    }
+                });
+                Some(PropValue::DrawList(left.collect()))
+            }
+            v => scope.resolve(v).map(std::borrow::Cow::into_owned),
+        }
     }
 
     /// (lock-int) The outermost nodes with an exit pose strictly under

@@ -75,6 +75,32 @@ pub(crate) const MAX_TEXTS: usize = 254;
 pub(crate) type CanvasText<'a> =
     dyn FnMut(usize, &str, f64, f64) -> Option<(Item, kurbo::Rect)> + 'a;
 
+/// (theme-colours) The paint an op names tokens for.
+pub(crate) fn named(op: &DrawOp) -> Option<&PropValue> {
+    match op {
+        DrawOp::FillThemed(v)
+        | DrawOp::FillThemedEvenOdd(v)
+        | DrawOp::StrokeThemed { paint: v, .. } => Some(v),
+        _ => None,
+    }
+}
+
+/// (theme-colours) `op` with the paint it names resolved by `themed`, so
+/// its colour can spring; one that does not resolve stays as it is and
+/// draws nothing.
+pub(crate) fn resolved(op: &DrawOp, themed: impl Fn(&PropValue) -> Option<Paint>) -> DrawOp {
+    let plain = match op {
+        DrawOp::FillThemed(v) => themed(v).map(DrawOp::Fill),
+        DrawOp::FillThemedEvenOdd(v) => themed(v).map(DrawOp::FillEvenOdd),
+        DrawOp::StrokeThemed { paint, width } => themed(paint).map(|paint| DrawOp::Stroke {
+            paint,
+            width: *width,
+        }),
+        _ => None,
+    };
+    plain.unwrap_or_else(|| op.clone())
+}
+
 /// The items drawing `ops` in `frame` (the box, physical pixels) at
 /// `scale`, each with the physical rectangle it can touch; inside a clip
 /// to the box when there is anything to draw.

@@ -1,8 +1,10 @@
 //! One prop's motion: its value encoded as channels a spring moves, and
 //! the spring itself.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use strand_scene::canvas::DrawOp;
 use strand_scene::motion::{channels_color, color_channels};
 use strand_scene::{Border, Color, Corners, Curve, Length, Motion, Paint, Prop, PropValue, Shadow};
 
@@ -16,6 +18,60 @@ pub(super) enum Enc {
     Shadows(Vec<[f32; 8]>),
     /// (M4) A `shader` node's `uniforms:`.
     Uniforms(Uniforms),
+    /// (theme-colours) A `canvas`'s draw list, its paints resolved, and
+    /// the colour of each solid one; `None` for one that is what `ops` has
+    /// and nothing else.
+    Paints(Arc<[DrawOp]>, Vec<Option<[f32; 4]>>),
+}
+
+impl Enc {
+    /// (theme-colours) The draw list `ops`, its paints resolved by
+    /// `themed`. `left`: it is the list a change left behind, in which a
+    /// paint still naming tokens is one the new list names alike
+    /// (`Renderer::shown_value`): it has no colour to leave, and is the
+    /// token's in every frame, as a box's of an unchanged `bg` is.
+    pub(super) fn paints(
+        ops: &[DrawOp],
+        themed: impl Fn(&PropValue) -> Option<Paint>,
+        left: bool,
+    ) -> Enc {
+        let mut colors = Vec::new();
+        let plain = ops.iter().map(|op| {
+            let plain = crate::canvas::resolved(op, &themed);
+            if let Some(c) = solid_of(&plain) {
+                let follows = left && crate::canvas::named(op).is_some();
+                colors.push((!follows).then(|| color_channels(c)));
+            }
+            plain
+        });
+        let plain = plain.collect();
+        Enc::Paints(plain, colors)
+    }
+}
+
+/// (theme-colours) The solid paint an op of a resolved draw list paints
+/// with. A gradient has none: it snaps.
+fn solid_of(op: &DrawOp) -> Option<Color> {
+    match op {
+        DrawOp::Fill(Paint::Solid(c))
+        | DrawOp::FillEvenOdd(Paint::Solid(c))
+        | DrawOp::Stroke {
+            paint: Paint::Solid(c),
+            ..
+        } => Some(*c),
+        _ => None,
+    }
+}
+
+/// (theme-colours) Whether two resolved draw lists are the same drawing in
+/// other colours, sizes or places: the same calls in the same order, solid
+/// paints where the other has them.
+fn same_drawing(a: &[DrawOp], b: &[DrawOp]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            std::mem::discriminant(a) == std::mem::discriminant(b)
+                && solid_of(a).is_some() == solid_of(b).is_some()
+        })
 }
 
 /// (M4) A `shader` node's `uniforms:` as channels: each entry's numbers
@@ -139,6 +195,12 @@ pub(super) enum PropMotion {
     Uniforms {
         shape: Vec<(String, Kind)>,
         m: Vec<Motion<1>>,
+    },
+    /// (theme-colours) The draw list as its target has it, and one motion
+    /// per solid paint, in order; none for one that is what the list has.
+    Paints {
+        ops: Arc<[DrawOp]>,
+        m: Vec<Option<Motion<4>>>,
     },
 }
 
@@ -354,6 +416,22 @@ pub(super) fn decode(p: Prop, e: &Enc) -> PropValue {
             paint: Paint::Solid(channels_color([b[1], b[2], b[3], b[4]])),
         }),
         (_, Enc::Uniforms(u)) => u.value(),
+        (_, Enc::Paints(ops, colors)) => {
+            let mut colors = colors.iter();
+            let ops = ops.iter().map(|op| {
+                let mut op = op.clone();
+                if solid_of(&op).is_some()
+                    && let Some(Some(c)) = colors.next()
+                    && let DrawOp::Fill(p)
+                    | DrawOp::FillEvenOdd(p)
+                    | DrawOp::Stroke { paint: p, .. } = &mut op
+                {
+                    *p = Paint::Solid(channels_color(*c));
+                }
+                op
+            });
+            PropValue::DrawList(ops.collect())
+        }
         (_, Enc::Shadows(list)) => PropValue::Shadow(
             list.iter()
                 .map(|s| Shadow {
@@ -408,6 +486,13 @@ impl PropMotion {
                     .map(|v| Motion::rest([*v], k).sampled_at(last))
                     .collect(),
             },
+            Enc::Paints(ops, colors) => PropMotion::Paints {
+                ops: ops.clone(),
+                m: colors
+                    .iter()
+                    .map(|c| c.map(|c| Motion::rest(c, k).sampled_at(last)))
+                    .collect(),
+            },
         }
     }
 
@@ -423,15 +508,54 @@ impl PropMotion {
                 shape: shape.clone(),
                 values: m.iter().map(|m| m.target()[0]).collect(),
             }),
+            PropMotion::Paints { ops, m } => Enc::Paints(
+                ops.clone(),
+                ops.iter()
+                    .filter_map(solid_of)
+                    .zip(m)
+                    .map(|(c, m)| Some(m.as_ref().map_or(color_channels(c), Motion::target)))
+                    .collect(),
+            ),
         }
     }
 
-    /// Retargets; false if `e` is of another shape (the caller snaps).
-    pub(super) fn retarget(&mut self, e: &Enc, curve: Curve, last: Option<Duration>) -> bool {
+    /// (theme-colours) A drawing recorded again while its colours move: a
+    /// paint that had none of its own, and now names another token, starts
+    /// from the colour `old` says it had.
+    pub(super) fn leave(&mut self, old: &Enc, last: Option<Duration>) {
+        if let (PropMotion::Paints { ops, m }, Enc::Paints(was, colors)) = (self, old)
+            && same_drawing(ops, was)
+        {
+            for (m, c) in m.iter_mut().zip(colors) {
+                if let (None, Some(c)) = (&m, c) {
+                    *m = Some(Motion::rest(*c, COLOUR_EPS).sampled_at(last));
+                }
+            }
+        }
+    }
+
+    /// Sends it to `e` along `curve`; false if `e` is of another shape
+    /// (the caller snaps). `set`: the value was set, or a pose started or
+    /// was called off. Otherwise its target moved by itself, and it is
+    /// steered there ([`Motion::steer`]).
+    pub(super) fn retarget(
+        &mut self,
+        e: &Enc,
+        curve: Curve,
+        last: Option<Duration>,
+        set: bool,
+    ) -> bool {
+        fn go<const N: usize>(m: &mut Motion<N>, to: [f32; N], curve: Curve, set: bool) {
+            if set {
+                m.retarget(to, curve);
+            } else {
+                m.steer(to, curve);
+            }
+        }
         match (self, e) {
-            (PropMotion::One(m), Enc::One(v)) => m.retarget(*v, curve),
-            (PropMotion::Four(m), Enc::Four(v)) => m.retarget(*v, curve),
-            (PropMotion::Five(m), Enc::Five(v)) => m.retarget(*v, curve),
+            (PropMotion::One(m), Enc::One(v)) => go(m, *v, curve, set),
+            (PropMotion::Four(m), Enc::Four(v)) => go(m, *v, curve, set),
+            (PropMotion::Five(m), Enc::Five(v)) => go(m, *v, curve, set),
             (PropMotion::Shadows { m, len }, Enc::Shadows(list)) => {
                 // Padded to equal length: a missing shadow is the other's
                 // geometry, fully transparent (design.md, snap rules).
@@ -440,7 +564,7 @@ impl PropMotion {
                         .get(i)
                         .copied()
                         .unwrap_or_else(|| clear(motion.target()));
-                    motion.retarget(t, curve);
+                    go(motion, t, curve, set);
                 }
                 for s in list.iter().skip(m.len()) {
                     let mut motion = Motion::rest_each(clear(*s), SHADOW_EPS).sampled_at(last);
@@ -453,7 +577,15 @@ impl PropMotion {
                 if *shape == u.shape && m.len() == u.values.len() =>
             {
                 for (m, v) in m.iter_mut().zip(&u.values) {
-                    m.retarget([*v], curve);
+                    go(m, [*v], curve, set);
+                }
+            }
+            (PropMotion::Paints { ops, m }, Enc::Paints(to, colors)) if same_drawing(ops, to) => {
+                *ops = to.clone();
+                for (m, c) in m.iter_mut().zip(colors) {
+                    if let (Some(m), Some(c)) = (m, c) {
+                        go(m, *c, curve, set);
+                    }
                 }
             }
             _ => return false,
@@ -487,19 +619,27 @@ impl PropMotion {
                 shape: shape.clone(),
                 values: m.iter_mut().map(|m| one(m, at, commit, lead)[0]).collect(),
             }),
+            PropMotion::Paints { ops, m } => Enc::Paints(
+                ops.clone(),
+                m.iter_mut()
+                    .map(|m| m.as_mut().map(|m| one(m, at, commit, lead)))
+                    .collect(),
+            ),
         }
     }
 
     /// (eval-rules-2) The motion as it stands before a sample, for the
-    /// trace (`crate::probe::SpringTrace`): `None` for a shadow list or
-    /// uniforms, which the trace leaves out.
+    /// trace (`crate::probe::SpringTrace`): `None` for a shadow list,
+    /// uniforms or a drawing's paints, which the trace leaves out.
     #[cfg(feature = "eval-hooks")]
     pub(super) fn view(&self) -> Option<View> {
         match self {
             PropMotion::One(m) => Some(View::One(m.view())),
             PropMotion::Four(m) => Some(View::Four(m.view())),
             PropMotion::Five(m) => Some(View::Five(m.view())),
-            PropMotion::Shadows { .. } | PropMotion::Uniforms { .. } => None,
+            PropMotion::Shadows { .. }
+            | PropMotion::Uniforms { .. }
+            | PropMotion::Paints { .. } => None,
         }
     }
 
@@ -510,6 +650,7 @@ impl PropMotion {
             PropMotion::Five(m) => m.is_settled(at),
             PropMotion::Shadows { m, .. } => m.iter().all(|m| m.is_settled(at)),
             PropMotion::Uniforms { m, .. } => m.iter().all(|m| m.is_settled(at)),
+            PropMotion::Paints { m, .. } => m.iter().flatten().all(|m| m.is_settled(at)),
         }
     }
 }

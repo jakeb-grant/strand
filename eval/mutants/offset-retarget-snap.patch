@@ -1,13 +1,11 @@
-diff --git a/crates/strand-render/src/anim/mod.rs b/crates/strand-render/src/anim/mod.rs
-index 6508ec72..d541d12a 100644
 --- a/crates/strand-render/src/anim/mod.rs
 +++ b/crates/strand-render/src/anim/mod.rs
-@@ -1688,7 +1688,7 @@ impl Animator {
-                     let m = &mut na.props[i].1;
+@@ -1831,7 +1831,7 @@
                      if m.target() != target {
-                         let springs = respring || touch.is_some() || !m.settled(at);
--                        if !(springs && m.retarget(&target, curve, last)) {
-+                        if !(springs && m.settled(at) && m.retarget(&target, curve, last)) {
+                         let set = respring || touch.is_some();
+                         let springs = set || !m.settled(at);
+-                        if !(springs && m.retarget(&target, curve, last, set)) {
++                        if !(springs && m.settled(at) && m.retarget(&target, curve, last, set)) {
                              *m = PropMotion::rest(p, &target, last, k);
                          }
                      }

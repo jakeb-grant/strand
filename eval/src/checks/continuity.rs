@@ -23,6 +23,10 @@
 //!   frame after does (decisions.md first-frame-lead);
 //! - **way**: between changes, each frame draws the value where its curve
 //!   is at the frame's time, settled within its tolerance;
+//! - **steer** (theme-colours): a timed curve whose target moves by
+//!   itself (a theme's colours in motion, a box a percentage is of) keeps
+//!   its clock: from the place it had at its last sample it closes on the
+//!   target, wherever that goes, and is on it when its time is up;
 //! - **snap**: a spring that comes to rest snaps to its target, and on
 //!   an opacity or a colour that jump is at most a step of 1/255
 //!   (decisions.md border-eps);
@@ -111,6 +115,9 @@ pub struct Way {
     pub curve: CurveRec,
     /// Its settling tolerance per channel (decisions.md border-eps).
     pub eps: Vec<f64>,
+    /// (theme-colours) A timed way whose target moved under it: when, and
+    /// how far behind the way to the new target it was then.
+    pub lag: Option<(u64, Vec<f64>)>,
 }
 
 impl Way {
@@ -130,6 +137,7 @@ impl Way {
             target: v,
             curve: CurveRec::Instant,
             eps,
+            lag: None,
         }
     }
 
@@ -172,6 +180,18 @@ impl Way {
                     pos[i] = self.from[i] + span * f64::from(e) + self.vel[i] * carry;
                     vel[i] = span * de + if p < 1.0 { self.vel[i] * dcarry } else { 0.0 };
                 }
+                // (theme-colours) What it was behind by is made up over
+                // the time left, as the square of the share still left.
+                if let Some((since, lag)) = &self.lag
+                    && u < 1.0
+                {
+                    let had = d - since.saturating_sub(self.start) as f64 / 1e9;
+                    let left = d - secs;
+                    for i in 0..n {
+                        pos[i] += lag[i] * (left / had).powi(2);
+                        vel[i] -= 2.0 * lag[i] * left / (had * had);
+                    }
+                }
             }
         }
         (pos, vel)
@@ -212,6 +232,7 @@ impl Way {
                 target: self.target.clone(),
                 curve: CurveRec::Instant,
                 eps: self.eps.clone(),
+                lag: None,
             };
             return self.target.clone();
         }
@@ -235,6 +256,7 @@ impl Way {
                 target,
                 curve,
                 eps: self.eps.clone(),
+                lag: None,
             };
         }
         Way {
@@ -244,7 +266,26 @@ impl Way {
             target,
             curve,
             eps: self.eps.clone(),
+            lag: None,
         }
+    }
+
+    /// (theme-colours) This way once its target has moved to `target` by
+    /// itself, last sampled at `last`: a timed one goes on from its place
+    /// then, by the same clock. `None` for a way that has ended, or one no
+    /// clock ends (a spring is sent there: a change starts).
+    pub fn steer(&self, last: u64, target: &[f32]) -> Option<Way> {
+        if !matches!(self.curve, CurveRec::Timed { .. }) || self.settled(last) {
+            return None;
+        }
+        let here = self.at(last).0;
+        let mut to = self.clone();
+        to.target = target.iter().map(|x| f64::from(*x)).collect();
+        to.lag = None;
+        let there = to.at(last).0;
+        let behind = here.iter().zip(&there).map(|(a, b)| a - b).collect();
+        to.lag = Some((last.max(self.start), behind));
+        Some(to)
     }
 
     fn moving(&self) -> bool {
@@ -337,8 +378,8 @@ fn springs(cx: &Cx) -> Vec<Finding> {
     let mut out = Vec::new();
     // samples, held to a way, starts followed, met with no way, lost.
     // first-frame records, rests met with a way known.
-    // snaps drawn.
-    let mut stats = [0u64; 8];
+    // snaps drawn, targets that moved under a timed way.
+    let mut stats = [0u64; 9];
     let mut known: HashMap<(&str, &str), Option<Known>> = HashMap::new();
     // (launcher-flip-pass) Per spring, the time of its last sample seen
     // and the floor its frame's changes start from: the motion's last
@@ -426,12 +467,17 @@ fn springs(cx: &Cx) -> Vec<Finding> {
                 .zip(&kn.way.target)
                 .any(|(a, b)| (f64::from(*a) - b).abs() > 1e-4 + 1e-6 * b.abs())
             {
-                // A target changed with no change started: a way this
-                // check cannot follow (it never should). Picked up at
+                // A target changed with no change started: a timed way
+                // is steered (theme-colours). Any other is a way this
+                // check cannot follow (it never should), picked up at
                 // its next rest.
-                stats[4] += 1;
-                *slot = None;
-                continue;
+                let Some(way) = kn.way.steer(kn.last.0, &r.to) else {
+                    stats[4] += 1;
+                    *slot = None;
+                    continue;
+                };
+                kn.way = way;
+                stats[8] += 1;
             }
             stats[1] += 1;
             kn.last = (t, f.k);
@@ -460,6 +506,7 @@ fn springs(cx: &Cx) -> Vec<Finding> {
             ("first", stats[5]),
             ("rests", stats[6]),
             ("snaps", stats[7]),
+            ("steered", stats[8]),
         ],
     );
     out

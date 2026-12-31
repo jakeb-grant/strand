@@ -1283,3 +1283,88 @@ fn relative_media_paths_are_under_the_config_directory() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// (theme-colours) A shell edited and saved, and a shell whose own switch
+/// is thrown, go from one theme to the other the same way: the bar's fill
+/// (another token in the new theme) and a corner a canvas draws in that
+/// fill leave the colour that was on screen together and never step back
+/// to it. A save's diff has the new token table first, a tick's last; read
+/// by the new table, the old fill showed the new theme for one frame.
+#[test]
+fn a_saved_theme_change_moves_as_a_switched_one_does() {
+    let src = |dark: bool| {
+        format!(
+            r#"export state other = false
+let dark = {dark} != other
+let scheme: Palette = dark ? import("catppuccin:mocha") : import("catppuccin:latte")
+use palette scheme
+let ground = dark ? $surface_low : $surface_high.mix(#5f6b73, 0.09)
+bar Top {{
+  height: 24
+  bg: ground
+  row {{ height: 24
+    box {{ width: 40; height: 24 }}
+    canvas {{ width: 40; height: 24
+              draw: (c) => {{ c.rect(0, 0, 40, 24); c.fill(ground) }} }}
+  }}
+}}
+"#
+        )
+    };
+    let build = |prev: Option<&strand_compiler::reconcile::Build>, dark: bool| {
+        let mut map = SourceMap::new();
+        map.add("bar.strand".to_string(), src(dark));
+        strand_compiler::reconcile::Build::compile(prev, map).unwrap_or_else(|d| panic!("{d:#?}"))
+    };
+    // The red of the bar and of the corner, a frame at a time.
+    let run = |saved: bool| -> Vec<(u8, u8)> {
+        let first = build(None, true);
+        let rt = Runtime::new();
+        let host = Rc::new(SchemaHost::mock(&rt, &first.program.types));
+        let screen = host.record("Screen", &[("name", Value::text("DP-1"))]);
+        host.set(&rt, "screens.all", Value::list(vec![screen]))
+            .unwrap();
+        let storage = strand_compiler::instantiate::Storage::none();
+        let mut inst = Instance::from_build(&rt, &first, host.clone(), storage);
+        let mut r = renderer();
+        assert!(r.apply(inst.flush().diff).is_empty());
+        let bar = r
+            .take_surface_changes()
+            .into_iter()
+            .find_map(|(id, c)| matches!(c, SurfaceChange::Created(_)).then_some(id))
+            .unwrap();
+        let surface = SurfaceId(1);
+        r.attach_surface(surface, bar);
+        r.configure_surface(surface, Size::new(120, 24), Scale::ONE);
+        let mut pixels = vec![0u8; 120 * 24 * 4];
+        let mut frame = |r: &mut Renderer, k: u32| {
+            let time =
+                std::time::Duration::from_secs(1) + std::time::Duration::from_secs(1) * k / 60;
+            let size = Size::new(120, 24);
+            let mut t = PaintTarget::new(&mut pixels, size, 120 * 4, Scale::ONE, 0)
+                .unwrap()
+                .at(time);
+            r.paint(surface, &mut t);
+            let red = |x: usize| pixels[(12 * 120 + x) * 4 + 2];
+            (red(20), red(60))
+        };
+        let rest = frame(&mut r, 0);
+        if saved {
+            let second = build(Some(&first), false);
+            inst.reload(&second);
+        } else {
+            inst.set("bar.other", Value::Bool(true)).unwrap();
+        }
+        assert!(r.apply(inst.flush().diff).is_empty());
+        let mut out = vec![rest];
+        out.extend((1..60).map(|k| frame(&mut r, k)));
+        out
+    };
+    let (switched, saved) = (run(false), run(true));
+    for (name, frames) in [("switched", &switched), ("saved", &saved)] {
+        assert!(frames.iter().all(|f| f.0 == f.1), "{name}: {frames:?}");
+        assert!(frames.is_sorted(), "{name} steps back: {frames:?}");
+        assert!(frames[1].0 < 80 && frames[59].0 > 150, "{name}: {frames:?}");
+    }
+    assert_eq!(switched, saved);
+}

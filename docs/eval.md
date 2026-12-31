@@ -1154,7 +1154,10 @@ says a node moves, not how, so it does not exempt from them; only an
   motion's sample before; one that starts at a time the spring was
   sampled at already starts with that frame's first changes, from the
   sample before it, decisions.md launcher-flip-pass), from where its way is then and with its
-  velocity, a timed curve carrying that velocity as `v0·t·(1 − t/d)²`
+  velocity, a timed curve carrying that velocity as `v0·t·(1 − t/d)²`;
+  one whose target moves with no change started keeps its clock, what it
+  was behind by at its last sample made up as the square of the share of
+  its time still left (decisions.md theme-colours),
   (architecture.md "Motion"; decisions.md first-frame-lead). From each
   spring's samples (`sp`) alone the check works its way out, with an
   oscillator of its own, and holds every value drawn to it within four
