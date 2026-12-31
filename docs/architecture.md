@@ -1064,9 +1064,9 @@ is being saved, so the idle-wakeup windows hold.
   `steer` is for a target that moves by itself, frame after frame, with
   nothing set: a `Timed` curve keeps its clock, starts from its place at
   its last sample and ends on the target on time; any other curve
-  retargets, and so does a target that stood still and is at once more
-  than a quarter of the curve's way further: it jumped (decisions.md
-  theme-colours).
+  retargets, and so does, in the second half of the time, a target that
+  stood still and is at once more than a quarter of the curve's way
+  further: it jumped (decisions.md theme-colours).
   A spring is settled once each channel's amplitude is within its
   tolerance, and stays settled, independent of frame rate (decisions.md
   roll-rate). Everything is a pure function of the timestamps sampled,

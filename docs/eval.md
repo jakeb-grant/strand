@@ -1175,6 +1175,9 @@ says a node moves, not how, so it does not exempt from them; only an
   change started from rest), `start` (it started 16.7 ms early on a
   faster surface), else `way`. A way in flight that the next sample finds
   at rest elsewhere, or there but moving, was dropped (`velocity`). A
+  timed way whose time is up was not, unless it rests further from the
+  target it had than that can have moved since: a quarter of its way, or
+  four times the target's last step (decisions.md theme-colours). A
   surface whose frame says it wants no more frames shows its last frame
   until something changes, so each spring it sampled last is exactly at
   its target (within f32 rounding: a motion that settles snaps to its

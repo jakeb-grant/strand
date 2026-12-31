@@ -816,3 +816,64 @@ fn a_timed_move_to_a_place_that_jumps_eases_there() {
     assert_eq!(was, 240);
     assert!(step < 30, "160 px on, {step} of them in one frame");
 }
+
+/// The parent of a timed place springs wider a frame or more after the
+/// place set off: the spring's first steps are long ones, longer than the
+/// place's own way, and are still no jump. The place never runs past where
+/// its target has been. (Sent off again in its fastest part, with the
+/// speed it had there, it went 38 px past.)
+#[test]
+fn a_timed_place_in_a_springing_parent_stays_inside_it() {
+    for ms in [90, 120, 200, 300] {
+        for (narrow, wide) in [(100.0, 180.0), (100.0, 400.0), (200.0, 400.0)] {
+            for lead in [0, 1, 2, 4, 8] {
+                let mut b = Builder::default();
+                let root = b.node(NodeKind::Panel, None, vec![(Prop::Bg, color("#000000"))]);
+                let outer = b.node(
+                    NodeKind::Stack,
+                    Some(root),
+                    vec![(Prop::Width, num(narrow)), (Prop::Height, num(40.0))],
+                );
+                let place = PropValue::Length(Length::Percent(80.0));
+                let mut dot = |x: PropValue, y: f32| {
+                    let props = vec![
+                        (Prop::X, x),
+                        (Prop::Y, num(y)),
+                        (Prop::Width, num(10.0)),
+                        (Prop::Height, num(20.0)),
+                        (Prop::Bg, color("#00ff00")),
+                    ];
+                    b.node(NodeKind::Box, Some(outer), props)
+                };
+                let knob = dot(num(0.0), 0.0);
+                dot(place.clone(), 20.0);
+                let mut r = renderer();
+                assert!(r.apply(b.diff).is_empty());
+                r.attach_surface(S, root);
+                let mut buf = Buffer::new(500, 40, Scale::ONE);
+                buf.paint_at(&mut r, S, 0, at(0));
+                let (mut most, mut last) = (0, 0);
+                for k in 0..90 {
+                    let mut d = SceneDiff::default();
+                    if k == 0 {
+                        d.push(set(knob, Prop::X, place.clone(), timed(ms)));
+                    }
+                    if k == lead {
+                        d.push(set(outer, Prop::Width, num(wide), Transition::Default));
+                    }
+                    assert!(r.apply(d).is_empty());
+                    buf.paint_at(&mut r, S, 0, at(k + 1));
+                    let x = |y| (0..500).find(|x| buf.px(*x, y)[1] > 0x80).unwrap();
+                    let (shown, target) = (x(10), x(30));
+                    (most, last) = (most.max(target), shown);
+                    assert!(
+                        shown <= most + 1,
+                        "{ms} ms, {narrow} to {wide} px {lead} frames later: \
+                         at {shown} of {most} in frame {k}"
+                    );
+                }
+                assert_eq!(last, (0.8 * wide) as u32, "{ms} ms, {lead} frames later");
+            }
+        }
+    }
+}

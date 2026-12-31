@@ -1740,8 +1740,8 @@ action's, and a `file`'s `run` (section 9.7), is read the same way.
   its velocity. A timed animation whose target moves by itself (a
   theme's colour mid-swap, a percentage of a box that is springing)
   keeps its own time: it closes on the target as that moves, and is on
-  it when the time is up. A target that jumps instead is a new one, and
-  its time starts over (decisions.md theme-colours).
+  it when the time is up. If the target jumps instead and at least half
+  the time has gone, the time starts over (decisions.md theme-colours).
 - **`~` overrides the transition** for one prop:
   `width: 24 ~ $motion.bouncy`, `~ 200ms`, `~ instant`,
   `~ ease(out_back, 300ms)`, `~ bezier(0.05, 0.9, 0.1, 1.05)`. In a

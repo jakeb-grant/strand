@@ -370,6 +370,8 @@ struct Known {
     began: Option<(u32, Way, u64, Option<u64>)>,
     /// When it was last sampled (ns) and at which tick.
     last: (u64, u32),
+    /// (theme-colours) How far its target moved by itself at that sample.
+    step: f64,
     /// Its surface.
     s: u32,
 }
@@ -441,6 +443,7 @@ fn springs(cx: &Cx) -> Vec<Finding> {
                     way: Way::rest(rest, &r.eps),
                     began: None,
                     last: (t, f.k),
+                    step: 0.0,
                     s: r.s,
                 });
             }
@@ -453,6 +456,7 @@ fn springs(cx: &Cx) -> Vec<Finding> {
                 *slot = None;
                 continue;
             }
+            let mut step = 0.0;
             if let Some(st) = &r.start {
                 let period = f.period.get(&r.s).copied().unwrap_or(0);
                 let last = if st.last == Some(t) { floor } else { st.last };
@@ -476,11 +480,14 @@ fn springs(cx: &Cx) -> Vec<Finding> {
                     *slot = None;
                     continue;
                 };
+                let by = way.target.iter().zip(&kn.way.target);
+                step = by.map(|(a, b)| (a - b) * (a - b)).sum::<f64>().sqrt();
                 kn.way = way;
                 stats[8] += 1;
             }
             stats[1] += 1;
             kn.last = (t, f.k);
+            kn.step = step;
             if let Some(v) = snap(f, r, &kn.way, t) {
                 stats[7] += 1;
                 out.push(v);
@@ -1083,14 +1090,21 @@ fn short(cx: &Cx) -> Vec<Finding> {
 /// at its last sample: the way was dropped (a jump, or a stall that
 /// throws its velocity away), not finished. (theme-colours) A timed one
 /// whose time is up by now did finish, on a target that may have moved
-/// once more since that sample.
+/// since: a few times as far as it did at that sample at most, a spring's
+/// steps growing as it sets off, or by a quarter of the way, past which it
+/// has jumped and a change starts (strand-scene motion.rs `steer`).
 fn dropped(f: &Frame, r: &SpringRec, kn: &Known, rest: &[f32]) -> Option<Finding> {
     let w = &kn.way;
-    if matches!(w.curve, CurveRec::Timed { .. }) && w.settled(r.at.unwrap_or(f.t_ns)) {
-        return None;
-    }
     if !w.moving() || rest.len() != w.target.len() {
         return None;
+    }
+    if matches!(w.curve, CurveRec::Timed { .. }) && w.settled(r.at.unwrap_or(f.t_ns)) {
+        let far = |d: &dyn Fn(usize) -> f64| (0..rest.len()).map(|i| d(i) * d(i)).sum::<f64>();
+        let off = far(&|i| f64::from(rest[i]) - w.target[i]).sqrt();
+        let way = far(&|i| w.target[i] - w.from[i]).sqrt();
+        if off <= (way / 4.0).max(4.0 * kn.step) {
+            return None;
+        }
     }
     let (t, k) = kn.last;
     if w.settled(t) {
