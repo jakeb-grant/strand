@@ -21,7 +21,7 @@
 
 <section class="shells">
 
-## Start from a finished shell
+## Start from an example
 
 Pick one you like and change it.
 

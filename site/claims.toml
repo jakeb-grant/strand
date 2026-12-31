@@ -4671,9 +4671,15 @@ proof  = "strand-bin 0.2.0 built from the AUR and started in a fresh Arch contai
 # --- gallery ---
 [[claim]]
 page   = "site/gallery.md"
-text   = "Four complete shells to run, copy and change."
+text   = "Four example shells to run, copy and change."
 source = ['crates/strand-dev/tests/gallery.rs "fn every_shell_of_the_gallery_checks"', "examples/island/island.strand", "examples/desktop/bar.strand", "examples/rail/rail.strand", "examples/pocket/shell.strand"]
 proof  = "crates/strand-dev/tests/gallery.rs::every_shell_of_the_gallery_checks: each folder has no error, no warning and is formatted; each run under eval, Island and Desktop on Hyprland and in the lock VM, Rail on niri, 2026-12-28"
+
+[[claim]]
+page   = "site/gallery.md"
+text   = "none of them uses everything"
+source = ["examples/island/island.strand", "examples/desktop/bar.strand", "examples/rail/rail.strand", "examples/pocket/shell.strand", "docs/reference/services.md"]
+proof  = "of the 30 services in docs/reference/services.md, Island reads 23, Desktop 21, Rail 16 and Pocket 13 (each name followed by a field, comments left out), 2026-12-31"
 
 [[claim]]
 page   = "site/gallery.md"
@@ -4695,8 +4701,8 @@ proof  = "seen: the four shells drawn by eval without the font, 2026-12-25; an i
 
 [[claim]]
 page   = "site/gallery.md"
-text   = "one file of about 400 lines"
-source = ['examples/pocket/shell.strand "// pocket: a whole shell in one file."']
+text   = "One file of about 400 lines"
+source = ['examples/pocket/shell.strand "// pocket: an example shell in one file."']
 proof  = "wc -l examples/pocket/shell.strand: 409, 2026-12-28"
 
 [[claim]]

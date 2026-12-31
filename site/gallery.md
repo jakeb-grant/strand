@@ -1,6 +1,11 @@
 # Gallery
 
-Four complete shells to run, copy and change. They are in
+Four example shells to run, copy and change. They are starting points and
+a source of ideas, not complete shells, and none of them uses everything
+Strand can do. The [guide](../docs/guide/README.md) and the
+[list of services](../docs/reference/services.md) show what you can add.
+
+The files are in
 [`examples/`](https://github.com/jakeb-grant/strand/tree/main/examples),
 and [Try one](#try-one) has the commands.
 
@@ -103,8 +108,8 @@ and the line to add so that it answers logind.
 
 <video class="clip" src="assets/gallery/pocket.mp4" poster="assets/gallery/pocket.jpg" width="1920" height="1080" controls loop muted playsinline preload="none" aria-label="A shell like a printed poster in black, red and cream. The wallpaper is the time in huge figures beside a red disc, and its pieces slide to new places on each workspace. The volume fills a tall red block along the bottom, a menu finds an app by name, two notifications slide in as black blocks, and one press swaps paper for ink. Then an accent colour is edited in the file and the disc changes with it, and the poster goes back to paper"></video>
 
-A whole shell in one file of about 400 lines, and the best one to read
-first if you want to write your own. It has a bar, notifications, the
+One file of about 400 lines, and the best example to read first if you
+want to write your own. It has a bar, notifications, the
 tray, and a menu with app search, quick settings and Wi-Fi. The wallpaper
 is a poster of the time, drawn by the shell, that rearranges itself for
 each workspace. When you change the volume or brightness, a block of the

@@ -1,4 +1,4 @@
-// pocket: a whole shell in one file. A bar, a menu that finds apps and holds the quick
+// pocket: an example shell in one file. A bar, a menu that finds apps and holds the quick
 // settings, notifications, a level for the volume and brightness keys, and a poster of the
 // time for a wallpaper, which rearranges itself for each workspace.
 //

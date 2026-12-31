@@ -65,7 +65,7 @@ sway, niri and labwc. No config needs an edit.
 
 Adds power profiles and removable drives, dictionaries in the language
 and in settings files, keyboard control of buttons, sliders and lists,
-and four whole shells to copy in [`examples/`](examples). It also fixes
+and four example shells to start from in [`examples/`](examples). It also fixes
 security problems in the lock screen, the admin password dialog,
 notifications and saved reports, so update from 0.1.0. Some configs need
 an edit: run `strand check` after you update.

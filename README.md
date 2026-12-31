@@ -11,7 +11,9 @@ follows.
 
 [![Four shells in use, one after another: a pill at the top of the screen opens into a launcher that filters as you type; a drawer slides out of a side rail; a poster of the time rearranges as the workspace changes; a desktop takes its colours from each wallpaper picked](docs/images/shells.webp)](https://strand.jacobgrant.dev)
 
-All four are complete shells to copy from [`examples/`](examples), and
+These are examples to start from or take ideas from, not complete shells,
+and none of them uses everything Strand can do. The files are in
+[`examples/`](examples), and
 [the gallery](https://strand.jacobgrant.dev/gallery.html) has a longer
 film of each. The [guide](https://strand.jacobgrant.dev/guide/index.html)
 takes you through building your own.
