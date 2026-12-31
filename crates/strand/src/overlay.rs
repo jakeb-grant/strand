@@ -1366,6 +1366,25 @@ mod tests {
         }
     }
 
+    /// (overlay-narrow) Its surface spans the output, and only its box takes
+    /// the pointer: a click beside it reaches the window behind.
+    #[test]
+    fn a_click_beside_the_box_passes_through() {
+        let (mut desk, _o, _inst) = Desk::open(long_errors(), (1920, 1080));
+        desk.paint(1080);
+        let (w, _, x, y) = desk.at;
+        assert_eq!((w, x), (1920 - 2 * SIDE as u32, SIDE as i32), "it spans");
+        let b = desk.rect(desk.panel);
+        let takes = |at_x: f32| {
+            let at = LogicalPoint::new(at_x - x as f32, b.y + b.h / 2.0 - y as f32);
+            desk.r.takes_input_at(S, at)
+        };
+        assert!(takes(b.x + 1.0) && takes(b.x + b.w - 1.0), "on the box");
+        for beside in [x as f32 + 1.0, b.x - 2.0, b.x + b.w + 2.0, 1900.0] {
+            assert!(!takes(beside), "{beside} is beside the box {b:?}");
+        }
+    }
+
     /// (overlay-narrow) Open while its output changes size (a rotation, a
     /// scale), it follows: narrower, wider and back.
     #[test]
