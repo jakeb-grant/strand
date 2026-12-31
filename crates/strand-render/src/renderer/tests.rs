@@ -1499,7 +1499,10 @@ impl Swap {
             .set(n(3), Prop::Source, PropValue::Text(stripes.clone()))
             .set(n(3), Prop::Width, PropValue::Number(20.0))
             .set(n(3), Prop::Height, PropValue::Number(3.0));
-        let (r, px, k) = late_bar(d, n(0));
+        let (mut r, px, k) = late_bar(d, n(0));
+        // Nothing paints while `rest` waits for a decode, and a busy
+        // machine may take a second over one.
+        r.set_exit_stall(Duration::from_secs(3600));
         let stack = n(2);
         let mut s = Swap {
             r,

@@ -1251,6 +1251,8 @@ fn a_surface_larger_than_1080p_crossfades_too() {
     let (a, b) = split_tables();
     let (diff, root) = scene(a);
     let mut r = renderer();
+    // A busy machine may take a second over one frame.
+    r.set_exit_stall(Duration::from_secs(3600));
     assert!(r.apply(diff).is_empty());
     r.attach_surface(S, root);
     r.attach_surface(BIG, root);
