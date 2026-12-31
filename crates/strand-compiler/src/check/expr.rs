@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::names::{Global, Want};
 use super::percent::{Beside, LambdaReads, Reads, hint, innermost, is_soft, plain, unsoft};
 use super::{Binding, Checker, NODE_BOOLS};
-use crate::diagnostic::suggest;
+use crate::diagnostic::{misspells_keyword, suggest};
 use crate::hir::{self, CallArg, Callee, DefId, DefKind, ExprKind, LocalKind, Target};
 use crate::syntax::Span;
 use crate::syntax::ast::{self, ArgKind, BinaryOp, UnaryOp};
@@ -875,7 +875,8 @@ impl<'a> Checker<'a> {
 
     /// The name an unknown name was meant to be: the variants of the enum the
     /// position expects come first (`edge: tp` → `top`), then every name
-    /// in scope, then other files' exports (`dnd` → `toasts.dnd`).
+    /// in scope and the literal keywords that fit there (`dark: bool? =
+    /// ture` → `true`), then other files' exports (`dnd` → `toasts.dnd`).
     fn name_suggestion(
         &self,
         word: &str,
@@ -910,7 +911,12 @@ impl<'a> Checker<'a> {
         if !field_base && let Some(help) = self.private_elsewhere(word) {
             return Some(NameHint::Help(help));
         }
-        if let Some(v) = suggest(word, self.value_candidates(field_base)) {
+        let mut names = self.value_candidates(field_base);
+        if !field_base {
+            let keywords = literal_keywords(expected).iter();
+            names.extend(keywords.filter(|k| misspells_keyword(word, k)));
+        }
+        if let Some(v) = suggest(word, names) {
             return Some(NameHint::Fix(v.to_string()));
         }
         if field_base {
@@ -4604,6 +4610,31 @@ fn accepts_int(t: &Ty) -> bool {
         Ty::Optional(t) => accepts_int(t),
         Ty::Union(ts) => ts.iter().any(accepts_int),
         _ => false,
+    }
+}
+
+/// The literal keywords that fit where `expected` goes: `true` and `false`
+/// for a `bool`, `null` for a `T?`, and all three where nothing says what
+/// goes there (`let on = ture`).
+fn literal_keywords(expected: Option<&Ty>) -> &'static [&'static str] {
+    fn fits(t: &Ty) -> (bool, bool) {
+        match t {
+            Ty::Error | Ty::Any => (true, true),
+            Ty::Prim(Prim::Bool) => (true, false),
+            Ty::Null => (false, true),
+            Ty::Optional(t) => (fits(t).0, true),
+            Ty::Union(ts) => ts
+                .iter()
+                .map(fits)
+                .fold((false, false), |a, b| (a.0 || b.0, a.1 || b.1)),
+            _ => (false, false),
+        }
+    }
+    match expected.map_or((true, true), fits) {
+        (true, true) => &["true", "false", "null"],
+        (true, false) => &["true", "false"],
+        (false, true) => &["null"],
+        (false, false) => &[],
     }
 }
 

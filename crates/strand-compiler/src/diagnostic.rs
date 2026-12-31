@@ -327,6 +327,15 @@ fn plausible_typo(a: &str, b: &str) -> bool {
     sub(a, b) || sub(b, a) || sorted(a) == sorted(b)
 }
 
+/// Whether `word` may be the literal keyword `keyword` mistyped: letters
+/// dropped, added or swapped, or another case (`ture`, `nul`, `True`).
+/// [`suggest`] alone allows two changed letters in four or five, which
+/// among the names a config declares is a typo, but would offer `true`
+/// for `time` or `blue` and `false` for `value` in any config.
+pub fn misspells_keyword(word: &str, keyword: &str) -> bool {
+    word.eq_ignore_ascii_case(keyword) || plausible_typo(word, keyword)
+}
+
 /// The closest candidate to `word` as an owned name, for
 /// [`Diagnostic::suggest_opt`].
 pub fn closest<'a>(word: &str, candidates: impl IntoIterator<Item = &'a str>) -> Option<String> {

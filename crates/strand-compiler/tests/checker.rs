@@ -5027,3 +5027,87 @@ fn a_computed_run_program_needs_a_bare_permit() {
     // Written out, the one named is allowed and its arguments are free.
     assert!(with("permit exec \"true\"\n", "[\"true\", prog]").is_empty());
 }
+
+/// The help each unknown name in `src` gets, the one its quick fix makes.
+fn unknown_name_help(src: &str) -> Vec<Option<String>> {
+    let (c, _) = compile_files(&[("shell.strand", src.to_string())]);
+    c.diagnostics
+        .iter()
+        .filter(|d| d.code == "check::unknown_name")
+        .map(|d| {
+            if let [fix] = d.suggestions.as_slice() {
+                let meant = format!("did you mean `{}`?", fix.replacement);
+                assert_eq!(d.help, Some(meant), "{src}");
+            }
+            d.help.clone()
+        })
+        .collect()
+}
+
+/// (overlay-narrow) `dark: bool? = ture` said "not found" and no more: a
+/// misspelt `true`, `false` or `null` is offered like any other name, where
+/// that keyword fits.
+#[test]
+fn a_misspelt_literal_is_offered_where_it_fits() {
+    let help = |src: &str| unknown_name_help(src);
+    let meant = |k: &str| vec![Some(format!("did you mean `{k}`?"))];
+    let field = |v: &str| format!("state prefs from \"p.toml\" {{\n  dark: bool? = {v}\n}}\n");
+    for (word, keyword) in [
+        ("ture", "true"),
+        ("tru", "true"),
+        ("True", "true"),
+        ("flase", "false"),
+        ("fasle", "false"),
+        ("fals", "false"),
+        ("nul", "null"),
+        ("NULL", "null"),
+    ] {
+        assert_eq!(help(&field(word)), meant(keyword), "{word}");
+    }
+    // A state, an inferred one, a prop, a condition, a write.
+    for src in [
+        "state on: bool = ture\n",
+        "state on = ture\n",
+        "bar B {\n  open: ture\n  text \"a\"\n}\n",
+        "bar B {\n  if ture { text \"a\" }\n}\n",
+        "state on = false\nbar B {\n  box { on click { on = ture } }\n}\n",
+    ] {
+        assert_eq!(help(src), meant("true"), "{src}");
+    }
+    // Only a keyword that fits: no `null` for a plain `bool`, no `true`
+    // for an `int?`, nothing for a `text`.
+    assert_eq!(help("state on: bool = nul\n"), [None]);
+    assert_eq!(help("state n: int? = ture\n"), [None]);
+    assert_eq!(help("state n: int? = nul\n"), meant("null"));
+    assert_eq!(help("state s: text = ture\n"), [None]);
+    // A name in scope that is as close a typo comes by the same order.
+    assert_eq!(
+        help("state trued = false\nstate on: bool = truedd\n"),
+        meant("trued")
+    );
+}
+
+/// (overlay-narrow) Two changed letters are close enough for a name the
+/// config declares, not for a keyword every config has.
+#[test]
+fn an_unrelated_short_name_is_not_a_misspelt_literal() {
+    for word in [
+        "time", "blue", "tree", "tile", "tune", "rule", "full", "pull", "bell", "nope", "file",
+        "value", "elsa", "pulse", "tr", "nu", "x",
+    ] {
+        for src in [
+            format!("state on: bool? = {word}\n"),
+            format!("state on = {word}\n"),
+        ] {
+            let got = unknown_name_help(&src);
+            assert_eq!(got.len(), 1, "{src}");
+            let offered = got[0].as_deref().unwrap_or_default();
+            assert!(
+                !["`true`", "`false`", "`null`"]
+                    .iter()
+                    .any(|k| offered.contains(k)),
+                "{src}: {offered}"
+            );
+        }
+    }
+}

@@ -247,8 +247,9 @@ guide's ladder test use this table as the list of constructs.
   one block. A prop set twice in one element or one `when` is a load
   error.
 - An unknown name is a load error with a did-you-mean: the expected
-  enum's variants first, keyframes for `play`, and other files' exports
-  as `file.name`.
+  enum's variants first, keyframes for `play`, then the names in scope
+  with `true`, `false` and `null` where one fits (`dark: bool? = ture`),
+  and other files' exports as `file.name`.
 
 ## 5. Declarations
 
