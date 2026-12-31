@@ -118,21 +118,20 @@ impl<H: SurfaceHost + 'static> State<H> {
         true
     }
 
-    /// (M4) Drops `id`'s compositor pose as pending state, committed by
-    /// whoever commits it next: for a surface the GPU is about to
-    /// present, whose poses render paints into its frames
-    /// (architecture.md, "Surface hand-off").
+    /// (M4) Drops the scale and offset of `id`'s compositor pose as
+    /// pending state, committed by whoever commits it next: for a surface
+    /// the GPU is about to present, whose moves render paints into its
+    /// frames (architecture.md, "Surface hand-off"). (example-shells) Its fade
+    /// stays the compositor's, so it stays set.
     pub fn clear_pose(&mut self, id: SurfaceId) {
         let Some(s) = self.surfaces.get_mut(&id) else {
             return;
         };
-        if s.pose == SurfacePose::IDENTITY {
-            return;
-        }
-        let old = std::mem::replace(&mut s.pose, SurfacePose::IDENTITY);
-        if let Some(alpha) = &s.alpha {
-            alpha.set_multiplier(u32::MAX);
-        }
+        let kept = SurfacePose {
+            opacity: s.pose.opacity,
+            ..SurfacePose::IDENTITY
+        };
+        let old = std::mem::replace(&mut s.pose, kept);
         if old.scale != 1.0 {
             s.send_destination();
         }

@@ -1,12 +1,12 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "docs-guide-5-control"
 verdict good
-note "Guide level 5's control centre for the site, open from the start (seeded, settled in the warmup): the volume knob springs up, the profile moves to performance and Bluetooth turns off, its tile losing the accent; checked frame by frame in light and dark"
-date 2026-10-27
-rev "06f5c019+changes"
+note "example-shells: a surface is asked for at its content's size, not at a guess held until it settles, so it rests a tick or more sooner; every node at every rest equals the old recording's, compared from the traces (docs-island keeps 87, its content's height, for a guessed 88)"
+date 2026-12-31
+rev "635c5923+changes"
 approver "claude"
 scenario 5a38160dd5abecec
-seal 4df80bc057980a0f
+seal 8db7a1310776d63a
 S1 49 - "panel Control"
 N0 "|control.strand:10:5|#0" "text(\"Appearance\")"
 N1 "|control.strand:10:5|#0~2" "text(\"Volume\")"
@@ -68,84 +68,84 @@ n25 x=85 y=126 w=164 h=55 v=85.328125,126,164,55.328125 ord=12 bg=e7dddaff
 n26 x=257 y=126 w=164 h=55 v=257.328125,126,164,55.328125 ord=15 bg=e7dddaff
 n27 x=85 y=189 w=336 h=58 v=85.328125,189.328125,336,58 ord=18 bg=e7dddaff
 n28 x=85 y=255 w=336 h=68 v=85.328125,255.328125,336,68 ord=24 bg=8f4c3738
-k77
+k76
 n15 pt=0,7,148,4/0,7,74.546875,4/67.5625,2,14,14
-k78
+k77
 n15 pt=0,7,148,4/0,7,94.90625,4/87.921875,2,14,14
-k79
+k78
 n15 pt=0,7,148,4/0,7,108.265625,4/101.28125,2,14,14
-k80
+k79
 n15 pt=0,7,148,4/0,7,114.1875,4/107.1875,2,14,14
-k81
+k80
 n15 pt=0,7,148,4/0,7,115.6875,4/108.703125,2,14,14
-k82
+k81
 n15 pt=0,7,148,4/0,7,115.4375,4/108.453125,2,14,14
-k83
+k82
 n15 pt=0,7,148,4/0,7,114.859375,4/107.859375,2,14,14
-k84
+k83
 n15 pt=0,7,148,4/0,7,114.421875,4/107.4375,2,14,14
-k85
+k84
 n15 pt=0,7,148,4/0,7,114.21875,4/107.234375,2,14,14
-k86
+k85
 n15 pt=0,7,148,4/0,7,114.203125,4/107.203125,2,14,14
-k87
+k86
 n18 w=88 v=206,222,88,13.328125 ink=206.671875,224,43.328125,8.671875 fg=834734f2
 n19 x=298 w=111 v=298,222,111.328125,13.328125 ink=298.671875,224,66,10.671875 fg=37231eb3
-k88
+k87
 n18 fg=6e3d2edd
 n19 fg=553127c8
-k89
+k88
 n18 fg=583328ca
 n19 fg=6c3c2ddb
-k90
+k89
 n18 fg=462a22bc
 n19 fg=7a4231e8
-k91
+k90
 n18 fg=39241eb4
 n19 fg=834634f1
-k92
+k91
 n18 fg=30201bae
 n19 fg=884935f7
-k93
+k92
 n18 fg=2b1d1aab
 n19 fg=8b4a36fa
-k94
+k93
 n18 fg=271b19a8
 n19 fg=8d4b36fc
-k95
+k94
 n18 fg=261a18a7
 n19 fg=8e4b37fd
-k96
+k95
 n18 fg=241a17a7
 n19 fg=8e4c37fe
-k97
+k96
 n18 fg=241917a6
 n19 fg=8f4c37ff
-k98
+k97
 n18 fg=231917a6
-k99
+k98
 n22 ink=156.671875,294,17.328125,10.671875 gl=["Off"]
 n28 bg=b78a7b55
-k100
+k99
 n28 bg=d2b6ae85
-k101
+k100
 n28 bg=dcc9c4ae
-k102
+k101
 n28 bg=e2d3cecc
-k103
+k102
 n28 bg=e4d7d4e0
-k104
+k103
 n28 bg=e6dad6ed
-k105
+k104
 n28 bg=e6dbd8f4
-k106
+k105
 n28 bg=e7dcd9f9
-k107
+k106
 n28 bg=e7dddafc
-k108
+k107
 n28 bg=e7dddafd
-k109
+k108
 n28 bg=e7dddafe
+k109
 k110
-k111
 n28 bg=e7dddaff

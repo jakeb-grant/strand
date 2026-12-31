@@ -1967,14 +1967,14 @@ fn a_presented_frame_counts_when_its_gpu_run_comes() {
     assert!(r.take_gpu_frame_times().is_empty(), "taken once");
 }
 
-/// (m4-integration-w2) A surface the GPU thread presents paints its pose
-/// into its frames (architecture.md, "Surface hand-off"): with
-/// compositor poses on, a root's static `opacity: 0.5` is delegated while
-/// the CPU draws, nothing is delegated once the surface is `GpuPresent`
-/// (its lowered frame carries the opacity group instead), and delegation
-/// comes back when the CPU draws it again.
+/// (m4-integration-w2) A surface the GPU thread presents paints its moves
+/// into its frames and leaves its fade to the compositor (architecture.md,
+/// "Surface hand-off"; decisions.md example-shells): with compositor poses on,
+/// a root's `opacity: 0.5` and `x: 6` are both delegated while the CPU
+/// draws, the fade alone once the surface is `GpuPresent` (its frame has no
+/// opacity group), and both again when the CPU draws it again.
 #[test]
-fn a_presented_surface_paints_its_pose() {
+fn a_presented_surface_paints_its_moves_and_delegates_its_fade() {
     let mut b = Builder::default();
     let root = b.node(
         NodeKind::Panel,
@@ -1985,6 +1985,7 @@ fn a_presented_surface_paints_its_pose() {
             (Prop::Bg, color("#ff0000")),
             (Prop::Anchor, PropValue::Keyword("top_right".into())),
             (Prop::Opacity, num(0.5)),
+            (Prop::X, num(6.0)),
         ],
     );
     let mut r = renderer();
@@ -1997,6 +1998,7 @@ fn a_presented_surface_paints_its_pose() {
     buf.paint_at(&mut r, S, 0, t0);
     let pose = r.surface_pose(S).expect("delegated while the CPU draws");
     assert!((pose.opacity - 0.5).abs() < 1e-3, "{pose:?}");
+    assert_eq!(pose.offset.x, 6.0);
     let opacity_group = |ops: &[strand_gpu::Op]| {
         ops.iter().any(|op| {
             matches!(op, strand_gpu::Op::PushLayer(l)
@@ -2010,20 +2012,19 @@ fn a_presented_surface_paints_its_pose() {
     let frame = r
         .paint_gpu(S, t0 + Duration::from_millis(16))
         .expect("the switch repaints");
-    assert_eq!(
-        r.surface_pose(S),
-        None,
-        "a presented surface delegates nothing"
-    );
+    let pose = r.surface_pose(S).expect("its fade");
+    assert!((pose.opacity - 0.5).abs() < 1e-3, "{pose:?}");
+    assert_eq!(pose.offset.x, 0.0, "a presented surface paints its moves");
     assert!(
-        opacity_group(&frame.ops),
-        "the opacity is painted into the GPU's frame"
+        !opacity_group(&frame.ops),
+        "the opacity is not painted into the GPU's frame as well"
     );
 
     r.set_backend(S, Backend::Cpu);
     buf.paint_at(&mut r, S, 0, t0 + Duration::from_millis(33));
     let pose = r.surface_pose(S).expect("delegated again on the CPU");
     assert!((pose.opacity - 0.5).abs() < 1e-3, "{pose:?}");
+    assert_eq!(pose.offset.x, 6.0);
 }
 
 /// A device that answered `Ready` (no GPU thread runs here: replies are

@@ -1,12 +1,12 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "notif-centre-stagger"
 verdict good
-note "growth: read against the reference: the panel and col#list spring their height as the four cards stagger in (110 -> 276 -> 270, k1-8), Chat's (k23-29) and clear all's shrink (255 -> 46 -> 54, k52-59) where the reference snapped; the cards' own fades and slides and the header are the reference's; and (review) while the box is drawn short of its buffer the surface takes input in that box alone, the margin passing the pointer, and its whole buffer again at rest: panel Centre k1-60 (24 frames, first i=0,0,280,110)"
-date 2026-10-23
-rev "abffdefe+changes"
+note "example-shells: a surface is asked for at its content's size, not at a guess held until it settles, so it rests a tick or more sooner; every node at every rest equals the old recording's, compared from the traces (docs-island keeps 87, its content's height, for a guessed 88)"
+date 2026-12-31
+rev "635c5923+changes"
 approver "claude"
 scenario 2773d1c057d23553
-seal 3fd2cf55476d35d2
+seal 82982a05fceade04
 S1 0 - "panel Centre"
 N0 "centre|shell.strand:6:3|#0" "col#centre"
 N1 "clear|shell.strand:9:7|#0" "box#clear"
@@ -38,7 +38,7 @@ n3 x=12 y=42 w=256 h=0 ord=5
 n4 x=12 y=15 w=206 h=15 txt=S ord=3 ink=12,16,79,11 fg=cdd6f4ff gl=["Notifications"]
 n5 x=0 y=0 w=280 h=54
 k1
-s1 z=280,278 i=0,0,280,110
+s1 z=280,270 i=0,0,280,110
 n0 h=110
 n3 h=56
 n5 h=110
@@ -70,7 +70,7 @@ n11 y=66 op=151 ink=20,68,52,10
 n12 x=20 y=100 w=240 h=15 op=37 txt=S ord=10 ink=20,101,56,11 fg=cdd6f4ff gl=["Calendar"]
 n13 x=20 y=117 w=240 h=15 op=37 txt=S ord=11 ink=20,119,52,10 fg=a6adc8ff gl=["Just\u0020now"]
 k4
-s1 i=0,0,280,270
+s1 i=-
 n0 h=270
 n3 h=216
 n5 h=270
@@ -81,7 +81,6 @@ n11 y=67 op=190 ink=20,69,52,10
 n12 y=103 op=98 ink=20,104,56,11
 n13 y=120 op=98 ink=20,122,52,10
 k5
-s1 i=0,0,280,276
 n0 h=276
 n5 h=276
 n6 y=148 op=37 hid=- bg=313244ff
@@ -95,7 +94,6 @@ n13 y=122 op=151 ink=20,124,52,10
 n14 x=20 y=156 w=240 h=15 op=37 txt=S ord=13 ink=20,157,32,11 fg=cdd6f4ff gl=["Build"]
 n15 x=20 y=173 w=240 h=15 op=37 txt=S ord=14 ink=20,175,52,10 fg=a6adc8ff gl=["Just\u0020now"]
 k6
-s1 i=0,0,280,275
 n0 h=275
 n5 h=275
 n6 y=151 op=98
@@ -108,7 +106,6 @@ n13 y=123 op=190 ink=20,125,52,10
 n14 y=159 op=98 ink=20,160,32,11
 n15 y=176 op=98 ink=20,178,52,10
 k7
-s1 i=0,0,280,273
 n0 h=273
 n5 h=273
 n6 y=153 op=151
@@ -121,7 +118,6 @@ n13 op=216
 n14 y=161 op=151 ink=20,162,32,11
 n15 y=178 op=151 ink=20,180,52,10
 k8
-s1 i=0,0,280,271
 n0 h=271
 n5 h=271
 n6 y=154 op=190
@@ -137,7 +133,6 @@ n15 y=179 op=190 ink=20,181,52,10
 n16 x=20 y=212 w=240 h=15 op=37 txt=S ord=16 ink=20,213,37,11 fg=cdd6f4ff gl=["Music"]
 n17 x=20 y=229 w=240 h=15 op=37 txt=S ord=17 ink=20,231,52,10 fg=a6adc8ff gl=["Just\u0020now"]
 k9
-s1 i=0,0,280,270
 n0 h=270
 n5 h=270
 n6 op=216
@@ -240,9 +235,7 @@ n16 op=255
 n17 op=255
 k21
 k22
-s1 z=280,270 i=-
-k23
-s1 z=280,328 i=0,0,280,285
+s1 z=280,326 i=0,0,280,285
 n0 h=285
 n3 h=231
 n5 h=285
@@ -261,7 +254,7 @@ n17 y=250 ord=20 ink=20,252,52,10
 n18 x=12 y=36 w=256 h=48 op=37 ord=6 bg=313244ff
 n19 x=20 y=44 w=240 h=15 op=37 txt=S ord=7 ink=20,45,29,11 fg=cdd6f4ff gl=["Chat"]
 n20 x=20 y=61 w=240 h=15 op=37 txt=S ord=8 ink=20,63,52,10 fg=a6adc8ff gl=["Just\u0020now"]
-k24
+k23
 s1 i=0,0,280,306
 n0 h=306
 n3 h=252
@@ -281,7 +274,7 @@ n17 y=271 ink=20,273,52,10
 n18 y=39 op=98
 n19 y=47 op=98 ink=20,48,29,11
 n20 y=64 op=98 ink=20,66,52,10
-k25
+k24
 s1 i=0,0,280,320
 n0 h=320
 n3 h=266
@@ -301,8 +294,8 @@ n17 y=285 ink=20,287,52,10
 n18 y=41 op=151
 n19 y=49 op=151 ink=20,50,29,11
 n20 y=66 op=151 ink=20,68,52,10
-k26
-s1 i=0,0,280,326
+k25
+s1 i=-
 n0 h=326
 n3 h=272
 n5 h=326
@@ -321,8 +314,7 @@ n17 y=291 ink=20,293,52,10
 n18 y=42 op=190
 n19 y=50 op=190 ink=20,51,29,11
 n20 y=67 op=190 ink=20,69,52,10
-k27
-s1 i=-
+k26
 n0 h=328
 n5 h=328
 n6 y=212
@@ -340,8 +332,7 @@ n17 y=293 ink=20,295,52,10
 n18 op=216
 n19 op=216
 n20 op=216
-k28
-s1 i=0,0,280,327
+k27
 n0 h=327
 n5 h=327
 n6 y=211
@@ -359,12 +350,11 @@ n17 y=292 ink=20,294,52,10
 n18 op=232
 n19 op=232
 n20 op=232
-k29
+k28
 n18 op=241
 n19 op=241
 n20 op=241
-k30
-s1 i=0,0,280,326
+k29
 n0 h=326
 n5 h=326
 n6 y=210
@@ -382,27 +372,25 @@ n17 y=291 ink=20,293,52,10
 n18 op=247
 n19 op=247
 n20 op=247
-k31
+k30
 n18 op=251
 n19 op=251
 n20 op=251
-k32
+k31
 n18 op=253
 n19 op=253
 n20 op=253
-k33
+k32
 n18 op=254
 n19 op=254
 n20 op=254
+k33
 k34
-k35
 n18 op=255
 n19 op=255
 n20 op=255
+k35
 k36
-k37
-s1 z=280,326 i=-
-k38
 n6 x=18 op=218 hid=inert
 n7 x=18 op=218 hid=inert
 n8 x=18 op=218 hid=inert
@@ -418,7 +406,7 @@ n17 x=26 op=218 hid=inert ink=26,293,52,10
 n18 x=18 op=218 hid=inert
 n19 x=26 op=218 hid=inert ink=26,51,29,11
 n20 x=26 op=218 hid=inert ink=26,69,52,10
-k39
+k37
 n6 x=27 op=157
 n7 x=27 op=157
 n8 x=27 op=157
@@ -434,7 +422,7 @@ n17 x=35 op=157 ink=35,293,52,10
 n18 x=27 op=157
 n19 x=35 op=157 ink=35,51,29,11
 n20 x=35 op=157 ink=35,69,52,10
-k40
+k38
 n6 x=33 op=104
 n7 x=33 op=104
 n8 x=33 op=104
@@ -450,7 +438,7 @@ n17 x=41 op=104 ink=41,293,52,10
 n18 x=33 op=104
 n19 x=41 op=104 ink=41,51,29,11
 n20 x=41 op=104 ink=41,69,52,10
-k41
+k39
 n6 x=36 op=65
 n7 x=36 op=65
 n8 x=36 op=65
@@ -466,7 +454,7 @@ n17 x=44 op=65 ink=44,293,52,10
 n18 x=36 op=65
 n19 x=44 op=65 ink=44,51,29,11
 n20 x=44 op=65 ink=44,69,52,10
-k42
+k40
 n6 x=37 op=39
 n7 x=37 op=39
 n8 x=37 op=39
@@ -482,7 +470,7 @@ n17 x=45 op=39 ink=45,293,52,10
 n18 x=37 op=39
 n19 x=45 op=39 ink=45,51,29,11
 n20 x=45 op=39 ink=45,69,52,10
-k43
+k41
 n6 op=23
 n7 op=23
 n8 op=23
@@ -498,7 +486,7 @@ n17 op=23
 n18 op=23
 n19 op=23
 n20 op=23
-k44
+k42
 n6 x=36 op=14
 n7 x=36 op=14
 n8 x=36 op=14
@@ -514,7 +502,7 @@ n17 x=44 op=14 ink=44,293,52,10
 n18 x=36 op=14
 n19 x=44 op=14 ink=44,51,29,11
 n20 x=44 op=14 ink=44,69,52,10
-k45
+k43
 n6 op=8
 n7 op=8
 n8 op=8
@@ -530,7 +518,7 @@ n17 op=8
 n18 op=8
 n19 op=8
 n20 op=8
-k46
+k44
 n6 op=4
 n7 op=4
 n8 op=4
@@ -546,7 +534,7 @@ n17 op=4
 n18 op=4
 n19 op=4
 n20 op=4
-k47
+k45
 n6 op=2
 n7 op=2
 n8 op=2
@@ -562,7 +550,7 @@ n17 op=2
 n18 op=2
 n19 op=2
 n20 op=2
-k48
+k46
 n6 op=1
 n7 op=1
 n8 op=1
@@ -578,8 +566,8 @@ n17 op=1
 n18 op=1
 n19 op=1
 n20 op=1
-k49
-k50
+k47
+k48
 n6 op=0
 n7 op=0
 n8 op=0
@@ -595,7 +583,7 @@ n17 op=0
 n18 op=0
 n19 op=0
 n20 op=0
-k51
+k49
 n6 hid=opacity0 ord=9 bg=-
 n7 hid=opacity0 ord=8 bg=-
 n8 hid=opacity0 ord=7 bg=-
@@ -611,7 +599,7 @@ n17 -
 n18 hid=opacity0 bg=-
 n19 -
 n20 -
-k52
+k50
 s1 i=0,0,280,255
 n0 h=255
 n3 h=201
@@ -621,45 +609,45 @@ n7 -
 n8 -
 n9 -
 n18 -
-k53
+k51
 s1 i=0,0,280,152
 n0 h=152
 n3 h=98
 n5 h=152
-k54
+k52
 s1 i=0,0,280,84
 n0 h=84
 n3 h=30
 n5 h=84
-k55
+k53
 s1 i=0,0,280,54
 n0 h=54
 n3 h=0
 n5 h=54
-k56
+k54
 s1 i=0,0,280,46
 n0 h=46
 n5 h=46
-k57
+k55
 s1 i=0,0,280,48
 n0 h=48
 n5 h=48
-k58
+k56
 s1 i=0,0,280,51
 n0 h=51
 n5 h=51
-k59
+k57
 s1 i=0,0,280,53
 n0 h=53
 n5 h=53
-k60
+k58
 s1 i=0,0,280,54
 n0 h=54
 n5 h=54
+k59
+k60
 k61
 k62
 k63
 k64
-k65
-k66
 s1 z=280,54 i=-

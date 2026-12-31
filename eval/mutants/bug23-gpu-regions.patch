@@ -1,8 +1,8 @@
 diff --git a/crates/strand-surface/src/gpu_handoff.rs b/crates/strand-surface/src/gpu_handoff.rs
-index 77c465e..0ed1026 100644
+index e84e8a5..e272dc2 100644
 --- a/crates/strand-surface/src/gpu_handoff.rs
 +++ b/crates/strand-surface/src/gpu_handoff.rs
-@@ -265,24 +265,6 @@ impl<H: SurfaceHost + 'static> State<H> {
+@@ -270,26 +270,6 @@ impl<H: SurfaceHost + 'static> State<H> {
          // (lock-int) An exit may wait for this paint (and the frame the
          // host sends after this call, its callback asked first).
          self.lock_painted(surface);
@@ -12,6 +12,8 @@ index 77c465e..0ed1026 100644
 -        let Some(scale) = self.surfaces.get(&surface).map(|s| s.scale) else {
 -            return;
 -        };
+-        // (example-shells) Its fade, which the blur behind it goes with.
+-        let posed = self.sync_pose(surface);
 -        let opaqued = self.sync_opaque(surface, scale);
 -        let inputs = self.sync_painted_input(surface);
 -        if inputs {
@@ -21,7 +23,7 @@ index 77c465e..0ed1026 100644
 -            let rects = self.blur_rects(surface, scale);
 -            self.set_blur(surface, rects)
 -        };
--        if opaqued || inputs || blurred {
+-        if posed || opaqued || inputs || blurred {
 -            self.gpu.owe_commit(surface);
 -        }
      }

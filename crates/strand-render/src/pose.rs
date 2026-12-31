@@ -35,9 +35,9 @@
 //! painted as before, so a pose may be half delegated (a popup's `popin`
 //! fades by the compositor and scales in its buffer); the two commute.
 //!
-//! While a surface is presented by the GPU, poses are painted into its
-//! frames (architecture.md, "Surface hand-off"): the host turns
-//! delegation off for it.
+//! While a surface is presented by the GPU, its scale and moves are
+//! painted into its frames and only its fade is delegated
+//! (architecture.md, "Surface hand-off"; decisions.md example-shells).
 
 use std::borrow::Cow;
 

@@ -1,14 +1,14 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "hover-card-rest-move-leave"
 verdict good
-note "eval-rules-3 coverage, read: the card opens at k17 after the 250 ms delay (fade and 4 px drop), stays open and still from k29 while the pointer rests on it, moves within it and rests again, and fades out from k200 once the pointer has left for the bar; the pill and its neighbour never move"
-date 2026-10-19
-rev "c554aa84+changes"
+note "example-shells: a surface is asked for at its content's size, not at a guess held until it settles, so it rests a tick or more sooner; every node at every rest equals the old recording's, compared from the traces (docs-island keeps 87, its content's height, for a guessed 88)"
+date 2026-12-31
+rev "635c5923+changes"
 approver "claude"
 scenario 3d28c57111080d6c
-seal b0a923dbba69c6b3
+seal 5368d0bfc1fb57e6
 S1 0 - "bar Top"
-S2 17 213 "popup#net_card"
+S2 17 212 "popup#net_card"
 N0 "net_pill|shell.strand:4:5|[Mock | DP-1]#0" "box#net_pill"
 N1 "other|shell.strand:16:5|[Mock | DP-1]#1" "box#other"
 N2 "|shell.strand:1:1|[Mock | DP-1]#0" "bar@shell.strand:1"
@@ -25,7 +25,7 @@ n1 x=60 y=6 w=40 h=18 ord=3 bg=89b4faff
 n2 x=0 y=0 w=500 h=30 bg=1e1e2eff
 n3 x=0 y=0 w=500 h=30 ord=1
 k17 p1,2
-s2 z=256,122 o=-28,14 i=none
+s2 z=256,120 o=-28,14 i=none
 n0 bg=97e2ceff
 n4 srf=2 x=28 y=18 w=200 h=64 op=0 hid=opacity0
 k18
@@ -113,9 +113,7 @@ n6 op=255
 n7 op=255
 n8 op=255
 k31
-k32
-s2 z=256,120
-k200 p1,2
+k199 p1,2
 s2 i=none
 n0 bg=a3e3a9ff
 n4 y=21 op=218
@@ -123,82 +121,82 @@ n5 y=69 op=218 hid=inert
 n6 y=21 op=218 hid=inert sh=00000055@0,-1,256,120
 n7 y=50 op=218 hid=inert ink=38,51,114,13
 n8 y=31 op=218 hid=inert ink=38,32,74,11
-k201
+k200
 n0 bg=9fe3b6ff
 n4 y=19 op=157
 n5 y=67 op=157
 n6 y=19 op=157 sh=00000055@0,-3,256,120
 n7 y=48 op=157 ink=38,49,114,13
 n8 y=29 op=157 ink=38,30,74,11
-k202
+k201
 n0 bg=9be3c1ff
 n4 y=18 op=104
 n5 y=66 op=104
 n6 y=18 op=104 sh=00000055@0,-4,256,120
 n7 y=47 op=104 ink=38,48,114,13
 n8 y=28 op=104 ink=38,29,74,11
-k203
+k202
 n0 bg=99e2c8ff
 n4 op=65
 n5 op=65
 n6 op=65
 n7 op=65
 n8 op=65
-k204
+k203
 n0 bg=97e2cdff
 n4 op=39
 n5 op=39
 n6 op=39
 n7 op=39
 n8 op=39
-k205
+k204
 n0 bg=96e2d1ff
 n4 op=23
 n5 op=23
 n6 op=23
 n7 op=23
 n8 op=23
-k206
+k205
 n0 bg=95e2d2ff
 n4 op=14
 n5 op=14
 n6 op=14
 n7 op=14
 n8 op=14
-k207
+k206
 n0 bg=95e2d4ff
 n4 op=8
 n5 op=8
 n6 op=8
 n7 op=8
 n8 op=8
-k208
+k207
 n0 bg=94e2d5ff
 n4 op=4
 n5 op=4
 n6 op=4
 n7 op=4
 n8 op=4
-k209 p2
+k208 p2
 n4 op=2
 n5 op=2
 n6 op=2
 n7 op=2
 n8 op=2
-k210
+k209
 n4 op=1
 n5 op=1
 n6 op=1
 n7 op=1
 n8 op=1
+k210
 k211
-k212
 n4 op=0
 n5 op=0
 n6 op=0
 n7 op=0
 n8 op=0
-k213
+k212
 s2 -
 n4 hid=opacity0
 n5 -

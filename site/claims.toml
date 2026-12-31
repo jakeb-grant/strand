@@ -3154,8 +3154,8 @@ proof  = "read: spec.md section 6, `exclusive:` on a panel takes a length"
 [[claim]]
 page   = "site/how-to/island.md"
 text   = "With `exclusive: true` or `~ instant`, it does not keep its tallest size."
-source = ['docs/design.md "`exclusive: true` and `~ instant` do not keep"', 'crates/strand-render/src/renderer/specs.rs "strand_scene::Transition::Default | strand_scene::Transition::Instant"', 'crates/strand-render/src/renderer/specs.rs "!matches!(spec.exclusive, strand_scene::Exclusive::Auto)"']
-proof  = "read: specs.rs keeps a size only under a `~` other than `instant`, with no `exclusive: true`, and only when content sizes it"
+source = ['docs/design.md "`exclusive: true` and `~ instant` do not keep"', 'crates/strand-render/src/renderer/specs.rs "!matches!(e.transition, Transition::Default | Transition::Instant)"', 'crates/strand-render/src/renderer/specs.rs "!matches!(spec.exclusive, strand_scene::Exclusive::Auto)"']
+proof  = "read: specs.rs keeps a size only under a `~` other than `instant`, its own or that of a box that sizes it, with no `exclusive: true`, and only when content sizes it"
 
 [[claim]]
 page   = "site/how-to/island.md"

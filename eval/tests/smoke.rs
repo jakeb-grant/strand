@@ -1419,6 +1419,85 @@ rest
     assert!(drawn_last(&t, "stepped"), "the set reached the service");
 }
 
+/// (example-shells) A panel that fades in is asked for at its content's size,
+/// not at a guess made before its texts were shaped (narrow letters are
+/// guessed wider than they are, an icon's name as eight lines): the guess
+/// was held while the panel faded in, and it shrank in view once settled.
+#[test]
+fn a_panel_that_enters_is_never_resized_from_a_guess() {
+    let t = go(r##"id = "first-size"
+screen = { width = 800, height = 600, scale = 1.0 }
+
+=== shell.strand
+export state open = false
+panel P {
+  anchor: top_right; open: <-> open
+  enter { opacity: 0; y: -12 }
+  row { width: 200; pad: 8; bg: #223344
+    text "iiiiiiiiii iiiiiiiiii iiiiiiiiii" { width: 160; shrink: 0 }
+  }
+}
+
+=== steps
+wait 100
+set shell.open true
+wait 1200
+"##);
+    let sizes: Vec<_> = t
+        .surfaces
+        .iter()
+        .flat_map(|s| &s.places)
+        .map(|p| p.size)
+        .collect();
+    assert_eq!(sizes.len(), 1, "resized after it opened: {sizes:?}");
+}
+
+/// (example-shells) Nor is one in view when another page is shown, whose
+/// texts are laid out again: it goes from the size of one page to the
+/// other's. Where the size springs it keeps the largest, never a guess.
+/// (Guessed at two lines the first page is 48 tall, more than either.)
+#[test]
+fn a_panel_shown_another_page_is_never_resized_from_a_guess() {
+    for (spring, want) in [
+        ("", &[36.0, 40.0, 36.0][..]),
+        (" ~ 200ms", &[36.0, 40.0][..]),
+    ] {
+        let t = go(&format!(
+            r##"id = "page-size"
+screen = {{ width = 800, height = 600, scale = 1.0 }}
+
+=== shell.strand
+export state second = false
+panel P {{
+  anchor: top_right; open: true
+  col {{ width: 200; height: auto{spring}; pad: 8; bg: #223344
+    pages current: second {{
+      page false {{ row {{ height: auto; min_height: 20
+        text "iiiiiiiiii iiiiiiiiii iiiiiiiiii" {{ width: 160; shrink: 0 }}
+      }} }}
+      page true {{ box {{ height: 24 }} }}
+    }}
+  }}
+}}
+
+=== steps
+wait 300
+set shell.second true
+wait 900
+set shell.second false
+wait 900
+"##
+        ));
+        let heights: Vec<_> = t
+            .surfaces
+            .iter()
+            .flat_map(|s| &s.places)
+            .filter_map(|p| p.size[1])
+            .collect();
+        assert_eq!(heights, want, "with `height: auto{spring}`");
+    }
+}
+
 /// (replayfix) A seeded cell of a component inside a popup not open at
 /// boot (the owner's dashboard calendar) waits for the popup's mount,
 /// rather than stopping the run as a cell that does not exist.

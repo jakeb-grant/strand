@@ -592,11 +592,12 @@ fn a_handed_off_surface_shows_its_new_size_at_the_next_present() {
 }
 
 /// (m4-integration-w2) Handing a posed surface to the GPU thread drops
-/// its compositor pose (render paints poses into the GPU's frames): the
-/// surface goes back to identity as pending state, committed by the next
-/// present.
+/// the scale and offset of its compositor pose (render paints them into
+/// the GPU's frames) as pending state, committed by the next present.
+/// (example-shells) Its fade stays the compositor's, and each frame's follows
+/// as pending state the host is told to have committed.
 #[test]
-fn a_handed_off_surface_drops_its_compositor_pose() {
+fn a_handed_off_surface_keeps_only_its_fade() {
     use strand_scene::{LogicalPoint, SurfacePose};
     let fake = Fake::compositor(SurfaceGlobals::default());
     let mut mgr = manager(&fake);
@@ -611,12 +612,36 @@ fn a_handed_off_surface_drops_its_compositor_pose() {
         .dispatch_until(WAIT, |s| s.surface(id).is_some_and(|i| i.pose == posed))
         .unwrap();
     assert!(ok, "the pose never reached the surface");
+    // The commit it came with is counted before the hand-off.
+    mgr.dispatch_until(Duration::from_millis(200), |_| false)
+        .unwrap();
     assert!(mgr.state_mut().hand_off(id));
+    let fade = |opacity: f32| SurfacePose {
+        opacity,
+        ..SurfacePose::IDENTITY
+    };
     assert_eq!(
         mgr.state().surface(id).map(|i| i.pose),
-        Some(SurfacePose::IDENTITY),
-        "the GPU's frames carry the pose, not the compositor"
+        Some(fade(0.5)),
+        "the GPU's frames carry the moves, the compositor the fade"
     );
+    // The first present commits what the hand-off left pending.
+    mgr.state_mut().take_owed_commit(id);
+    let before = commits(&fake);
+    mgr.state_mut().host_mut().pose = Some(fade(0.25));
+    mgr.state_mut().sync_presented(id);
+    assert_eq!(
+        mgr.state().surface(id).map(|i| i.pose),
+        Some(fade(0.25)),
+        "the frame's fade was not set"
+    );
+    assert!(
+        mgr.state_mut().take_owed_commit(id),
+        "nothing would commit the fade of a frame that drew nothing"
+    );
+    mgr.dispatch_until(Duration::from_millis(100), |_| false)
+        .unwrap();
+    assert_eq!(commits(&fake), before, "only a present commits it");
 }
 
 fn input_requests(fake: &Fake) -> Vec<Option<strand_fake_wayland::Region>> {

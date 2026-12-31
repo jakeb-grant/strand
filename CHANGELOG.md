@@ -27,6 +27,17 @@ error overlay cut off on narrow monitors. No config needs an edit.
   portrait one. Both ends and the close mark were cut off.
 - A top or bottom panel sized by its content is tall enough for text
   that wraps. The last lines could be cut off.
+- A panel with a blurred background fades out together with its blur.
+  When the GPU drew it, the blur stayed and then vanished at once.
+- A panel no longer flickers as it opens or shows another page. It asked
+  for its size before its text was measured, then resized in view.
+- A panel sized by a box inside it with an animated size
+  (`height: auto ~ …`) keeps its largest size, as one with the animation
+  on itself does. It used to resize each time.
+- `strand replay` plays reports from configs with a file named like a
+  service, such as `tray.strand` or `power.strand`.
+- The Rail example shows windows as equal tiles on every compositor.
+  On Hyprland and sway they could get too narrow for their icons.
 - With several identical monitors, unplugging one could leave the others
   with their old `Screen.id` until something on screen changed.
 

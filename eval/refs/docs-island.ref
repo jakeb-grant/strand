@@ -1,12 +1,12 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "docs-island"
 verdict good
-note "audit-timer-pause: the harness stamps logic's clock at an input before its writes, as the logic thread does at its wake, so the island's after 120ms and after 220ms count from the pointer's tick (card at 133 ms, was 117 ms: one tick early, counted from the last logic step)"
-date 2026-11-10
-rev "02cc1a55"
+note "example-shells: a surface is asked for at its content's size, not at a guess held until it settles, so it rests a tick or more sooner; every node at every rest equals the old recording's, compared from the traces (docs-island keeps 87, its content's height, for a guessed 88)"
+date 2026-12-31
+rev "635c5923+changes"
 approver "claude"
 scenario 48fc1790498a83f7
-seal 95a3a5c7ace77444
+seal 668aef0f9c038d94
 S1 0 - "panel Island"
 N0 "island|island.strand:12:3|#0" "col#island"
 N1 "|island.strand:13:5|#0" "row@island.strand:13"
@@ -22,7 +22,7 @@ n1 x=200.5 y=0 w=59 h=28 ord=2
 n2 x=214.5 y=7 w=31 h=14 txt=S ord=3 ink=214.5,9.5,29.5,9 fg=231917ff gl=["09:41"]
 n3 x=200.5 y=0 w=59 h=28
 k9
-s1 z=460,88 i=191.765625,0,76,32
+s1 z=460,87 i=191.765625,0,76,32
 n0 x=191.765625 w=76 h=32 v=192,0,76,32
 n1 x=191.765625 w=76 v=192,0,76,28
 n2 x=205.765625 v=206,7,31,14 ink=206,9.5,29.5,9

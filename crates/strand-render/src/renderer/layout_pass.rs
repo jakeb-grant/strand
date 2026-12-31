@@ -184,7 +184,7 @@ impl Renderer {
         let laying = strand_scene::time::Instant::now();
         self.lay_out(id, &layouts);
         self.layout_spent += laying.elapsed();
-        // (M4) A GPU-presented surface paints its poses (`Extras`).
+        // (M4) A GPU-presented surface paints its moves (`Extras`).
         #[cfg(feature = "gpu")]
         if let Some(root) = self.surfaces.get(&id).map(|s| s.root) {
             if self.backend(id) == strand_scene::Backend::GpuPresent {

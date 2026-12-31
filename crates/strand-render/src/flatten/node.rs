@@ -346,9 +346,7 @@ impl<'a> Flattener<'a> {
             three_d,
         );
         // (M4) The root paints at rest what the compositor applies.
-        if root && self.extras.delegates_pose(node.id) {
-            let scale = !self.extras.compositor_pose_scale_off;
-            let offset = !self.extras.compositor_pose_offset_off;
+        if root && let Some((scale, offset)) = self.extras.delegates_pose(node.id) {
             self.out.pose = crate::pose::delegate(node.kind, &mut props, laid, scale, offset);
         }
         let inert = inh.inert

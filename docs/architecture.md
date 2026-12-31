@@ -2579,8 +2579,8 @@ Interface (main thread; `SurfaceManager<H>` owns the calloop
   modifier, viewport destination, margins via `placement::posed_margin`)
   on that frame's commit, or a bare commit. `SurfacePose` keeps the
   top-left corner; render's `strand_render::pose` decides what a
-  placement can take. `State::clear_pose` drops a pose for the GPU
-  hand-off. Render holds `Removed`/`open: false` until an exit settles.
+  placement can take. `State::clear_pose` drops a pose's scale and
+  offset for the GPU hand-off. Render holds `Removed`/`open: false` until an exit settles.
 - *Origins* (`manager/origin.rs`): `SurfaceHost::surface_placed(surface,
   (x, y))` gives a surface's buffer origin in the global logical layout
   when it changes (layer surfaces by `placement::arranged_area`, the
@@ -2995,11 +2995,13 @@ for a lock's content surface, renewed instead of taken back (below).
   The manager stops attaching, frame callbacks and `paint`, but still
   handles configures (`surface_configured` → host sends `Resize`) and
   sets pending state without committing; `State::sync_presented`
-  (after each paint, sent or not) sets that paint's opaque, input and
-  blur regions (decisions.md gpu-regions). What is pending with no frame
+  (after each paint, sent or not) sets that paint's fade and its opaque,
+  input and blur regions (decisions.md gpu-regions). What is pending with no frame
   to carry it, `State::take_owed_commit(surface) -> bool` reports, and the
-  binary sends `GpuRequest::Commit` (decisions.md presented-quiet). Poses
-  are painted into the GPU frames, not delegated.
+  binary sends `GpuRequest::Commit` (decisions.md presented-quiet). A
+  pose's scale and offset are painted into the GPU frames; its fade is
+  delegated and set by `sync_presented` too (decisions.md
+  example-shells).
 - `State::take_back(surface)` after `Released` (or an `Attached {
   Readback }` for lent handles, or the thread's end) paints a full shm
   frame and resumes callbacks and pose delegation. Between `Release` and

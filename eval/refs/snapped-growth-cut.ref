@@ -1,12 +1,12 @@
 # strand-eval reference recordings (docs/eval.md, "Reference recordings"). Written by `strand-eval approve` and `verdict`; a block edited by hand fails its seal.
 ref "snapped-growth-cut"
 verdict good
-note "centred-surface, STEP_LANDED: as a wider surface, on-screen boxes match the old recording apart from at most a pixel around a spring (exact centres and whole-pixel landings), with no step beyond the old one's; compared from the trace per tick and node (decisions.md span-fit)."
-date 2026-10-31
-rev "a4ea7ce0+changes"
+note "example-shells: a surface is asked for at its content's size, not at a guess held until it settles, so it rests a tick or more sooner; every node at every rest equals the old recording's, compared from the traces (docs-island keeps 87, its content's height, for a guessed 88)"
+date 2026-12-31
+rev "635c5923+changes"
 approver "claude"
-scenario 2f90aa15de106fa5
-seal f4ec5b6e7e0ad6f8
+scenario 78544a3e1e24a348
+seal 7e6ccebed2ee9333
 S1 0 - "panel Launcher"
 N0 "card|shell.strand:7:3|#0" "col#card"
 N1 "prompt|shell.strand:8:5|#0" "text#prompt"
@@ -394,95 +394,95 @@ n3 y=29
 n10 y=35 ink=16,36,56,11
 n17 y=0
 k45
-s1 z=90,95 o=135,273 i=1,11,88,73
-n0 x=1 y=11 h=73
-n1 x=34 y=20 w=17 ink=34,21,16,11 gl=["cal"]
-n2 x=10 y=40 h=35
-n3 x=10 y=40
-n4 x=10 y=70 w=70 h=27 op=37 ord=6 bg=2b2f45ff
-n10 x=17 y=46 ink=17,47,56,11
-n11 x=17 y=76 w=50 h=15 op=37 hid=clipped txt=S ord=7 ink=17,77,50,11 fg=eceef8ff gl=["calendar"]
-n17 x=1 y=11 h=73
+s1 z=88,95 o=136,273 i=0,11,88,73
+n0 y=11 h=73
+n1 x=33 y=20 w=17 ink=33,21,16,11 gl=["cal"]
+n2 y=40 h=35
+n3 y=40
+n4 x=9 y=70 w=70 h=27 op=37 ord=6 bg=2b2f45ff
+n10 y=46 ink=16,47,56,11
+n11 x=16 y=76 w=50 h=15 op=37 hid=clipped txt=S ord=7 ink=16,77,50,11 fg=eceef8ff gl=["calendar"]
+n17 y=11 h=73
 k46
-s1 i=1,5,88,84
+s1 i=0,5,88,84
 n0 y=5 h=84
-n1 x=35 y=14 ink=35,15,16,11
+n1 x=34 y=14 ink=34,15,16,11
 n2 y=34 h=46
 n3 y=34
 n4 y=64 op=98
-n10 y=40 ink=17,41,56,11
-n11 y=70 op=98 hid=- ink=17,71,50,11
+n10 y=40 ink=16,41,56,11
+n11 y=70 op=98 hid=- ink=16,71,50,11
 n17 y=5 h=84
 k47
-s1 i=1,2,88,92
+s1 i=0,2,88,92
 n0 y=2 h=92
-n1 x=36 y=11 ink=36,12,16,11
+n1 x=35 y=11 ink=35,12,16,11
 n2 y=31 h=54
 n3 y=31
 n4 y=61 op=151
-n10 y=37 ink=17,38,56,11
-n11 y=67 op=151 ink=17,68,50,11
+n10 y=37 ink=16,38,56,11
+n11 y=67 op=151 ink=16,68,50,11
 n17 y=2 h=92
 k48
-s1 z=90,125 o=135,258 i=1,11,88,103
+s1 z=88,125 o=136,258 i=0,11,88,103
 n0 y=11 h=103
-n1 x=37 y=20 w=14 ink=37,24,14,8 gl=["ca"]
+n1 x=36 y=20 w=14 ink=36,24,14,8 gl=["ca"]
 n2 y=40 h=65
 n3 y=40
 n4 y=70 op=190
-n5 x=10 y=100 w=70 h=27 op=37 ord=8 bg=2b2f45ff
-n10 y=46 ink=17,47,56,11
-n11 y=76 op=190 ink=17,77,50,11
-n12 x=17 y=106 w=44 h=15 op=37 hid=clipped txt=S ord=9 ink=17,110,44,8 fg=eceef8ff gl=["camera"]
+n5 x=9 y=100 w=70 h=27 op=37 ord=8 bg=2b2f45ff
+n10 y=46 ink=16,47,56,11
+n11 y=76 op=190 ink=16,77,50,11
+n12 x=16 y=106 w=44 h=15 op=37 hid=clipped txt=S ord=9 ink=16,110,44,8 fg=eceef8ff gl=["camera"]
 n17 y=11 h=103
 k49
-s1 i=1,5,88,115
+s1 i=0,5,88,115
 n0 y=5 h=115
-n1 x=38 y=14 ink=38,18,14,8
+n1 x=37 y=14 ink=37,18,14,8
 n2 y=34 h=77
 n3 y=34
 n4 y=64 op=216
 n5 y=94 op=98
-n10 y=40 ink=17,41,56,11
-n11 y=70 op=216 ink=17,71,50,11
-n12 y=100 op=98 hid=- ink=17,104,44,8
+n10 y=40 ink=16,41,56,11
+n11 y=70 op=216 ink=16,71,50,11
+n12 y=100 op=98 hid=- ink=16,104,44,8
 n17 y=5 h=115
 k50
-s1 i=1,1,88,122
+s1 i=0,1,88,122
 n0 y=1 h=122
-n1 y=10 ink=38,14,14,8
+n1 y=10 ink=37,14,14,8
 n2 y=30 h=84
 n3 y=30
 n4 y=60 op=232
 n5 y=90 op=151
-n10 y=36 ink=17,37,56,11
-n11 y=66 op=232 ink=17,67,50,11
-n12 y=96 op=151 ink=17,100,44,8
+n10 y=36 ink=16,37,56,11
+n11 y=66 op=232 ink=16,67,50,11
+n12 y=96 op=151 ink=16,100,44,8
 n17 y=1 h=122
 k51
-s1 z=90,245 o=135,198 i=1,44,88,156
+s1 z=88,245 o=136,198 i=0,44,88,156
 n0 y=44 h=156
-n1 x=39 y=53 w=7 ink=39,57,7,8 gl=["c"]
+n1 x=38 y=53 w=7 ink=38,57,7,8 gl=["c"]
 n2 y=73 h=118
 n3 y=73
 n4 y=103 op=241
 n5 y=133 op=190
-n6 x=10 y=253 w=70 h=27 op=37 ord=16 bg=2b2f45ff
-n7 x=10 y=163 w=70 h=27 op=37 ord=10 bg=2b2f45ff
-n8 x=10 y=193 w=70 h=27 op=37 hid=clipped ord=12 bg=2b2f45ff
-n9 x=10 y=223 w=70 h=27 op=37 hid=clipped ord=14 bg=2b2f45ff
-n10 y=79 ink=17,80,56,11
-n11 y=109 op=241 ink=17,110,50,11
-n12 y=139 op=190 ink=17,143,44,8
-n13 x=17 y=259 w=42 h=15 op=37 txt=S ord=17 ink=17,260,42,11 fg=eceef8ff gl=["cheese"]
-n14 x=17 y=169 w=34 h=15 op=37 txt=S ord=11 ink=17,170,34,11 fg=eceef8ff gl=["chess"]
-n15 x=17 y=199 w=30 h=15 op=37 hid=clipped txt=S ord=13 ink=17,200,30,11 fg=eceef8ff gl=["clock"]
-n16 x=17 y=229 w=49 h=15 op=37 hid=clipped txt=S ord=15 ink=17,231,49,10 fg=eceef8ff gl=["contacts"]
+n6 x=9 y=253 w=70 h=27 op=37 ord=16 bg=2b2f45ff
+n7 x=9 y=163 w=70 h=27 op=37 ord=10 bg=2b2f45ff
+n8 x=9 y=193 w=70 h=27 op=37 hid=clipped ord=12 bg=2b2f45ff
+n9 x=9 y=223 w=70 h=27 op=37 hid=clipped ord=14 bg=2b2f45ff
+n10 y=79 ink=16,80,56,11
+n11 y=109 op=241 ink=16,110,50,11
+n12 y=139 op=190 ink=16,143,44,8
+n13 x=16 y=259 w=42 h=15 op=37 txt=S ord=17 ink=16,260,42,11 fg=eceef8ff gl=["cheese"]
+n14 x=16 y=169 w=34 h=15 op=37 txt=S ord=11 ink=16,170,34,11 fg=eceef8ff gl=["chess"]
+n15 x=16 y=199 w=30 h=15 op=37 hid=clipped txt=S ord=13 ink=16,200,30,11 fg=eceef8ff gl=["clock"]
+n16 x=16 y=229 w=49 h=15 op=37 hid=clipped txt=S ord=15 ink=16,231,49,10 fg=eceef8ff gl=["contacts"]
 n17 y=44 h=156
 k52
-s1 i=1,21,88,203
+s1 i=0,21,88,203
 n0 y=21 h=203
-n1 x=40 y=30 ink=40,34,7,8
+n1 x=39 y=30 ink=39,34,7,8
 n2 y=50 h=165
 n3 y=50
 n4 y=80 op=247
@@ -491,18 +491,18 @@ n6 y=230 op=98 hid=clipped
 n7 y=140 op=98
 n8 y=170 op=98 hid=-
 n9 y=200 op=98 hid=-
-n10 y=56 ink=17,57,56,11
-n11 y=86 op=247 ink=17,87,50,11
-n12 y=116 op=216 ink=17,120,44,8
-n13 y=236 op=98 hid=clipped ink=17,237,42,11
-n14 y=146 op=98 ink=17,147,34,11
-n15 y=176 op=98 hid=- ink=17,177,30,11
-n16 y=206 op=98 hid=- ink=17,208,49,10
+n10 y=56 ink=16,57,56,11
+n11 y=86 op=247 ink=16,87,50,11
+n12 y=116 op=216 ink=16,120,44,8
+n13 y=236 op=98 hid=clipped ink=16,237,42,11
+n14 y=146 op=98 ink=16,147,34,11
+n15 y=176 op=98 hid=- ink=16,177,30,11
+n16 y=206 op=98 hid=- ink=16,208,49,10
 n17 y=21 h=203
 k53
-s1 i=1,6,88,232
+s1 i=0,6,88,232
 n0 y=6 h=232
-n1 x=41 y=15 ink=41,19,7,8
+n1 x=40 y=15 ink=40,19,7,8
 n2 y=35 h=194
 n3 y=35
 n4 y=65 op=251
@@ -511,18 +511,18 @@ n6 y=215 op=151 hid=-
 n7 y=125 op=151
 n8 y=155 op=151
 n9 y=185 op=151
-n10 y=41 ink=17,42,56,11
-n11 y=71 op=251 ink=17,72,50,11
-n12 y=101 op=232 ink=17,105,44,8
-n13 y=221 op=151 hid=- ink=17,222,42,11
-n14 y=131 op=151 ink=17,132,34,11
-n15 y=161 op=151 ink=17,162,30,11
-n16 y=191 op=151 ink=17,193,49,10
+n10 y=41 ink=16,42,56,11
+n11 y=71 op=251 ink=16,72,50,11
+n12 y=101 op=232 ink=16,105,44,8
+n13 y=221 op=151 hid=- ink=16,222,42,11
+n14 y=131 op=151 ink=16,132,34,11
+n15 y=161 op=151 ink=16,162,30,11
+n16 y=191 op=151 ink=16,193,49,10
 n17 y=6 h=232
 k54
-s1 i=1,0,88,245
+s1 i=-
 n0 y=0 h=245
-n1 x=42 y=9 ink=42,13,7,8
+n1 x=41 y=9 ink=41,13,7,8
 n2 y=29 h=207
 n3 y=29
 n4 y=59 op=253
@@ -531,17 +531,17 @@ n6 y=209 op=190
 n7 y=119 op=190
 n8 y=149 op=190
 n9 y=179 op=190
-n10 y=35 ink=17,36,56,11
-n11 y=65 op=253 ink=17,66,50,11
-n12 y=95 op=241 ink=17,99,44,8
-n13 y=215 op=190 ink=17,216,42,11
-n14 y=125 op=190 ink=17,126,34,11
-n15 y=155 op=190 ink=17,156,30,11
-n16 y=185 op=190 ink=17,187,49,10
+n10 y=35 ink=16,36,56,11
+n11 y=65 op=253 ink=16,66,50,11
+n12 y=95 op=241 ink=16,99,44,8
+n13 y=215 op=190 ink=16,216,42,11
+n14 y=125 op=190 ink=16,126,34,11
+n15 y=155 op=190 ink=16,156,30,11
+n16 y=185 op=190 ink=16,187,49,10
 n17 y=0 h=245
 k55
 n0 y=-2 h=248
-n1 y=7 ink=42,11,7,8
+n1 y=7 ink=41,11,7,8
 n2 y=27
 n3 y=27
 n4 y=57 op=254
@@ -550,17 +550,17 @@ n6 y=207 op=216
 n7 y=117 op=216
 n8 y=147 op=216
 n9 y=177 op=216
-n10 y=33 ink=17,34,56,11
-n11 y=63 op=254 ink=17,64,50,11
-n12 y=93 op=247 ink=17,97,44,8
-n13 y=213 op=216 ink=17,214,42,11
-n14 y=123 op=216 ink=17,124,34,11
-n15 y=153 op=216 ink=17,154,30,11
-n16 y=183 op=216 ink=17,185,49,10
+n10 y=33 ink=16,34,56,11
+n11 y=63 op=254 ink=16,64,50,11
+n12 y=93 op=247 ink=16,97,44,8
+n13 y=213 op=216 ink=16,214,42,11
+n14 y=123 op=216 ink=16,124,34,11
+n15 y=153 op=216 ink=16,154,30,11
+n16 y=183 op=216 ink=16,185,49,10
 n17 y=-2 h=248
 k56
 n0 y=-1
-n1 y=8 ink=42,12,7,8
+n1 y=8 ink=41,12,7,8
 n2 y=28
 n3 y=28
 n4 y=58
@@ -569,13 +569,13 @@ n6 y=208 op=232
 n7 y=118 op=232
 n8 y=148 op=232
 n9 y=178 op=232
-n10 y=34 ink=17,35,56,11
-n11 y=64 ink=17,65,50,11
-n12 y=94 op=251 ink=17,98,44,8
-n13 y=214 op=232 ink=17,215,42,11
-n14 y=124 op=232 ink=17,125,34,11
-n15 y=154 op=232 ink=17,155,30,11
-n16 y=184 op=232 ink=17,186,49,10
+n10 y=34 ink=16,35,56,11
+n11 y=64 ink=16,65,50,11
+n12 y=94 op=251 ink=16,98,44,8
+n13 y=214 op=232 ink=16,215,42,11
+n14 y=124 op=232 ink=16,125,34,11
+n15 y=154 op=232 ink=16,155,30,11
+n16 y=184 op=232 ink=16,186,49,10
 n17 y=-1
 k57
 n0 h=246
@@ -594,7 +594,7 @@ n16 op=241
 n17 h=246
 k58
 n0 y=0 h=245
-n1 y=9 ink=42,13,7,8
+n1 y=9 ink=41,13,7,8
 n2 y=29
 n3 y=29
 n4 y=59
@@ -603,13 +603,13 @@ n6 y=209 op=247
 n7 y=119 op=247
 n8 y=149 op=247
 n9 y=179 op=247
-n10 y=35 ink=17,36,56,11
-n11 y=65 ink=17,66,50,11
-n12 y=95 op=254 ink=17,99,44,8
-n13 y=215 op=247 ink=17,216,42,11
-n14 y=125 op=247 ink=17,126,34,11
-n15 y=155 op=247 ink=17,156,30,11
-n16 y=185 op=247 ink=17,187,49,10
+n10 y=35 ink=16,36,56,11
+n11 y=65 ink=16,66,50,11
+n12 y=95 op=254 ink=16,99,44,8
+n13 y=215 op=247 ink=16,216,42,11
+n14 y=125 op=247 ink=16,126,34,11
+n15 y=155 op=247 ink=16,156,30,11
+n16 y=185 op=247 ink=16,187,49,10
 n17 y=0 h=245
 k59
 n6 op=251
@@ -652,26 +652,6 @@ n15 op=255
 n16 op=255
 k64
 k65
-s1 z=88,245 o=136,198 i=-
-n0 x=0
-n1 x=41 ink=41,13,7,8
-n2 x=9
-n3 x=9
-n4 x=9
-n5 x=9
-n6 x=9
-n7 x=9
-n8 x=9
-n9 x=9
-n10 x=16 ink=16,36,56,11
-n11 x=16 ink=16,66,50,11
-n12 x=16 ink=16,99,44,8
-n13 x=16 ink=16,216,42,11
-n14 x=16 ink=16,126,34,11
-n15 x=16 ink=16,156,30,11
-n16 x=16 ink=16,187,49,10
-n17 x=0
-k66
 s1 z=100,245 o=130,198 i=4,0,91,245
 n0 x=4 w=91
 n1 x=37 w=82 ink=37,10,81,13 gl=["type\u0020to\u0020search"]
@@ -691,26 +671,26 @@ n14 x=22 ink=22,126,34,11
 n15 x=22 ink=22,156,30,11
 n16 x=22 ink=22,187,49,10
 n17 x=4 w=91
-k67
+k66
 s1 i=2,0,96,245
 n0 x=2 w=96
 n1 x=23 ink=23,10,81,13
 n17 x=2 w=96
-k68
+k67
 s1 i=1,0,99,245
 n0 x=1 w=99
 n1 x=14 ink=14,10,81,13
 n17 x=1 w=99
-k69
+k68
 s1 i=-
 n0 x=0 w=100
 n1 x=9 ink=9,10,81,13
 n17 x=0 w=100
-k70
+k69
 n1 x=8 ink=8,10,81,13
+k70
 k71
-k72
 n1 x=9 ink=9,10,81,13
+k72
 k73
 k74
-k75

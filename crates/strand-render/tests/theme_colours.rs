@@ -710,7 +710,13 @@ fn a_change_in_a_moving_theme_starts_from_the_screen() {
 #[test]
 fn a_timed_move_to_a_moving_place_does_not_pass_it() {
     let mut b = Builder::default();
-    let root = b.node(NodeKind::Panel, None, vec![(Prop::Bg, color("#000000"))]);
+    // At the left: a centred one grows from the middle of this buffer.
+    let left = PropValue::Keyword("top_left".into());
+    let root = b.node(
+        NodeKind::Panel,
+        None,
+        vec![(Prop::Bg, color("#000000")), (Prop::Anchor, left)],
+    );
     let outer = b.node(
         NodeKind::Stack,
         Some(root),

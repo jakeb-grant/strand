@@ -14,7 +14,7 @@ use super::layout_pass::TextInfo;
 use super::text::TextSlot;
 use super::{Renderer, SurfaceState};
 use crate::anim::{ExitKind, exit_pose, is_pose};
-use crate::flatten::{natural_texts, scope_tables};
+use crate::flatten::{natural_texts, pick_part, scope_tables};
 use crate::layout::{MAX_CONTENT_SIZE, RootSize, layout};
 
 /// The overhang a surface asks for: on an axis its anchor leaves centred
@@ -180,6 +180,45 @@ pub fn resize_share(spec: &SurfaceSpec, parent: Option<&SurfaceSpec>) -> (f32, f
         None => {}
     }
     (fx, fy)
+}
+
+/// Whether what sizes `id` along `axes` (across, down; both, for a surface)
+/// springs: its own size has a `~`, or that of a box in it with no box of
+/// a fixed size between them, which would hold whatever moves inside.
+fn size_springs(tree: &crate::SceneTree, id: NodeId, axes: (bool, bool)) -> bool {
+    use strand_scene::{Length, Transition};
+    let Some(n) = tree.get(id) else {
+        return false;
+    };
+    let (mut across, mut down) = axes;
+    for e in &n.props {
+        let (w, h) = match e.prop {
+            Prop::Size => axes,
+            Prop::Width => (axes.0, false),
+            Prop::Height => (false, axes.1),
+            _ => continue,
+        };
+        if (w || h) && !matches!(e.transition, Transition::Default | Transition::Instant) {
+            return true;
+        }
+        // `auto`, and a share of a parent sized by its content, are
+        // sized by what is inside.
+        if !matches!(
+            e.value,
+            PropValue::Keyword(_) | PropValue::Length(Length::Percent(_))
+        ) {
+            across &= !w;
+            down &= !h;
+        }
+    }
+    (across || down)
+        && n.children.iter().any(|c| {
+            tree.get(*c).is_some_and(|c| {
+                let absolute = matches!(c.get(Prop::Place),
+                    Some(PropValue::Keyword(k)) if k == "absolute");
+                !crate::layout::out_of_flow(c.kind) && !absolute
+            }) && size_springs(tree, *c, (across, down))
+        })
 }
 
 impl Renderer {
@@ -930,8 +969,11 @@ impl Renderer {
                 // Nothing to shape for a surface nobody sees.
                 self.spec_wanted.remove(&id);
             }
-            // (kept-size) What the content asks for, before a hold.
+            // (kept-size) What the content asks for, before a hold, and
+            // whether some of its texts are not shaped yet as it lays them
+            // out, so that it is a guess.
             let mut asked = None;
+            let mut guessed = false;
             let (mut size, overhang, any) = match (&layouts, old) {
                 (Some(layouts), _) if dirty.contains(&id) && pass => {
                     let along = shown.map(|s| {
@@ -1020,7 +1062,46 @@ impl Renderer {
                         });
                     let steps = drawn.is_some_and(|r| self.steps_down(id, &spec, r, b.size));
                     asked = Some(b.size);
-                    if let Some(old) = old.filter(|_| steps || self.moving(id)) {
+                    // (example-shells) Only a size it was drawn at is held.
+                    // The one asked for before its first frame may be an
+                    // estimate of texts not shaped yet, and its `enter`
+                    // already plays: held, that guess would stay until the
+                    // panel settled and resize it in view.
+                    let painted = self.surfaces.values().any(|s| s.root == id && s.painted);
+                    let texts = if content_sized {
+                        natural_texts(&self.tree, id, scale, &b.rects, layouts)
+                    } else {
+                        Vec::new()
+                    };
+                    let late = |n: &NodeId, t: &crate::flatten::TextSpec| {
+                        !t.text.is_empty()
+                            && layouts
+                                .get(n)
+                                .and_then(|s| pick_part(s, t.part, scale, t.max_width))
+                                .is_none()
+                    };
+                    // A text's lines at the width it wraps to count too.
+                    guessed = texts.iter().any(|(n, t)| late(n, t));
+                    let unmeasured = texts
+                        .iter()
+                        .any(|(n, t)| t.max_width.is_none() && late(n, t));
+                    // Nor is one in view resized to a guess (a page shown
+                    // again): it keeps its size for the moment its texts
+                    // take, and their arrival measures it again.
+                    if unmeasured
+                        && painted
+                        && let Some(old) = old
+                    {
+                        b.size.w = old
+                            .width
+                            .filter(|_| axes.0 && !stretch.0)
+                            .unwrap_or(b.size.w);
+                        b.size.h = old
+                            .height
+                            .filter(|_| axes.1 && !stretch.1)
+                            .unwrap_or(b.size.h);
+                    }
+                    if let Some(old) = old.filter(|_| steps || (painted && self.moving(id))) {
                         // A stretched axis has the compositor's length:
                         // nothing to hold there.
                         let hold = |v: Option<f32>, stretched: bool| {
@@ -1037,10 +1118,9 @@ impl Renderer {
                         self.held.remove(&id);
                     }
                     if content_sized {
-                        let r = natural_texts(&self.tree, id, scale, &b.rects, layouts);
-                        self.spec_wanted
-                            .insert(id, r.iter().map(|(n, t)| TextSlot::of(*n, t)).collect());
-                        requests.extend(r);
+                        let slots = texts.iter().map(|(n, t)| TextSlot::of(*n, t));
+                        self.spec_wanted.insert(id, slots.collect());
+                        requests.extend(texts);
                     } else {
                         self.spec_wanted.remove(&id);
                     }
@@ -1078,28 +1158,21 @@ impl Renderer {
             // resize, drawing the new buffer stretched from the old box for
             // a moment (Hyprland), so a panel that springs open and closed
             // must not resize to do it. Its box moves inside the buffer, and
-            // input follows the box.
+            // input follows the box. (example-shells) So does one that a box
+            // inside it springs, however deep: it resizes all the same.
             let keeps = spec.open
                 && matches!(spec.kind, NodeKind::Panel | NodeKind::Osd)
-                && self.tree.get(id).is_some_and(|n| {
-                    n.props.iter().any(|e| {
-                        matches!(e.prop, Prop::Size | Prop::Width | Prop::Height)
-                            && !matches!(
-                                e.transition,
-                                strand_scene::Transition::Default
-                                    | strand_scene::Transition::Instant
-                            )
-                    })
-                })
-                && !matches!(spec.exclusive, strand_scene::Exclusive::Auto)
-                && content_sized;
+                && content_sized
+                && size_springs(&self.tree, id, (true, true))
+                && !matches!(spec.exclusive, strand_scene::Exclusive::Auto);
             if keeps {
-                // Only what the content asked for is kept. A hold, or a
-                // pass that reuses the last size, is no need of its own:
+                // Only what the content asked for is kept. A hold, a guess
+                // or a pass that reuses the last size is no need of its own:
                 // the size a surface holds while its box springs down from
                 // a config's old size is not kept under the new one.
                 let (kw, kh) = self.kept.entry(spec.namespace()).or_default();
                 let (w, h) = (*kw, *kh);
+                let asked = asked.filter(|_| !guessed);
                 if axes.0 && !stretch.0 {
                     *kw = asked.map_or(*kw, |a| kw.max(a.w.ceil()));
                     size.w = size.w.max(*kw);

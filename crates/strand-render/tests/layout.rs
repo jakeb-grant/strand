@@ -2102,6 +2102,72 @@ fn a_panel_never_shrinks_and_starts_at_its_kept_size() {
     );
 }
 
+/// (example-shells) So does one that a box inside it springs, alone or
+/// beside others, however deep; not one whose springing box is inside a
+/// box of a fixed height or placed out of the flow, which never sizes it.
+#[test]
+fn a_panel_a_box_inside_springs_never_shrinks() {
+    for (case, keeps) in [
+        ("only child", true),
+        ("beside another", true),
+        ("three deep", true),
+        ("its own width", true),
+        ("in a fixed box", false),
+        ("placed absolutely", false),
+    ] {
+        let mut b = Builder::default();
+        let p = b.node(
+            NodeKind::Panel,
+            None,
+            vec![
+                (Prop::Name, text("Card")),
+                (Prop::Anchor, kw("top_right")),
+                (Prop::Font, PropValue::Font(font(13.0))),
+            ],
+        );
+        let col = b.node(NodeKind::Col, Some(p), vec![(Prop::Width, num(200.0))]);
+        let at = match case {
+            "only child" => p,
+            "three deep" => {
+                let row = b.node(NodeKind::Row, Some(col), vec![]);
+                b.node(NodeKind::Col, Some(row), vec![])
+            }
+            "in a fixed box" => b.node(NodeKind::Col, Some(col), vec![(Prop::Height, num(40.0))]),
+            _ => col,
+        };
+        let mut place = vec![(Prop::Width, num(100.0))];
+        if case == "placed absolutely" {
+            place.push((Prop::Place, kw("absolute")));
+        }
+        let card = b.node(NodeKind::Col, Some(at), place);
+        let own = case == "its own width";
+        b.diff.push(strand_scene::SceneOp::SetProp {
+            id: if own { p } else { card },
+            prop: if own { Prop::Width } else { Prop::Height },
+            value: if own { num(200.0) } else { kw("auto") },
+            transition: strand_scene::Transition::Duration {
+                duration: std::time::Duration::from_millis(200),
+                easing: strand_scene::Easing::Linear,
+            },
+        });
+        // Where the springing box sizes nothing, a plain one does.
+        let into = if keeps { card } else { col };
+        let page = b.node(NodeKind::Box, Some(into), vec![(Prop::Height, num(80.0))]);
+        let mut r = renderer();
+        r.apply(b.diff);
+        let mut height = |h: f32| {
+            let mut d = SceneDiff::new();
+            d.set(page, Prop::Height, num(h));
+            r.apply(d);
+            r.surface_spec(p).unwrap().height.unwrap()
+        };
+        let tall = height(300.0);
+        let back = height(80.0);
+        assert!(tall >= 300.0, "{case}: {tall}");
+        assert_eq!(back == tall, keeps, "{case}: {tall}, then {back}");
+    }
+}
+
 /// Shadows on a centred surface: the buffer is grown evenly on its
 /// centred axes, so the box (and its input region) stays centred.
 #[test]

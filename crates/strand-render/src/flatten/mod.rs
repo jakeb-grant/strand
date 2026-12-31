@@ -706,16 +706,24 @@ pub struct SurfaceOrigin {
 }
 
 impl Extras {
-    /// (M4) Whether the surface whose root is `root` hands its pose to
-    /// the compositor: it delegates poses, and the GPU thread does not
-    /// present it.
-    pub(crate) fn delegates_pose(&self, root: NodeId) -> bool {
+    /// (M4) Which parts of its pose the surface whose root is `root`
+    /// hands to the compositor besides its fade, `(scale, offset)`; `None`
+    /// when it delegates nothing. (example-shells) One the GPU thread presents
+    /// hands over its fade alone: the compositor blurs behind glass, and
+    /// only a fade it knows of takes that blur with it.
+    pub(crate) fn delegates_pose(&self, root: NodeId) -> Option<(bool, bool)> {
+        if !self.compositor_poses {
+            return None;
+        }
         #[cfg(feature = "gpu")]
         if self.gpu_presented.contains(&root) {
-            return false;
+            return Some((false, false));
         }
         let _ = root;
-        self.compositor_poses
+        Some((
+            !self.compositor_pose_scale_off,
+            !self.compositor_pose_offset_off,
+        ))
     }
 }
 

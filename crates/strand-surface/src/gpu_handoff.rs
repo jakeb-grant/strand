@@ -187,8 +187,8 @@ impl<H: SurfaceHost + 'static> State<H> {
         s.repaint = false;
         self.gpu.lent.remove(&surface);
         self.gpu.on.insert(surface);
-        // Render paints its poses into the GPU's frames from now on:
-        // the compositor's goes back to identity with the first present.
+        // Render paints its moves into the GPU's frames from now on: the
+        // compositor's go back to none with the first present.
         self.clear_pose(surface);
         true
     }
@@ -259,9 +259,9 @@ impl<H: SurfaceHost + 'static> State<H> {
 
     /// After a paint of handed-off `surface`, with or without a frame to
     /// send: what that paint asks of the compositor besides pixels
-    /// (its opaque region, the input region of a hover popup that draws
-    /// nothing itself, its blur region) is set as pending state when it
-    /// changed, so the present commits it with the frame. Without it a
+    /// (its fade, its opaque region, the input region of a hover popup
+    /// that draws nothing itself, its blur region) is set as pending state
+    /// when it changed, so the present commits it with the frame. Without it a
     /// surface keeps the regions of its last shm frame: an island that
     /// grew on the GPU took the pointer only where it was before, and
     /// lost hover as soon as the pointer left that (decisions.md
@@ -276,6 +276,8 @@ impl<H: SurfaceHost + 'static> State<H> {
         let Some(scale) = self.surfaces.get(&surface).map(|s| s.scale) else {
             return;
         };
+        // (example-shells) Its fade, which the blur behind it goes with.
+        let posed = self.sync_pose(surface);
         let opaqued = self.sync_opaque(surface, scale);
         let inputs = self.sync_painted_input(surface);
         if inputs {
@@ -285,7 +287,7 @@ impl<H: SurfaceHost + 'static> State<H> {
             let rects = self.blur_rects(surface, scale);
             self.set_blur(surface, rects)
         };
-        if opaqued || inputs || blurred {
+        if posed || opaqued || inputs || blurred {
             self.gpu.owe_commit(surface);
         }
     }
