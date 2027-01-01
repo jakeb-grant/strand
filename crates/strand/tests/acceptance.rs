@@ -1916,7 +1916,8 @@ fn a_panels_screen_thumbnail_is_a_still_from_before_it_opened() {
         "export state shown = false\n\
          export state full = false\n\
          panel Full { screens: all; open: <-> full; layer: overlay; width: 100%; height: 100%; bg: #ff00ff\n  \
-           thumbnail screen { width: 100%; height: 100% }\n\
+           thumbnail screen { width: 100%; height: 100% }\n  \
+           box { place: absolute; x: 1200; y: 0; width: 8; height: 8; bg: #ff00ff }\n\
          }\n\
          bar Top { height: 32; bg: #204060 }\n\
          panel Over { screens: all; open: <-> shown; layer: overlay; anchor: center\n  \
@@ -1928,15 +1929,19 @@ fn a_panels_screen_thumbnail_is_a_still_from_before_it_opened() {
     else {
         return;
     };
-    let edge = rect(1000, 0, 200, 64);
-    let before = desk.settled("HEADLESS-1", edge);
+    // The bar's edge, and beside it the mark that says the panel is there.
+    let edge = rect(1000, 0, 208, 64);
+    let left = |img: &Img| img.crop(rect(0, 0, 200, 64));
+    let before = left(&desk.settled("HEADLESS-1", edge));
     desk.cli(&["set", "over.full", "true"]);
-    desk.wait("the full panel drawn", 15, |d| {
-        d.surfaces().iter().any(|s| s.contains("buffer=2560x1440 "))
+    desk.wait("the bar's edge as sharp in the full panel", 15, |d| {
+        let now = d.region("HEADLESS-1", edge);
+        now.px(204, 4) == [0xff, 0x00, 0xff] && left(&now) == before
     });
-    let full = desk.settled("HEADLESS-1", edge);
-    assert!(full == before, "the bar's edge is as sharp in the still");
     desk.cli(&["set", "over.full", "false"]);
+    desk.wait("the full panel gone", 15, |d| {
+        d.region("HEADLESS-1", edge).px(204, 4) == before.px(0, 4)
+    });
     desk.cli(&["set", "over.shown", "true"]);
     desk.wait("the panel drawn", 15, |d| {
         d.surfaces().iter().any(|s| s.contains("buffer=640x360 "))
