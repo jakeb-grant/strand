@@ -358,10 +358,15 @@ pub fn out_of_flow(kind: NodeKind) -> bool {
 
 /// True for kinds whose children are not laid out in flow (they draw
 /// their own content).
-pub fn is_leaf(kind: NodeKind) -> bool {
+///
+/// (shader-children) A `shader` holding children lays them out as a stack.
+pub fn is_leaf(node: &Node) -> bool {
     use NodeKind::*;
+    if node.kind == Shader {
+        return node.children.is_empty();
+    }
     matches!(
-        kind,
+        node.kind,
         Text | Icon
             | Image
             | Button
@@ -374,7 +379,6 @@ pub fn is_leaf(kind: NodeKind) -> bool {
             | Arc
             | Graph
             | Spectrum
-            | Shader
             | Svg
             | Lottie
             | Thumbnail

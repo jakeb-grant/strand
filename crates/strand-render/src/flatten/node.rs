@@ -1239,6 +1239,7 @@ impl<'a> Flattener<'a> {
         #[cfg(feature = "gpu")]
         if shows
             && node.kind == NodeKind::Shader
+            && node.children.is_empty()
             && let Some(PropValue::Shader(code)) = get(Prop::Shader)
         {
             let (w, h) = (frame.width().round() as u32, frame.height().round() as u32);
@@ -1254,6 +1255,7 @@ impl<'a> Flattener<'a> {
                 self.scale.as_f32(),
                 time.map_or(0.0, |t| t.t as f32),
                 pointer,
+                None,
             ) {
                 let id = crate::renderer::backend::PassId::new(
                     node.id,
@@ -2112,6 +2114,25 @@ impl<'a> Flattener<'a> {
             input_done,
             clips: child_clips,
         };
+        // (shader-children) What a `shader` holds is a group of its own,
+        // over the node's background: its pass reads it.
+        #[cfg(feature = "gpu")]
+        let shaded = match get(Prop::Shader) {
+            Some(PropValue::Shader(code))
+                if shows && node.kind == NodeKind::Shader && !node.children.is_empty() =>
+            {
+                let group = self.marker(Item::PushLayer(Arc::new(crate::layers::Layer {
+                    effects: Arc::from([]),
+                    frame,
+                    scale: self.scale.as_f32(),
+                    xform: self.xform,
+                    mosaic: None,
+                    gpu: None,
+                })));
+                Some((group, code.clone()))
+            }
+            _ => None,
+        };
         let mut children = Rect::default();
         if !(clips && child_clip.is_empty()) {
             // (M4) A child lifted by a drag paints above its siblings,
@@ -2145,6 +2166,14 @@ impl<'a> Flattener<'a> {
                 child_inh.weight,
                 &child_inh.tokens,
             );
+        }
+        #[cfg(feature = "gpu")]
+        if let Some((i, code)) = shaded {
+            self.out.items[i].bounds = children;
+            let t = time.map_or(0.0, |t| t.t as f32);
+            self.children_pass(node.id, i, &code, get(Prop::Uniforms), frame, t);
+            self.marker(Item::PopLayer);
+            children = children.union(self.out.items[i].bounds);
         }
         if let Some((at, distance, colors)) = goo_at {
             self.goo(node, at, distance, &colors, (frame, phys), inh.clip);

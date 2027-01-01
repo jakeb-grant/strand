@@ -687,8 +687,14 @@ element shader(path -> source): node
 
 Your own WGSL shader: `shader "aurora.wgsl" { u_speed: 0.4 }`. Props
 named `u_…` are its uniforms; it is checked with naga and hot-reloaded.
+With children it draws them through the shader: laid out as a
+`stack`'s, they are the texture the file reads as `strand_input`, so
+it can bend, tear or recolour them: `shader "page.wgsl" { u_turn:
+turn; col { … } }`. They take clicks where they are laid out, not
+where the shader draws them, and without a usable GPU they are drawn
+as they are.
 
-It takes no children; accepts any prop starting with `u_` (a shader uniform).
+It accepts any prop starting with `u_` (a shader uniform).
 
 Also every prop and event of [`node`](#node).
 

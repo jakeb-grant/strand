@@ -1155,7 +1155,7 @@ fn step_layout(
                     _ => true,
                 };
                 let fill = !scrolls
-                    && !crate::layout::is_leaf(cn.kind)
+                    && !crate::layout::is_leaf(cn)
                     && !own_size(cn, axis)
                     && (((outer - inner).abs() < 0.5 && was_fill) || stepped);
                 let e = forced.entry(*c).or_default();

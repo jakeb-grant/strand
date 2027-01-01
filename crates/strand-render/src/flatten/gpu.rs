@@ -231,6 +231,97 @@ impl Flattener<'_> {
         self.out.passes.push(want);
     }
 
+    /// (shader-children) Asks for a `shader` node's pass over what it
+    /// holds: the group pushed at item `i`, its box `frame`. Once its
+    /// pixels are back they are the group's; until then, and without a
+    /// GPU, the group is drawn as it is.
+    pub(super) fn children_pass(
+        &mut self,
+        node: NodeId,
+        i: usize,
+        code: &Arc<strand_scene::ShaderCode>,
+        uniforms: Option<&strand_scene::PropValue>,
+        frame: kurbo::Rect,
+        time: f32,
+    ) {
+        // (m4-audit) A file that lost a device is never run again.
+        if self.extras.shaders.lost(code) {
+            return;
+        }
+        let round = kurbo::Rect::new(
+            frame.x0.round(),
+            frame.y0.round(),
+            frame.x0.round() + frame.width().round(),
+            frame.y0.round() + frame.height().round(),
+        );
+        let pointer = self.pass_pointer(round);
+        let on = self.xform.transform_rect_bbox(round);
+        let (x, y) = (on.x0.round() as i32, on.y0.round() as i32);
+        let (w, h) = (on.width().round() as u32, on.height().round() as u32);
+        let region = Rect { x, y, w, h };
+        if region.intersect(self.surface).is_none_or(|r| r.is_empty()) {
+            return;
+        }
+        // (caret) As under a filter's passes: its turns are a clock's.
+        let mut lost = Vec::new();
+        self.out.carets.retain(|c| {
+            let inside = c.item > i;
+            if inside && c.next.is_some() {
+                lost.push(crate::clock::Clock { next: c.next });
+            }
+            !inside
+        });
+        self.out.clocks.extend(lost);
+        let mut hash = DefaultHasher::new();
+        (x, y, w, h).hash(&mut hash);
+        for v in self.xform.as_coeffs() {
+            v.to_bits().hash(&mut hash);
+        }
+        for d in &self.out.items[i + 1..] {
+            hash_item(&mut hash, &d.item);
+        }
+        let Some(want) = crate::renderer::backend::pass_want(
+            node,
+            code,
+            uniforms,
+            (x, y),
+            w,
+            h,
+            self.scale.as_f32(),
+            time,
+            pointer,
+            Some((i, hash.finish())),
+        ) else {
+            return;
+        };
+        let got = self.extras.shaders.usable(&want).cloned();
+        // A GPU frame draws it from the want (`backdrop_pass`).
+        let drawn = match (&got, self.gpu_frame) {
+            (_, true) => Some(want.key),
+            (Some((key, _)), false) => Some(*key),
+            _ => None,
+        };
+        if let Some((_, pixmap)) = got
+            && let Item::PushLayer(l) = &self.out.items[i].item
+        {
+            let mut with = (**l).clone();
+            with.gpu = Some(Drawn::at(pixmap, x, y));
+            self.out.items[i].item = Item::PushLayer(Arc::new(with));
+        }
+        let at = &mut self.out.items[i].bounds;
+        *at = at.union(region.intersect(self.surface).unwrap_or_default());
+        if let Some(key) = drawn
+            && let Some(rec) = self.out.records.get_mut(&node)
+        {
+            let mut h = DefaultHasher::new();
+            (rec.sig, key).hash(&mut h);
+            rec.sig = h.finish();
+            rec.bounds = rec.bounds.union(region);
+            rec.drop_geometry();
+        }
+        self.out.passes.push(want);
+    }
+
     /// The GPU's pixels for backdrop `e` of `node` over its box `boxed`
     /// (surface buffer pixels; `read` with the CPU's reach), the backdrop
     /// layer to be pushed at item `layer` with corners of `radius`:

@@ -2817,7 +2817,13 @@ element spectrum(AudioDevice -> source): node {
 }
 /// Your own WGSL shader: `shader "aurora.wgsl" { u_speed: 0.4 }`. Props
 /// named `u_…` are its uniforms; it is checked with naga and hot-reloaded.
-element shader(path -> source): node { flags leaf uniforms }
+/// With children it draws them through the shader: laid out as a
+/// `stack`'s, they are the texture the file reads as `strand_input`, so
+/// it can bend, tear or recolour them: `shader "page.wgsl" { u_turn:
+/// turn; col { … } }`. They take clicks where they are laid out, not
+/// where the shader draws them, and without a usable GPU they are drawn
+/// as they are.
+element shader(path -> source): node { flags uniforms }
 /// Draws with code: `canvas { draw: (c) => … }`.
 element canvas: node {
   /// Draws on the canvas. It runs again when what it reads changes, not

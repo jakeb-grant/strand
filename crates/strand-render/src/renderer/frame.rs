@@ -894,7 +894,7 @@ impl Renderer {
         #[cfg(feature = "gpu")]
         let stats = (
             frame.area(),
-            animating,
+            animating || crate::renderer::backend::holds_shaded(&f.passes),
             animating
                 || inspected
                 || !clocked.is_empty()

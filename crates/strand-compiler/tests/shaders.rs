@@ -17,7 +17,7 @@ use strand_compiler::vm::Value;
 use strand_compiler::vm::schema_host::SchemaHost;
 use strand_core::Runtime;
 use strand_scene::shader::UniformType;
-use strand_scene::{NodeKind, Prop, PropValue};
+use strand_scene::{NodeKind, Prop, PropValue, SceneDiff, SceneOp, Transition};
 
 fn dir(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("strand-shaders-{tag}-{}", std::process::id()));
@@ -34,8 +34,8 @@ fn write(d: &Path, name: &str, text: &str) -> PathBuf {
 
 const BAR: &str = r#"export state hot = false
 bar Top { edge: top; height: 30
-  shader "aurora.wgsl" { width: 100; u_speed: 0.5; u_tint: 1, 0, 0, 1
-    when hot { u_speed: 2 }
+  shader "aurora.wgsl" { width: 100; u_speed: 0.5 ~ 300ms; u_tint: 1, 0, 0, 1
+    when hot { u_speed: 2 ~ 700ms }
   }
 }
 "#;
@@ -113,12 +113,29 @@ fn the_loader_checks_shader_files_and_the_scene_gets_their_code() {
         [("u_speed".to_string(), 0.5), ("u_tint".to_string(), 4.0)]
     );
     // A `when` block's uniform lands over the base ones, the others kept.
+    // Each moves by its own `~`.
+    let moved = |diff: &SceneDiff| {
+        diff.ops.iter().find_map(|op| match op {
+            SceneOp::SetProp {
+                prop: Prop::Uniforms,
+                transition: Transition::Duration { duration, .. },
+                ..
+            } => Some(duration.as_millis()),
+            _ => None,
+        })
+    };
     inst.set("bar.hot", Value::Bool(true)).unwrap();
-    scene.apply(&inst.flush().diff).unwrap();
+    let u = inst.flush();
+    assert_eq!(moved(&u.diff), Some(700));
+    scene.apply(&u.diff).unwrap();
     assert_eq!(
         uniforms(&scene, node),
         [("u_speed".to_string(), 2.0), ("u_tint".to_string(), 4.0)]
     );
+    inst.set("bar.hot", Value::Bool(false)).unwrap();
+    let u = inst.flush();
+    assert_eq!(moved(&u.diff), Some(300));
+    scene.apply(&u.diff).unwrap();
 
     // A saved file that fails the check: no build, the module that names
     // it is reported, the last good build stays.
@@ -344,4 +361,33 @@ fn a_saved_shader_file_the_lock_draws_waits_for_the_unlock() {
         assert_eq!(back.hashes.locks(), locks, "{}", file.display());
     }
     let _ = std::fs::remove_dir_all(d);
+}
+
+/// (shader-children) A `shader` holds children, as a `stack` does: they
+/// are its own in the scene, beside its file and uniforms.
+#[cfg(feature = "shaders")]
+#[test]
+fn a_shader_holds_children() {
+    let d = dir("children");
+    let bar = BAR.replace("when hot", "text \"in it\"\n    when hot");
+    write(&d, "bar.strand", &bar);
+    write(&d, "aurora.wgsl", AURORA);
+    let out = Loader::new(&d, Schema::builtin().clone(), None).boot();
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let build = out.build.expect("the config compiles");
+    let (rt, host) = (Runtime::new(), &build.program.types);
+    let host = Rc::new(SchemaHost::mock(&rt, host));
+    let fields = ["id", "name", "make", "model", "description"];
+    let screen = host.record("Screen", &fields.map(|f| (f, Value::text("DP-1"))));
+    host.set(&rt, "screens.all", Value::list(vec![screen]))
+        .unwrap();
+    let inst = Instance::from_build(&rt, &build, host, Storage::none());
+    let mut scene = SceneMirror::new();
+    let u = inst.flush();
+    assert!(u.errors.is_empty(), "{:?}", u.errors);
+    scene.apply(&u.diff).unwrap();
+    let shader = scene.of_kind(NodeKind::Shader)[0];
+    let text = scene.of_kind(NodeKind::Text)[0];
+    assert!(scene.prop(shader, Prop::Shader).is_some());
+    assert_eq!(scene.parent(text), Some(shader));
 }

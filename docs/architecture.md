@@ -3079,6 +3079,16 @@ it scaled up (`Op::Image` with `smooth` and the scaling in its
 `image_transform`), as the CPU's raster does (lock-int). Render asks
 for a bundled pass only while its node shows.
 
+(shader-children) A `shader` that holds children is a layer of its own:
+they are laid out as a `stack`'s, drawn into a texture of the node's box,
+and the file reads that as `strand_input`. On a promoted surface this is
+one `Op::Backdrop` over what the children draw, in the GPU frame, so one
+may hold another; on any other the children are rasterised as a group and
+sent as the pass's input. Such a surface is promoted at its first large
+frame, moving or not (`holds_shaded`). Until the pass's pixels are there,
+and where there is no device, the children are drawn as they are. Input
+goes by the layout, not by where the shader draws.
+
 **CPU fallback** (no device yet, none, lost, or a build without `gpu`):
 bundled effects use CPU versions (bloom → glow, glass → blur and tint,
 particles capped at 1,000, tilt 2D, aurora static; CRT, chromatic and

@@ -900,3 +900,168 @@ fn shader_uniforms_spring() {
     assert_eq!(run.rgb(20, 20), [0, 0, 255], "the new tint");
     assert!(run.frame(t + 16).is_empty(), "settled: no more passes");
 }
+
+/// A file that draws what its node holds mirrored, and `u_tint` where
+/// that is transparent.
+fn mirror_code() -> Arc<ShaderCode> {
+    Arc::new(ShaderCode {
+        path: "mirror.wgsl".into(),
+        wgsl: "@group(1) @binding(0) var<uniform> u_tint: vec4<f32>;\n\
+               @fragment\n\
+               fn main(v: StrandVertex) -> @location(0) vec4<f32> {\n\
+                   let uv = vec2<f32>(1.0 - v.uv.x, v.uv.y);\n\
+                   let c = textureSampleLevel(strand_input, strand_sampler, uv, 0.0);\n\
+                   return c + u_tint * (1.0 - c.a);\n\
+               }\n"
+        .into(),
+        uniforms: ShaderCode::packed(vec![("u_tint".into(), UniformType::Vec4, 0)]),
+    })
+}
+
+/// A `shader` at (10, 10), 60 by 40, holding a red box at its left end and
+/// a green one right of it, its tint blue.
+fn mirror() -> Nodes {
+    let mut p = at_xy(10.0, 10.0, 60.0, 40.0);
+    p.extend([
+        (Prop::Shader, PropValue::Shader(mirror_code())),
+        (
+            Prop::Uniforms,
+            PropValue::Uniforms(vec![("u_tint".into(), color("#0000ff"))]),
+        ),
+    ]);
+    let held = |x: f32, c: &str| {
+        let mut b = at_xy(x, 0.0, 20.0, 40.0);
+        b.push((Prop::Bg, color(c)));
+        b
+    };
+    vec![(
+        NodeKind::Shader,
+        p,
+        vec![held(0.0, "#ff0000"), held(20.0, "#00ff00")],
+    )]
+}
+
+const MIRRORED: [(u32, [u8; 3]); 3] = [(20, [0, 0, 255]), (40, [0, 255, 0]), (60, [255, 0, 0])];
+
+/// (shader-children) A `shader` draws what it holds through its file, as
+/// `strand_input`: as it is until its pixels are back, then as the file
+/// draws it, a child's change included.
+#[test]
+fn a_shader_draws_what_it_holds() {
+    let Some(mut run) = run(mirror(), (240, 60)) else {
+        return;
+    };
+    run.frame(1000);
+    assert_eq!(run.rgb(20, 30), [255, 0, 0], "as it is meanwhile");
+    run.settle(1000);
+    assert_eq!(MIRRORED.map(|(x, _)| (x, run.rgb(x, 30))), MIRRORED);
+    assert!(run.frame(1016).is_empty(), "at rest it asks for nothing");
+    let red = run.r.tree().get(run.ids[0]).unwrap().children[0];
+    let mut d = SceneDiff::new();
+    d.set(red, Prop::Bg, color("#ffffff"));
+    assert!(run.r.apply(d).is_empty());
+    run.r.update();
+    let mut t = 1016;
+    while t == 1016 || run.r.wants_frame(S) {
+        t += 16;
+        assert!(t < 5000, "settles");
+        run.settle(t);
+    }
+    assert_eq!(run.rgb(60, 30), [255; 3], "its child's new colour");
+}
+
+/// (shader-children) Where the pass fails, or no GPU answers, what it
+/// holds is drawn as it is.
+#[test]
+fn a_shader_whose_pass_fails_draws_what_it_holds_as_it_is() {
+    let mut run = offline(mirror(), (240, 60));
+    let passes = run.frame(1000);
+    assert_eq!(passes.len(), 1, "its pass is asked for once");
+    let px = passes[0].input.as_ref().expect("with what it holds");
+    assert_eq!((px.width(), px.height()), (60, 40));
+    run.r.deliver_gpu(failed(passes[0].key));
+    run.r.update();
+    run.frame(1016);
+    assert_eq!(run.rgb(20, 30), [255, 0, 0]);
+    assert_eq!(run.rgb(40, 30), [0, 255, 0]);
+}
+
+/// (shader-children) On a surface the GPU draws, the pass runs in the
+/// frame, its input drawn there: nothing is asked for beside the frame.
+/// So is one inside another that changes, whose pixels had come back while
+/// the CPU drew the surface.
+#[test]
+fn a_promoted_surface_draws_what_a_shader_holds_in_its_frame() {
+    for nested in [false, true] {
+        let Some(opts) = device() else { return };
+        let mut run = run_tree(opts, (240, 60), |b, root| {
+            if !nested {
+                return add(b, root, mirror());
+            }
+            let mut outer = mirror();
+            outer[0].2.clear();
+            let ids = add(b, root, outer);
+            let mut inner = mirror();
+            inner[0]
+                .1
+                .splice(..2, at_xy(0.0, 0.0, 60.0, 40.0).into_iter().take(2));
+            add(b, ids[0], inner)
+        });
+        // Mirrored twice, each is where it was laid out.
+        let want = match nested {
+            false => MIRRORED,
+            true => [(20, [255, 0, 0]), (40, [0, 255, 0]), (60, [0, 0, 255])],
+        };
+        run.settle(1000);
+        assert_eq!(want.map(|(x, _)| (x, run.rgb(x, 30))), want, "read back");
+        run.r.promote_now(S);
+        run.host.send(&mut run.r);
+        run.host
+            .until(&mut run.r, |m| matches!(m, GpuReply::Attached { .. }));
+        // Its tint on the way to cyan: only green moves.
+        let mut d = SceneDiff::new();
+        let tint = vec![("u_tint".into(), color("#00ffff"))];
+        d.set(run.ids[0], Prop::Uniforms, PropValue::Uniforms(tint));
+        assert!(run.r.apply(d).is_empty());
+        run.r.update();
+        run.buf
+            .paint_at(&mut run.r, S, 0, Duration::from_millis(1100));
+        let reqs = run.r.take_gpu_requests();
+        assert!(
+            reqs.iter().any(|q| matches!(q, GpuRequest::Frame(_)))
+                && !reqs.iter().any(|q| matches!(q, GpuRequest::Pass(_))),
+            "a frame and no pass beside it, nested {nested}: {reqs:?}"
+        );
+        for q in reqs {
+            run.host.request(q);
+        }
+        run.host
+            .until(&mut run.r, |m| matches!(m, GpuReply::Pixels { .. }));
+        run.buf.pixels.fill(0);
+        run.buf
+            .paint_at(&mut run.r, S, 0, Duration::from_millis(1100));
+        let drawn = want.map(|(x, _)| match run.rgb(x, 30) {
+            [r, _, 255] => (x, [r, 0, 255]),
+            rgb => (x, rgb),
+        });
+        assert_eq!(drawn, want, "in the frame");
+    }
+}
+
+/// (shader-children) A large surface with a `shader` that holds something
+/// is promoted at its first frame, nothing moving yet; one whose `shader`
+/// holds nothing is not.
+#[test]
+fn a_surface_whose_shader_holds_something_is_promoted_at_its_first_frame() {
+    for holds in [false, true] {
+        let mut nodes = mirror();
+        if !holds {
+            nodes[0].2.clear();
+        }
+        let mut run = offline(nodes, (800, 400));
+        run.r.set_promotion(true);
+        run.frame(1000);
+        let promoted = run.r.take_backend_changes();
+        assert_eq!(!promoted.is_empty(), holds, "{promoted:?}");
+    }
+}

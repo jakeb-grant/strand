@@ -190,7 +190,7 @@ impl<'a> Build<'a> {
         let justify_v = keyword(get(Prop::Justify).as_deref()).and_then(justify);
 
         // Leaves.
-        if is_leaf(kind) {
+        if is_leaf(node) {
             let ctx = match kind {
                 NodeKind::Text | NodeKind::Button => {
                     let empty = kind == NodeKind::Text

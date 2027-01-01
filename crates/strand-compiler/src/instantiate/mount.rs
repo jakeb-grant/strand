@@ -2313,7 +2313,8 @@ impl Ctx {
     /// A `shader` node's `Prop::Shader` (its checked file, by the path it
     /// names) and `Prop::Uniforms` (its `u_*` props: the base ones, and
     /// each `when` block's over them, so a block that sets one uniform
-    /// keeps the others).
+    /// keeps the others). They are one value in the scene, so they move
+    /// together, by the first `~` among them (shader-children).
     fn shader_sources(
         self: &Rc<Self>,
         rt: &Runtime,
@@ -2339,13 +2340,14 @@ impl Ctx {
                 whens.push((*cond, merged));
             }
         }
+        let moves = |props: &[Prop]| props.iter().find_map(|p| p.transition);
         if !base.is_empty() || !whens.is_empty() {
             push(
                 SceneProp::Uniforms,
                 Source {
                     cond: None,
+                    transition: moves(&base),
                     value: SourceValue::Uniforms(base),
-                    transition: None,
                 },
             );
             for (cond, props) in whens {
@@ -2353,8 +2355,8 @@ impl Ctx {
                     SceneProp::Uniforms,
                     Source {
                         cond: Some(cond),
+                        transition: moves(&props),
                         value: SourceValue::Uniforms(props),
-                        transition: None,
                     },
                 );
             }

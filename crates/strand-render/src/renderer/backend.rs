@@ -76,13 +76,15 @@ const MAX_SIDE: u32 = 8192;
 // Passes
 
 /// Which of a node's passes: its own (a `shader` node, a GPU aurora or
-/// particle field), its `filter:` layer's bundled passes, or its
-/// `backdrop:`.
+/// particle field), its `filter:` layer's bundled passes, its
+/// `backdrop:`, or (shader-children) a `shader` node's pass over what it
+/// holds.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Slot {
     Node = 0,
     Filter = 1,
     Backdrop = 2,
+    Children = 3,
 }
 
 /// A pass, by its node and slot.
@@ -108,6 +110,7 @@ impl PassId {
         let slot = match k >> 62 {
             1 => Slot::Filter,
             2 => Slot::Backdrop,
+            3 => Slot::Children,
             _ => Slot::Node,
         };
         PassId {
@@ -337,7 +340,9 @@ fn fail_key(passes: &[&ShaderPass], size: Size, scale: f32, input: u64, uniforms
 
 /// The pass a `shader` node draws at `w × h` buffer pixels at `at`, its
 /// `u_*` values packed in its slots' order; `pointer` in buffer pixels
-/// relative to its box (-1, -1 outside).
+/// relative to its box (-1, -1 outside). `children`: what it holds, the
+/// group pushed at that item, whose pixels hash to the key
+/// (shader-children).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pass_want(
     node: NodeId,
@@ -349,10 +354,20 @@ pub(crate) fn pass_want(
     scale: f32,
     time: f32,
     pointer: [f32; 2],
+    children: Option<(usize, u64)>,
 ) -> Option<PassWant> {
     if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
         return None;
     }
+    let (slot, input, input_key, reads_input) = match children {
+        Some((i, key)) => (
+            Slot::Children,
+            PassInput::Group(i),
+            key,
+            ShaderInput::Content,
+        ),
+        None => (Slot::Node, PassInput::None, 0, ShaderInput::None),
+    };
     let entries: &[(String, PropValue)] = match uniforms {
         Some(PropValue::Uniforms(e)) => e,
         _ => &[],
@@ -365,13 +380,13 @@ pub(crate) fn pass_want(
     let pass = ShaderPass {
         code: ShaderRef::File(code.clone()),
         uniforms: packed.into(),
-        input: ShaderInput::None,
+        input: reads_input,
     };
     let size = Size::new(w, h);
     Some(PassWant {
-        id: PassId::new(node, Slot::Node),
-        key: want_key(&[&pass], size, scale, time, pointer, 0),
-        base: want_key(&[&pass], size, scale, 0.0, [-1.0, -1.0], 0),
+        id: PassId::new(node, slot),
+        key: want_key(&[&pass], size, scale, time, pointer, input_key),
+        base: want_key(&[&pass], size, scale, 0.0, [-1.0, -1.0], input_key),
         at,
         size,
         pass,
@@ -381,7 +396,7 @@ pub(crate) fn pass_want(
             scale,
             pointer,
         },
-        input: PassInput::None,
+        input,
         timed,
         pointer: reads,
         reduce: 1,
@@ -1479,7 +1494,8 @@ impl Renderer {
                 s.inline.extend(
                     wants
                         .iter()
-                        .filter(|w| w.id.slot == Slot::Node)
+                        .filter(|w| w.id.slot == Slot::Node || inframe.contains(&w.id))
+                        .filter(|w| w.id.slot != Slot::Backdrop)
                         .map(|w| (w.id, w.key, w.base, file_code(w))),
                 );
             }
@@ -2045,7 +2061,8 @@ fn lower(
     }
 }
 
-/// (perf-gpu-retain) The backdrops a GPU frame of `items` draws itself
+/// (perf-gpu-retain) The backdrops, and (shader-children) the `shader`
+/// nodes with children, a GPU frame of `items` draws itself
 /// ([`Op::Backdrop`]), by the index of their layer, with the wants they
 /// answer: those whose pass reads what is behind them, unless an
 /// offscreen group the CPU draws holds them (a `filter: blur`, a mask:
@@ -2059,9 +2076,10 @@ pub(crate) fn inframe_backdrops<'w>(
 ) -> HashMap<usize, &'w PassWant> {
     let wanted: HashMap<usize, &PassWant> = wants
         .iter()
-        .filter(|w| w.id.slot == Slot::Backdrop)
-        .filter_map(|w| match w.input {
-            PassInput::Behind(i) => Some((i, w)),
+        .filter_map(|w| match (w.id.slot, w.input) {
+            (Slot::Backdrop, PassInput::Behind(i)) | (Slot::Children, PassInput::Group(i)) => {
+                Some((i, w))
+            }
             _ => None,
         })
         .collect();
@@ -2085,7 +2103,12 @@ pub(crate) fn inframe_backdrops<'w>(
         held[j] = inside;
         match &d.item {
             Item::PushClip(_) | Item::PushOpacity(..) | Item::PushTransform(_) => open.push(inside),
-            Item::PushLayer(_) => open.push(inside || cpu_group(d)),
+            // (A `shader`'s own layer is not one of them, pixels read back
+            // before its surface was promoted or not.)
+            Item::PushLayer(_) => {
+                let own = wanted.get(&j).is_some_and(|w| w.id.slot == Slot::Children);
+                open.push(inside || (!own && cpu_group(d)));
+            }
             Item::PopClip | Item::PopOpacity | Item::PopTransform | Item::PopLayer => {
                 open.pop();
             }
@@ -2110,13 +2133,26 @@ pub(crate) fn inframe_backdrops<'w>(
             Some(w) if !held[j] && !read_by_cpu => {
                 out.insert(j, w);
             }
-            _ => cpu_reads.push(match cpu {
-                Some(p) => d.bounds.inflate(p.reach()),
-                None => d.bounds,
-            }),
+            _ => {
+                // What a `shader` the CPU draws holds, it draws too.
+                let end = crate::raster::skip_group(items, j);
+                out.retain(|&i, _| i >= end);
+                cpu_reads.push(match cpu {
+                    Some(p) => d.bounds.inflate(p.reach()),
+                    None => d.bounds,
+                });
+            }
         }
     }
     out
+}
+
+/// (shader-children) True if one of `wants` is a `shader` over what it
+/// holds. Its surface is for the GPU from its first large frame on, as if
+/// it animated: on the CPU what it holds is drawn, read back and drawn
+/// again for each of its frames, one layer of them after another.
+pub(crate) fn holds_shaded(wants: &[PassWant]) -> bool {
+    wants.iter().any(|w| w.id.slot == Slot::Children)
 }
 
 /// A crossfade frame's ops: the snapshot drawn by `under` (an upload,
@@ -2311,10 +2347,20 @@ impl Lowering<'_> {
     /// Lowers the items before `end`, those `keep` keeps (all if
     /// `None`), from the identity transform.
     fn lower(&mut self, items: &[DisplayItem], end: usize, keep: Option<&[bool]>) {
-        let mut cur = Affine::IDENTITY;
+        self.lower_from(items, 0, end, keep, Affine::IDENTITY);
+    }
+
+    /// [`Self::lower`] from item `i`, drawn under `cur`.
+    fn lower_from(
+        &mut self,
+        items: &[DisplayItem],
+        mut i: usize,
+        end: usize,
+        keep: Option<&[bool]>,
+        mut cur: Affine,
+    ) {
         let mut saved: Vec<Affine> = Vec::new();
         let end = end.min(items.len());
-        let mut i = 0;
         while i < end {
             let d = &items[i];
             i += 1;
@@ -2349,7 +2395,10 @@ impl Lowering<'_> {
                 Item::PushLayer(l) if self.inframe.contains_key(&(i - 1)) => {
                     let group_end = crate::raster::skip_group(items, i - 1);
                     if let Some(w) = self.inframe.get(&(i - 1)).copied() {
-                        self.backdrop(items, i - 1, w, l, cur);
+                        match w.input {
+                            PassInput::Group(_) => self.children(items, i, group_end, w, cur),
+                            _ => self.backdrop(items, i - 1, w, l, cur),
+                        }
                     }
                     i = group_end;
                 }
@@ -2575,24 +2624,8 @@ impl Lowering<'_> {
         // filtered (drawn as uploads, whose items it reads past the
         // region), as `backdrop::key` pins them: the want's key hashes
         // the items over the region and their groups.
-        let key = if behind
-            .iter()
-            .any(|o| matches!(o, Op::Pass { .. } | Op::Backdrop { .. }))
-        {
-            0
-        } else {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            (w.key, w.at, w.size.w, w.size.h, w.reduce).hash(&mut h);
-            for (d, _) in items.iter().zip(&keep).filter(|(_, k)| **k) {
-                if let Item::PushLayer(g) = &d.item
-                    && let Some(n) = self.groups.get(&layer_key(g))
-                {
-                    (Arc::as_ptr(&n.pixmap) as usize, n.x, n.y).hash(&mut h);
-                }
-            }
-            h.finish().max(1)
-        };
+        let read = items.iter().zip(&keep).filter(|(_, k)| **k).map(|(d, _)| d);
+        let key = self.inframe_key(w, &behind, read);
         let (blend, opacity) = layer_parts(l);
         let (x, y) = (f64::from(region.x), f64::from(region.y));
         self.ops.push(Op::PushLayer(strand_gpu::Layer {
@@ -2612,6 +2645,72 @@ impl Lowering<'_> {
         });
         self.ops.push(Op::Transform(cur));
         self.ops.push(Op::PopLayer);
+    }
+
+    /// What an [`Op::Backdrop`]'s pixels depend on: its want's key and
+    /// place, and the CPU's groups among the items `read`; 0 (drawn anew
+    /// each frame) when its `ops` run passes of their own.
+    fn inframe_key<'i>(
+        &self,
+        w: &PassWant,
+        ops: &[Op],
+        read: impl Iterator<Item = &'i DisplayItem>,
+    ) -> u64 {
+        if ops
+            .iter()
+            .any(|o| matches!(o, Op::Pass { .. } | Op::Backdrop { .. }))
+        {
+            return 0;
+        }
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (w.key, w.at, w.size.w, w.size.h, w.reduce).hash(&mut h);
+        for d in read {
+            if let Item::PushLayer(g) = &d.item
+                && let Some(n) = self.groups.get(&layer_key(g))
+            {
+                (Arc::as_ptr(&n.pixmap) as usize, n.x, n.y).hash(&mut h);
+            }
+        }
+        h.finish().max(1)
+    }
+
+    /// (shader-children) What a `shader` node holds, `items[from..end]`
+    /// (its group's pop last), for want `w`: drawn into a texture of the
+    /// node's box, which its pass reads, in the frame.
+    fn children(
+        &mut self,
+        items: &[DisplayItem],
+        from: usize,
+        end: usize,
+        w: &PassWant,
+        cur: Affine,
+    ) {
+        let region = Rect {
+            x: w.at.0,
+            y: w.at.1,
+            w: w.size.w,
+            h: w.size.h,
+        };
+        let last = end.saturating_sub(1).max(from);
+        let outer = std::mem::replace(&mut self.ops, vec![Op::Transform(cur)]);
+        let surface = std::mem::replace(&mut self.surface, region);
+        self.lower_from(items, from, last, None, cur);
+        let held = std::mem::replace(&mut self.ops, outer);
+        self.surface = surface;
+        let key = self.inframe_key(w, &held, items[from..last].iter());
+        let (x, y) = (f64::from(region.x), f64::from(region.y));
+        self.ops.push(Op::Transform(Affine::IDENTITY));
+        self.ops.push(Op::Backdrop {
+            region: kurbo::Rect::new(x, y, x + f64::from(region.w), y + f64::from(region.h)),
+            ops: held,
+            pass: w.pass.clone(),
+            then: w.then.clone(),
+            globals: w.globals,
+            key,
+            reduce: w.reduce,
+        });
+        self.ops.push(Op::Transform(cur));
     }
 
     /// Draws `items` (a whole group, or one item) on the CPU into a pixmap
@@ -2856,7 +2955,7 @@ mod tests {
 
     #[test]
     fn pass_ids_round_trip_on_the_wire() {
-        for slot in [Slot::Node, Slot::Filter, Slot::Backdrop] {
+        for slot in [Slot::Node, Slot::Filter, Slot::Backdrop, Slot::Children] {
             let id = PassId::new(NodeId::new(7, 3), slot);
             assert_eq!(PassId::unwire(id.wire()), id);
         }
@@ -2869,20 +2968,82 @@ mod tests {
     #[test]
     fn a_clocked_pass_changes_with_time_and_a_static_one_does_not() {
         let c = code();
-        let a = pass_want(NodeId::new(3, 0), &c, None, (0, 0), 10, 10, 1.0, 0.5, P).unwrap();
-        let b = pass_want(NodeId::new(3, 0), &c, None, (0, 0), 10, 10, 1.0, 0.6, P).unwrap();
+        let a = pass_want(
+            NodeId::new(3, 0),
+            &c,
+            None,
+            (0, 0),
+            10,
+            10,
+            1.0,
+            0.5,
+            P,
+            None,
+        )
+        .unwrap();
+        let b = pass_want(
+            NodeId::new(3, 0),
+            &c,
+            None,
+            (0, 0),
+            10,
+            10,
+            1.0,
+            0.6,
+            P,
+            None,
+        )
+        .unwrap();
         assert!(a.timed);
         assert_ne!(a.key, b.key);
         let still = Arc::new(ShaderCode {
             wgsl: "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }".into(),
             ..(*c).clone()
         });
-        let a = pass_want(NodeId::new(3, 0), &still, None, (0, 0), 10, 10, 1.0, 0.5, P).unwrap();
-        let b = pass_want(NodeId::new(3, 0), &still, None, (0, 0), 10, 10, 1.0, 0.6, P).unwrap();
+        let a = pass_want(
+            NodeId::new(3, 0),
+            &still,
+            None,
+            (0, 0),
+            10,
+            10,
+            1.0,
+            0.5,
+            P,
+            None,
+        )
+        .unwrap();
+        let b = pass_want(
+            NodeId::new(3, 0),
+            &still,
+            None,
+            (0, 0),
+            10,
+            10,
+            1.0,
+            0.6,
+            P,
+            None,
+        )
+        .unwrap();
         assert!(!a.timed);
         assert_eq!(a.key, b.key, "time is 0 for a pass that does not read it");
         assert_eq!(a.globals.time, 0.0);
-        assert!(pass_want(NodeId::new(3, 0), &still, None, (0, 0), 0, 10, 1.0, 0.0, P).is_none());
+        assert!(
+            pass_want(
+                NodeId::new(3, 0),
+                &still,
+                None,
+                (0, 0),
+                0,
+                10,
+                1.0,
+                0.0,
+                P,
+                None
+            )
+            .is_none()
+        );
     }
 
     #[test]
