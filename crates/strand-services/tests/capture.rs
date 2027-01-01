@@ -221,7 +221,18 @@ async fn a_later_tap_of_a_still_window_gets_its_picture() {
 /// 64 × 48 with its colour on the left and white on the right.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn transformed_frames_come_upright() {
-    let fake = Fake::builder().capture(true).start();
+    for red_first in [false, true] {
+        come_upright(red_first).await;
+    }
+}
+
+/// As above, from a compositor that offers blue first, or (capture-rgb)
+/// red first alone.
+async fn come_upright(red_first: bool) {
+    let fake = Fake::builder()
+        .capture(true)
+        .capture_red_first(red_first)
+        .start();
     fake.cmd(Cmd::AddToplevel("cap-t", "turned", "foot"));
     fake.cmd(Cmd::AddToplevel("cap-f", "flipped", "foot"));
     fake.cmd(Cmd::ResizeToplevel("cap-t", 48, 64));

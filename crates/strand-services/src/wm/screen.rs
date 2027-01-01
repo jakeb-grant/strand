@@ -21,7 +21,8 @@
 //!   upright.
 //!
 //! Either way the frame is read from a memfd shm buffer in ARGB8888 or
-//! XRGB8888 (the first the compositor offers of the two), scaled down
+//! XRGB8888 (the first the compositor offers of the two; ABGR8888 or
+//! XBGR8888 when it offers neither, as sway 1.12 on a GPU), scaled down
 //! ([`super::capture::downscale`]) and turned upright by the output's
 //! transform ([`super::capture::upright`]). Its function is called once,
 //! with `None` when the monitor is not there, the compositor offers
@@ -53,7 +54,7 @@ use wayland_protocols_wlr::screencopy::v1::client::{
 };
 
 use super::WaylandTarget;
-use super::capture::{CaptureFrame, downscale, upright};
+use super::capture::{CaptureFrame, as_bgra, downscale, is_opaque, upright};
 
 /// How long a shot may take, from the connection to the frame, before it
 /// is given up (its function gets `None`).
@@ -144,12 +145,12 @@ struct Shot {
     synced: u32,
 }
 
-/// The format to read in: ARGB8888 or XRGB8888, the first offered.
+/// The format to read in: ARGB8888 or XRGB8888, the first offered, else
+/// the same with red first ([`as_bgra`] turns it).
 fn pick_format(formats: &[wl_shm::Format]) -> Option<wl_shm::Format> {
-    formats
-        .iter()
-        .copied()
-        .find(|f| matches!(f, wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888))
+    use wl_shm::Format as F;
+    let first = |of: [F; 2]| formats.iter().copied().find(|f| of.contains(f));
+    first([F::Argb8888, F::Xrgb8888]).or_else(|| first([F::Abgr8888, F::Xbgr8888]))
 }
 
 /// Dispatches until `done` holds, failure, or the deadline.
@@ -296,7 +297,7 @@ fn shoot(target: &WaylandTarget, connector: &str, max: (u32, u32)) -> Result<Cap
         .map(|(o, _, t)| (o.clone(), *t))
         .ok_or_else(|| format!("no monitor named {connector}"))?;
     let shm = shot.shm.clone().ok_or("the compositor offers no wl_shm")?;
-    let (pixels, (w, h), stride, opaque, turn) =
+    let (pixels, (w, h), stride, format, turn) =
         if let (Some(sources), Some(copy)) = (shot.output_sources.clone(), shot.copy.clone()) {
             let source = sources.create_source(&output, &qh, ());
             let session = copy.create_session(&source, Options::empty(), &qh, ());
@@ -305,7 +306,7 @@ fn shoot(target: &WaylandTarget, connector: &str, max: (u32, u32)) -> Result<Cap
                     s.constraints_done
                 })?;
                 let size = shot.size.ok_or("no buffer size")?;
-                let format = pick_format(&shot.formats).ok_or("no ARGB8888 or XRGB8888")?;
+                let format = pick_format(&shot.formats).ok_or("no format we read")?;
                 if size.0 == 0 || size.1 == 0 || size.0 > MAX_SIDE || size.1 > MAX_SIDE {
                     return Err(format!("a buffer of {size:?}"));
                 }
@@ -322,7 +323,7 @@ fn shoot(target: &WaylandTarget, connector: &str, max: (u32, u32)) -> Result<Cap
                     bytes,
                     size,
                     size.0 * 4,
-                    format == wl_shm::Format::Xrgb8888,
+                    format,
                     shot.transform.unwrap_or(wl_output::Transform::Normal),
                 ))
             })();
@@ -343,7 +344,7 @@ fn shoot(target: &WaylandTarget, connector: &str, max: (u32, u32)) -> Result<Cap
                     }
                 })?;
                 let size = shot.size.ok_or("no buffer size")?;
-                let format = pick_format(&shot.formats).ok_or("no ARGB8888 or XRGB8888")?;
+                let format = pick_format(&shot.formats).ok_or("no format we read")?;
                 let stride = shot.stride.unwrap_or(size.0 * 4).max(size.0 * 4);
                 if size.0 == 0 || size.1 == 0 || size.0 > MAX_SIDE || size.1 > MAX_SIDE {
                     return Err(format!("a buffer of {size:?}"));
@@ -355,13 +356,7 @@ fn shoot(target: &WaylandTarget, connector: &str, max: (u32, u32)) -> Result<Cap
                 if shot.y_invert {
                     flip_rows(&mut bytes, stride as usize, size.1 as usize);
                 }
-                Ok((
-                    bytes,
-                    size,
-                    stride,
-                    format == wl_shm::Format::Xrgb8888,
-                    transform,
-                ))
+                Ok((bytes, size, stride, format, transform))
             })();
             frame.destroy();
             r?
@@ -379,7 +374,8 @@ fn shoot(target: &WaylandTarget, connector: &str, max: (u32, u32)) -> Result<Cap
             | wl_output::Transform::Flipped270
     );
     let raw_max = if turned { (max.1, max.0) } else { max };
-    let small = downscale(&pixels, w, h, stride, opaque, raw_max);
+    let small = downscale(&pixels, w, h, stride, is_opaque(format), raw_max);
+    let small = as_bgra(small, format);
     if turn == wl_output::Transform::Normal {
         return Ok(small);
     }
@@ -586,10 +582,12 @@ mod tests {
     }
 
     #[test]
-    fn only_formats_read_as_bgra_are_picked() {
+    fn a_format_with_blue_first_is_picked_over_one_to_turn() {
         use wl_shm::Format as F;
         assert_eq!(pick_format(&[F::Rgb565, F::Xrgb8888]), Some(F::Xrgb8888));
         assert_eq!(pick_format(&[F::Argb8888, F::Xrgb8888]), Some(F::Argb8888));
-        assert_eq!(pick_format(&[F::Abgr8888]), None);
+        assert_eq!(pick_format(&[F::Xbgr8888, F::Xrgb8888]), Some(F::Xrgb8888));
+        assert_eq!(pick_format(&[F::Xbgr8888]), Some(F::Xbgr8888));
+        assert_eq!(pick_format(&[F::Rgb565]), None);
     }
 }

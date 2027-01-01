@@ -321,6 +321,23 @@ fn own_size(src: &[u8], w: u32, h: u32, stride: u32, opaque: bool) -> Arc<[u8]> 
     out
 }
 
+/// The alpha of a buffer in `format` means nothing: its pixels are opaque.
+pub(super) fn is_opaque(format: wl_shm::Format) -> bool {
+    matches!(format, wl_shm::Format::Xrgb8888 | wl_shm::Format::Xbgr8888)
+}
+
+/// (capture-rgb) `frame`, read from a buffer in `format`, as BGRA: red and
+/// blue change places when the format has red first. sway 1.12 on a GPU
+/// offers a capture in XBGR8888 alone, the format its driver reads in.
+pub(super) fn as_bgra(mut frame: CaptureFrame, format: wl_shm::Format) -> CaptureFrame {
+    if matches!(format, wl_shm::Format::Abgr8888 | wl_shm::Format::Xbgr8888) {
+        for p in Arc::make_mut(&mut frame.pixels).chunks_exact_mut(4) {
+            p.swap(0, 2);
+        }
+    }
+    frame
+}
+
 /// A session's shm buffer.
 #[derive(Debug)]
 struct Shm {
@@ -549,9 +566,14 @@ impl Client {
         else {
             return;
         };
-        let format = [wl_shm::Format::Argb8888, wl_shm::Format::Xrgb8888]
-            .into_iter()
-            .find(|f| formats.contains(f));
+        let format = [
+            wl_shm::Format::Argb8888,
+            wl_shm::Format::Xrgb8888,
+            wl_shm::Format::Abgr8888,
+            wl_shm::Format::Xbgr8888,
+        ]
+        .into_iter()
+        .find(|f| formats.contains(f));
         let (Some(format), Some(shm_global)) = (format, shm_global) else {
             log::debug!("thumbnail {}: no shm format we read", s.identifier);
             return;
@@ -611,8 +633,7 @@ impl Client {
         } else {
             max
         };
-        let opaque = shm.format == wl_shm::Format::Xrgb8888;
-        let Some(frame) = read_frame(shm, s.transform, opaque, max) else {
+        let Some(frame) = read_frame(shm, s.transform, max) else {
             return;
         };
         for w in taps {
@@ -627,12 +648,7 @@ impl Client {
 /// a 4K window is 33 MB a frame, at up to [`MAX_FPS`]), scaled in the
 /// buffer's own orientation (to `max` turned the buffer's way), and
 /// only the small result turned upright.
-fn read_frame(
-    shm: &Shm,
-    t: wl_output::Transform,
-    opaque: bool,
-    max: (u32, u32),
-) -> Option<CaptureFrame> {
+fn read_frame(shm: &Shm, t: wl_output::Transform, max: (u32, u32)) -> Option<CaptureFrame> {
     use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
     let len = (shm.width as usize) * (shm.height as usize) * 4;
     // SAFETY: a fresh read-only shared mapping of our own memfd, `len`
@@ -657,9 +673,11 @@ fn read_frame(
     let data = unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len) };
     let turned = turns(t);
     let raw_max = if turned { (max.1, max.0) } else { max };
+    let opaque = is_opaque(shm.format);
     let small = downscale(data, shm.width, shm.height, shm.width * 4, opaque, raw_max);
     // SAFETY: the mapping made above; `data` is not used again.
     let _ = unsafe { munmap(ptr, len) };
+    let small = as_bgra(small, shm.format);
     if t == wl_output::Transform::Normal {
         return Some(small);
     }

@@ -93,6 +93,20 @@ fn a_screen_shot_is_one_frame_of_its_monitor() {
     assert!(shoot("HDMI-A-9", (32, 24)).is_none(), "no such monitor");
     drop(fake);
 
+    // (capture-rgb) The same where red comes first and nothing else is
+    // offered: sway 1.12 on a GPU.
+    let fake = Fake::builder()
+        .capture(true)
+        .capture_red_first(true)
+        .start();
+    aim(fake.socket.clone());
+    fake.cmd(Cmd::Paint("output:FAKE-1", [255, 128, 0, 255]));
+    for max in [(0, 0), (32, 24)] {
+        let f = shoot("FAKE-1", max).expect("a frame in XBGR8888");
+        assert_eq!(rgba(&f), [255, 128, 0, 255], "at most {max:?}");
+    }
+    drop(fake);
+
     // wlr-screencopy, from headless sway (1280 × 720).
     let Some(sway) = Sway::start("a_screen_shot_is_one_frame_of_its_monitor") else {
         wm::configure(None);

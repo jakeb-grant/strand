@@ -81,6 +81,8 @@ pub(crate) struct Capture {
     transforms: HashMap<String, u32>,
     /// [`crate::FakeBuilder::capture_constraints_first`].
     pub(crate) constraints_first: bool,
+    /// [`crate::FakeBuilder::capture_red_first`].
+    pub(crate) red_first: bool,
     pub(crate) log: Arc<Mutex<Vec<String>>>,
 }
 
@@ -104,8 +106,12 @@ impl Capture {
         if !resize {
             session.buffer_size(w, h);
         }
-        session.shm_format(wl_shm::Format::Argb8888);
-        session.shm_format(wl_shm::Format::Xrgb8888);
+        if self.red_first {
+            session.shm_format(wl_shm::Format::Xbgr8888);
+        } else {
+            session.shm_format(wl_shm::Format::Argb8888);
+            session.shm_format(wl_shm::Format::Xrgb8888);
+        }
         if resize {
             session.buffer_size(w, h);
         }
@@ -238,7 +244,10 @@ impl Server {
             .copied()
             .unwrap_or([128, 128, 128, 255]);
         let m = |c: u8| ((c as u32 * a as u32 + 127) / 255) as u8;
-        let px = [m(bl), m(g), m(r), a];
+        let px = match self.capture.red_first {
+            true => [m(r), m(g), m(bl), 0],
+            false => [m(bl), m(g), m(r), a],
+        };
         let t = self.capture.transforms.get(ident).copied().unwrap_or(0) & 7;
         if t == 0 {
             let row: Vec<u8> = px.iter().copied().cycle().take(w as usize * 4).collect();

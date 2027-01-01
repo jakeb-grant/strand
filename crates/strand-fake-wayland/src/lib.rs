@@ -1169,6 +1169,7 @@ pub struct FakeBuilder {
     toplevel_list: bool,
     capture: bool,
     capture_constraints_first: bool,
+    capture_red_first: bool,
     data_control: DataControl,
     output_management: OutputManagement,
     mirrors: &'static [&'static str],
@@ -1226,6 +1227,13 @@ impl FakeBuilder {
     /// default: the frame in flight fails first, then the constraints.
     pub fn capture_constraints_first(mut self, on: bool) -> Self {
         self.capture_constraints_first = on;
+        self
+    }
+
+    /// Offers a capture in XBGR8888 alone, its alpha byte 0, as sway 1.12
+    /// does when a GPU draws it. Off by default: ARGB8888 and XRGB8888.
+    pub fn capture_red_first(mut self, on: bool) -> Self {
+        self.capture_red_first = on;
         self
     }
 
@@ -1287,6 +1295,7 @@ impl Fake {
             toplevel_list: true,
             capture: false,
             capture_constraints_first: false,
+            capture_red_first: false,
             data_control: DataControl::None,
             output_management: OutputManagement::None,
             mirrors: &[],
@@ -1370,6 +1379,7 @@ impl Fake {
             toplevel_list,
             capture,
             capture_constraints_first,
+            capture_red_first,
             data_control,
             output_management,
             mirrors,
@@ -1431,6 +1441,7 @@ impl Fake {
             state.surf.popup_log = thread_popup_log;
             state.capture.log = thread_captures;
             state.capture.constraints_first = capture_constraints_first;
+            state.capture.red_first = capture_red_first;
             state.dc.log = thread_selection;
             while !thread_stop.load(Ordering::SeqCst) {
                 {
