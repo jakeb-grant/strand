@@ -815,6 +815,14 @@ and the icons need files of your own beside the config.
   when the config loads and reloads when you save the `.wgsl` file. It
   runs on the GPU. Without a usable one it draws nothing, and
   `strand report` says why (a `GPU:` warning in the log says it too).
+  A uniform moves like any prop: `u_burn: 0 ~ 900ms; exit { u_burn: 1 }`
+  takes it to 1 as the element leaves.
+- **Shaders over your own elements.** Give a shader children and it draws
+  them: `shader "burn.wgsl" { u_burn: 0; row { … } }` lays the row out as
+  usual, and the file reads it as the texture `strand_input`, to bend,
+  tear or recolour it. Clicks go to where an element is laid out, not to
+  where the shader draws it. Without a usable GPU the children show as
+  they are.
 - **Canvas.** `canvas { draw: (c) => … }` draws with code: `c.line`,
   `c.rect`, `c.circle` and `c.text`, painted with `c.fill` and
   `c.stroke`, sized by `c.width` and `c.height`. Use it for charts and

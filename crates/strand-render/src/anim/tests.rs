@@ -118,7 +118,8 @@ fn presets_expand() {
 }
 
 /// (M4) A `shader` node's uniforms spring channel by channel between
-/// values of one shape, and snap when names or kinds change.
+/// values of one shape, each along its own curve, and snap when names or
+/// kinds change.
 #[test]
 fn shader_uniforms_spring_between_values_of_one_shape() {
     use super::motion::PropMotion;
@@ -138,12 +139,11 @@ fn shader_uniforms_spring_between_values_of_one_shape() {
     assert_eq!(decode(Prop::Uniforms, &et), to, "round trip");
     let t0 = Duration::from_millis(1000);
     let mut m = PropMotion::rest(Prop::Uniforms, &ef, Some(t0), 1.0);
-    assert!(m.retarget(
-        &et,
-        Curve::Spring(strand_scene::motion::SPATIAL),
-        Some(t0),
-        true
-    ));
+    let curve = |name: &str| match name {
+        "u_tint" => Curve::Instant,
+        _ => Curve::Spring(strand_scene::motion::SPATIAL),
+    };
+    assert!(m.send_uniforms(&et, curve, true));
     let mid = decode(
         Prop::Uniforms,
         &m.value(t0 + Duration::from_millis(60), true, START_LEAD),
@@ -159,16 +159,25 @@ fn shader_uniforms_spring_between_values_of_one_shape() {
         panic!("{mid:?}");
     };
     assert!(turn > 0.0 && turn < 90.0, "between: {turn}");
+    assert_eq!(entries[1].1, PropValue::Color(Color::WHITE), "at once");
+    // One sent elsewhere leaves the others on their way.
+    let on = u(10.0, Color::BLACK, PropValue::Angle(90.0));
+    let on = encode(Prop::Uniforms, Some(&on), Color::WHITE, b).unwrap();
+    let mut was = m.clone();
+    assert!(m.send_uniforms(&on, curve, true));
+    let at = t0 + Duration::from_millis(90);
+    let [a, b2] =
+        [&mut was, &mut m].map(|m| decode(Prop::Uniforms, &m.value(at, true, START_LEAD)));
+    let (PropValue::Uniforms(a), PropValue::Uniforms(b2)) = (a, b2) else {
+        panic!("uniforms");
+    };
+    assert_eq!((&a[0], &a[2]), (&b2[0], &b2[2]));
+    assert_eq!(b2[1].1, PropValue::Color(Color::BLACK));
     assert!(m.settled(t0 + Duration::from_secs(5)));
     // Another name, or a value that cannot spring: it snaps.
     let renamed = PropValue::Uniforms(vec![("u_other".into(), PropValue::Number(1.0))]);
     let er = encode(Prop::Uniforms, Some(&renamed), Color::WHITE, b).unwrap();
-    assert!(!m.retarget(
-        &er,
-        Curve::Spring(strand_scene::motion::SPATIAL),
-        Some(t0),
-        true
-    ));
+    assert!(!m.send_uniforms(&er, curve, true));
     let timed = PropValue::Uniforms(vec![(
         "u_d".into(),
         PropValue::Duration(Duration::from_secs(1)),

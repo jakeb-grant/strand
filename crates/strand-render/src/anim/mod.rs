@@ -1782,6 +1782,8 @@ impl Animator {
         if !entering && exiting.is_none() && !self.nodes.contains_key(&id) {
             return;
         }
+        let uniforms = props.iter().find(|(q, _)| *q == Prop::Uniforms);
+        let uniforms = uniforms.map(|(_, v)| v.as_ref().clone());
         let resolve = |v: &PropValue| -> Vec<(Prop, PropValue)> {
             let v = scope
                 .resolve(v)
@@ -1790,6 +1792,7 @@ impl Animator {
             pose_props(&v, rect)
                 .into_iter()
                 .filter_map(|(p, v)| Some((p, scope.resolve(&v)?.into_owned())))
+                .map(|(p, v)| (p, pose::over_own(v, uniforms.as_ref())))
                 .collect()
         };
         let chosen = self.poses.get(&id);
@@ -1910,6 +1913,15 @@ impl Animator {
             // A drawing's colours move as a box's.
             let class = if p == Prop::Draw { Prop::Bg } else { p };
             let curve = Curve::of(&scope.transition(&transition, class));
+            // (uniform-moves) Each uniform's, by its own `~`.
+            let uniform = |name: &str| {
+                let own = match &transition {
+                    Transition::Uniforms(each) => each.iter().find(|(n, _)| n == name),
+                    _ => None,
+                };
+                let t = own.map_or(&Transition::Default, |(_, t)| t);
+                Curve::of(&scope.transition(t, p))
+            };
             match slot {
                 Some(i) => {
                     let m = &mut na.props[i].1;
@@ -1920,6 +1932,7 @@ impl Animator {
                         let goes = springs
                             && match p {
                                 Prop::Draw => m.redraw(&target, curve, (last, at), left),
+                                Prop::Uniforms => m.send_uniforms(&target, uniform, set),
                                 _ => m.retarget(&target, curve, last, set),
                             };
                         if !goes {
@@ -1945,6 +1958,7 @@ impl Animator {
                         let mut m = PropMotion::rest(p, &from, last, k);
                         let goes = match p {
                             Prop::Draw => m.redraw(&target, curve, (last, at), Some(&from)),
+                            Prop::Uniforms => m.send_uniforms(&target, uniform, true),
                             _ => m.retarget(&target, curve, last, true),
                         };
                         if !goes {

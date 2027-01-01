@@ -36,6 +36,7 @@ const BAR: &str = r#"export state hot = false
 bar Top { edge: top; height: 30
   shader "aurora.wgsl" { width: 100; u_speed: 0.5 ~ 300ms; u_tint: 1, 0, 0, 1
     when hot { u_speed: 2 ~ 700ms }
+    exit { u_speed: 9 }
   }
 }
 "#;
@@ -113,17 +114,31 @@ fn the_loader_checks_shader_files_and_the_scene_gets_their_code() {
         [("u_speed".to_string(), 0.5), ("u_tint".to_string(), 4.0)]
     );
     // A `when` block's uniform lands over the base ones, the others kept.
-    // Each moves by its own `~`.
+    // Each uniform moves by its own `~`, and one without says nothing.
     let moved = |diff: &SceneDiff| {
         diff.ops.iter().find_map(|op| match op {
             SceneOp::SetProp {
                 prop: Prop::Uniforms,
-                transition: Transition::Duration { duration, .. },
+                transition: Transition::Uniforms(each),
                 ..
-            } => Some(duration.as_millis()),
+            } => match &each[..] {
+                [(name, Transition::Duration { duration, .. })] if name == "u_speed" => {
+                    Some(duration.as_millis())
+                }
+                other => panic!("{other:?}"),
+            },
             _ => None,
         })
     };
+    // A pose carries the uniforms it sets.
+    let speed = vec![("u_speed".to_string(), PropValue::Number(9.0))];
+    assert_eq!(
+        scene.prop(node, Prop::Exit),
+        Some(&PropValue::Pose(vec![(
+            Prop::Uniforms,
+            PropValue::Uniforms(speed)
+        )]))
+    );
     inst.set("bar.hot", Value::Bool(true)).unwrap();
     let u = inst.flush();
     assert_eq!(moved(&u.diff), Some(700));
@@ -181,16 +196,19 @@ fn a_uniform_the_file_lacks_holds_the_module_back() {
     write(&d, "aurora.wgsl", AURORA);
     let mut l = Loader::new(&d, Schema::builtin().clone(), None);
     assert!(l.boot().build.is_some());
-    std::fs::write(&bar, BAR.replace("u_speed: 2", "u_sped: 2")).unwrap();
-    let out = l.changed([(bar.clone(), true)]);
-    assert!(out.build.is_none());
-    assert_eq!(out.held, [bar]);
-    let e = out
-        .diagnostics
-        .iter()
-        .find(|d| d.code == "check::unknown_uniform")
-        .expect("the unknown uniform is reported");
-    assert_eq!(e.help.as_deref(), Some("did you mean `u_speed`?"));
+    // In a `when` block, and in a pose.
+    for (right, wrong) in [("u_speed: 2", "u_sped: 2"), ("u_speed: 9", "u_sped: 9")] {
+        std::fs::write(&bar, BAR.replace(right, wrong)).unwrap();
+        let out = l.changed([(bar.clone(), true)]);
+        assert!(out.build.is_none(), "{wrong}");
+        assert_eq!(out.held, [bar.clone()]);
+        let e = out
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "check::unknown_uniform")
+            .expect("the unknown uniform is reported");
+        assert_eq!(e.help.as_deref(), Some("did you mean `u_speed`?"));
+    }
     let _ = std::fs::remove_dir_all(d);
 }
 

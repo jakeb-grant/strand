@@ -1395,7 +1395,9 @@ is being saved, so the idle-wakeup windows hold.
     stops when every clock is idle. A focused `input`'s caret blink is
     one too, due at its next turn (decisions.md caret).
   - **Shader uniforms.** `u_*` props travel as one `Prop::Uniforms`,
-    each entry springing as its type would; the checked WGSL is
+    each entry springing as its type would, along its own `~`
+    (`Transition::Uniforms`, by name; uniform-moves), and a pose's are
+    laid over the node's own; the checked WGSL is
     `Prop::Shader` (`PropValue::Shader(Arc<ShaderCode>)`), set by the
     compiler.
   - **Canvas.** `Prop::Draw` holds `PropValue::DrawList(Arc<[DrawOp]>)`,

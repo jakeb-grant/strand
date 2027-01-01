@@ -360,6 +360,11 @@ fn apply_to(all: &mut Vec<(ValueKey, Value)>, d: strand_core::VecDiff<ValueKey, 
     }
 }
 
+/// A shader's `u_…` prop, which is no prop of the node's own.
+fn is_uniform(p: &&Prop) -> bool {
+    p.prop.is_none() && p.name.starts_with("u_")
+}
+
 impl Ctx {
     pub(crate) fn eval(
         self: &Rc<Self>,
@@ -2322,12 +2327,11 @@ impl Ctx {
         env: &Rc<Env>,
         push: &mut dyn FnMut(SceneProp, Source),
     ) {
-        let uniform = |p: &&Prop| p.prop.is_none() && p.name.starts_with("u_");
-        let base: Vec<Prop> = e.props.iter().filter(uniform).cloned().collect();
+        let base: Vec<Prop> = e.props.iter().filter(is_uniform).cloned().collect();
         let mut whens: Vec<(ChunkId, Vec<Prop>)> = Vec::new();
         for c in e.children.iter() {
             if let Node::When { cond, props, .. } = c {
-                let own: Vec<&Prop> = props.iter().filter(uniform).collect();
+                let own: Vec<&Prop> = props.iter().filter(is_uniform).collect();
                 if own.is_empty() {
                     continue;
                 }
@@ -2340,13 +2344,12 @@ impl Ctx {
                 whens.push((*cond, merged));
             }
         }
-        let moves = |props: &[Prop]| props.iter().find_map(|p| p.transition);
         if !base.is_empty() || !whens.is_empty() {
             push(
                 SceneProp::Uniforms,
                 Source {
                     cond: None,
-                    transition: moves(&base),
+                    transition: None,
                     value: SourceValue::Uniforms(base),
                 },
             );
@@ -2355,7 +2358,7 @@ impl Ctx {
                     SceneProp::Uniforms,
                     Source {
                         cond: Some(cond),
-                        transition: moves(&props),
+                        transition: None,
                         value: SourceValue::Uniforms(props),
                     },
                 );
@@ -2379,6 +2382,30 @@ impl Ctx {
                 },
             );
         }
+    }
+
+    /// The values of a shader's `u_…` props, sorted by name.
+    fn uniforms<'p>(
+        self: &Rc<Self>,
+        rt: &Runtime,
+        props: impl Iterator<Item = &'p Prop>,
+        env: &Rc<Env>,
+    ) -> Result<Vec<(String, PropValue)>, Error> {
+        let mut entries = Vec::new();
+        for p in props {
+            let v = self.eval(rt, p.value, env)?;
+            let v = match convert::prop_value(&self.vm.prog.types, &p.ty, &v) {
+                // A length reaches the GPU × the surface's scale (the
+                // shader ABI): render must know it is one.
+                PropValue::Number(n) if p.ty == Ty::LENGTH => {
+                    PropValue::Length(strand_scene::Length::Px(n))
+                }
+                v => v,
+            };
+            entries.push((p.name.clone(), v));
+        }
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(entries)
     }
 
     fn source_value(
@@ -2410,6 +2437,12 @@ impl Ctx {
                         pose.push((sp, convert::prop_value_for(types, sp, &p.ty, &v)));
                     }
                 }
+                // (uniform-moves) A shader's, which render lays over the
+                // node's own.
+                let uniforms = self.uniforms(rt, props.iter().filter(is_uniform), env)?;
+                if !uniforms.is_empty() {
+                    pose.push((SceneProp::Uniforms, PropValue::Uniforms(uniforms)));
+                }
                 PropValue::Pose(pose)
             }
             SourceValue::Tokens(defs) => {
@@ -2436,21 +2469,7 @@ impl Ctx {
                 PropValue::DrawList(Arc::from(ops))
             }
             SourceValue::Uniforms(props) => {
-                let mut entries = Vec::with_capacity(props.len());
-                for p in props {
-                    let v = self.eval(rt, p.value, env)?;
-                    let v = match convert::prop_value(types, &p.ty, &v) {
-                        // A length reaches the GPU × the surface's scale
-                        // (the shader ABI): render must know it is one.
-                        PropValue::Number(n) if p.ty == Ty::LENGTH => {
-                            PropValue::Length(strand_scene::Length::Px(n))
-                        }
-                        v => v,
-                    };
-                    entries.push((p.name.clone(), v));
-                }
-                entries.sort_by(|a, b| a.0.cmp(&b.0));
-                PropValue::Uniforms(entries)
+                PropValue::Uniforms(self.uniforms(rt, props.iter(), env)?)
             }
             SourceValue::Shader(code) => PropValue::Shader(code.clone()),
             SourceValue::Room {
@@ -2603,11 +2622,23 @@ impl Ctx {
                 // (`~ (open ? 160ms : 1s)`) gives the change that switched
                 // it its new transition. A transition that fails to
                 // evaluate is the default.
-                let transition = s.transition.map_or(Transition::Default, |t| {
+                let curve = |t: ChunkId| {
                     ctx.eval(rt, t, &e)
                         .map(|v| convert::transition(&ctx.vm.prog.types, &v))
                         .unwrap_or_default()
-                });
+                };
+                let transition = match &s.value {
+                    // (uniform-moves) Each uniform moves by its own `~`.
+                    SourceValue::Uniforms(props) => {
+                        let own = |p: &Prop| Some((p.name.clone(), curve(p.transition?)));
+                        let moves: Vec<_> = props.iter().filter_map(own).collect();
+                        match moves.is_empty() {
+                            true => Transition::Default,
+                            false => Transition::Uniforms(moves),
+                        }
+                    }
+                    _ => s.transition.map_or(Transition::Default, curve),
+                };
                 return Ok(PropOut {
                     value,
                     source: i,

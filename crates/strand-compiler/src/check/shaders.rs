@@ -276,11 +276,12 @@ fn spelled(ty: UniformType) -> &'static str {
     }
 }
 
-/// One node's `u_*` props (its own and its `when` blocks') against the
-/// file's uniforms.
+/// One node's `u_*` props (its own, and its `when` and pose blocks')
+/// against the file's uniforms.
 fn node(file: FileId, e: &hir::Element, at: Span, code: &ShaderCode, diags: &mut Vec<Diagnostic>) {
     let whens = e.children.iter().filter_map(|n| match n {
         Node::When(w) => Some(&w.props),
+        Node::Pose(p) => Some(&p.props),
         _ => None,
     });
     let props: Vec<&hir::Prop> = e

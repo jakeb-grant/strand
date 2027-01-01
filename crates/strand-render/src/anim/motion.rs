@@ -116,6 +116,16 @@ pub(super) enum Kind {
     List(Vec<Kind>),
 }
 
+impl Kind {
+    fn channels(&self) -> usize {
+        match self {
+            Kind::Number | Kind::Px | Kind::Percent | Kind::Angle => 1,
+            Kind::Color => 4,
+            Kind::List(items) => items.iter().map(Kind::channels).sum(),
+        }
+    }
+}
+
 /// `v`'s kind, its channels added to `out`; `None` for a value that
 /// cannot spring (a duration, a bool: it snaps).
 fn kind_of(v: &PropValue, out: &mut Vec<f32>) -> Option<Kind> {
@@ -641,14 +651,44 @@ impl PropMotion {
                 }
                 *len = list.len();
             }
-            (PropMotion::Uniforms { shape, m }, Enc::Uniforms(u))
-                if *shape == u.shape && m.len() == u.values.len() =>
-            {
-                for (m, v) in m.iter_mut().zip(&u.values) {
-                    go(m, [*v], curve, set);
+            _ => return false,
+        }
+        true
+    }
+
+    /// (uniform-moves) Sends each uniform `e` moves along its own curve;
+    /// one it leaves where it was going keeps on its way. Else as
+    /// [`PropMotion::retarget`].
+    pub(super) fn send_uniforms(
+        &mut self,
+        e: &Enc,
+        curve: impl Fn(&str) -> Curve,
+        set: bool,
+    ) -> bool {
+        let (PropMotion::Uniforms { shape, m }, Enc::Uniforms(u)) = (self, e) else {
+            return false;
+        };
+        if *shape != u.shape || m.len() != u.values.len() {
+            return false;
+        }
+        let mut first = 0;
+        for (name, kind) in shape.iter() {
+            let channels = first..first + kind.channels();
+            first = channels.end;
+            let (Some(m), Some(to)) = (m.get_mut(channels.clone()), u.values.get(channels)) else {
+                return false;
+            };
+            if m.iter().zip(to).all(|(m, v)| m.target() == [*v]) {
+                continue;
+            }
+            let curve = curve(name);
+            for (m, v) in m.iter_mut().zip(to) {
+                if set {
+                    m.retarget([*v], curve);
+                } else {
+                    m.steer([*v], curve);
                 }
             }
-            _ => return false,
         }
         true
     }

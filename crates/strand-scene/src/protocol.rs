@@ -1052,6 +1052,9 @@ pub enum Transition {
     Duration { duration: Duration, easing: Easing },
     /// `~ instant`.
     Instant,
+    /// (uniform-moves) Of a [`Prop::Uniforms`]: each uniform with a `~` by
+    /// name, moving along its own; any other moves as `Default`.
+    Uniforms(Vec<(String, Transition)>),
 }
 
 /// One edit to the retained tree.

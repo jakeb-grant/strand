@@ -867,7 +867,7 @@ fn tint_code() -> Arc<ShaderCode> {
 /// A shader's uniforms spring like any animated prop (design.md: "a
 /// `u_*` uniform animates like any prop"): a new tint is reached through
 /// frames whose passes draw the colours between, then the pass stops
-/// being asked for.
+/// being asked for. Removed, it leaves by the uniforms of its `exit`.
 #[test]
 fn shader_uniforms_spring() {
     let tint = |c: &str| PropValue::Uniforms(vec![("u_tint".into(), color(c))]);
@@ -875,6 +875,10 @@ fn shader_uniforms_spring() {
     p.extend([
         (Prop::Shader, PropValue::Shader(tint_code())),
         (Prop::Uniforms, tint("#ff0000")),
+        (
+            Prop::Exit,
+            PropValue::Pose(vec![(Prop::Uniforms, tint("#00ff00"))]),
+        ),
     ]);
     let Some(mut run) = run(vec![(NodeKind::Shader, p, vec![])], (240, 60)) else {
         return;
@@ -899,6 +903,22 @@ fn shader_uniforms_spring() {
     assert!(between >= 3, "frames between red and blue: {between}");
     assert_eq!(run.rgb(20, 20), [0, 0, 255], "the new tint");
     assert!(run.frame(t + 16).is_empty(), "settled: no more passes");
+    let mut d = SceneDiff::new();
+    d.push(SceneOp::Remove {
+        id: run.ids[0],
+        window: false,
+    });
+    assert!(run.r.apply(d).is_empty());
+    run.r.update();
+    let (mut greenest, gone) = (0, t + 5000);
+    while greenest == 0 || run.r.wants_frame(S) {
+        t += 16;
+        assert!(t < gone, "it goes");
+        run.settle(t);
+        greenest = greenest.max(run.rgb(20, 20)[1]);
+    }
+    assert!(greenest > 200, "it went green first: {greenest}");
+    assert_eq!(run.rgb(20, 20)[1], run.rgb(200, 50)[1], "and is gone");
 }
 
 /// A file that draws what its node holds mirrored, and `u_tint` where

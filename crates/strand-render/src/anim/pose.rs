@@ -47,6 +47,25 @@ pub(crate) fn pose_props(v: &PropValue, rect: Option<LogicalRect>) -> Vec<(Prop,
     }
 }
 
+/// (uniform-moves) A pose's uniforms laid over the node's `own`, which
+/// keep the values the pose does not give; any other value as it is.
+pub(super) fn over_own(v: PropValue, own: Option<&PropValue>) -> PropValue {
+    match (v, own) {
+        (PropValue::Uniforms(pose), Some(PropValue::Uniforms(own))) => {
+            let mut all = own.clone();
+            for (name, v) in pose {
+                match all.iter_mut().find(|(n, _)| *n == name) {
+                    Some(at) => at.1 = v,
+                    None => all.push((name, v)),
+                }
+            }
+            all.sort_by(|a, b| a.0.cmp(&b.0));
+            PropValue::Uniforms(all)
+        }
+        (v, _) => v,
+    }
+}
+
 /// The `exit` pose of a node, else its `enter` (exit mirrors enter).
 pub(crate) fn exit_pose(node: &Node) -> Option<&PropValue> {
     node.get(Prop::Exit).or_else(|| node.get(Prop::Enter))
