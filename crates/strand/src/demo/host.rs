@@ -1464,7 +1464,9 @@ impl SurfaceHost for Host {
             && let Some(feeds) = &mut self.feeds
         {
             let screens = feeds.screens_under(self.renderer.tree(), node);
-            feeds.before_map(surface, screens);
+            let scale = monitor.map_or(1.0, |m| f64::from(m.scale.numerator()) / 120.0);
+            let max = crate::run::feeds::still_max(self.renderer.tree(), node, scale);
+            feeds.before_map(surface, screens, max);
         }
         // (report) A slot for it; a lock surface never has one.
         if node != strand_surface::LOCK_FALLBACK_NODE

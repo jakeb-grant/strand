@@ -64,7 +64,7 @@ use std::time::{Duration, Instant};
 
 use calloop::channel::Sender;
 use strand_render::{FeedDemand, FeedKind, ThumbnailFrame};
-use strand_scene::{NodeId, NodeKind, Prop, PropValue, SurfaceId};
+use strand_scene::{Length, NodeId, NodeKind, Prop, PropValue, SurfaceId};
 use strand_services::audio::{LevelTap, LevelTarget, tap_levels};
 use strand_services::wm::capture::{
     CaptureFrame, CaptureTap, capture_window, downscale, downscaled_size,
@@ -98,9 +98,35 @@ pub(crate) const LOCK_STILL_WAIT: Duration = Duration::from_millis(500);
 
 /// (lockmon review) The size a still is taken at, at most (scaled on the
 /// screenshot thread to cover it, as a thumbnail's frame is): a
-/// thumbnail drawn larger than this shows it scaled up. A 4K screen's
-/// still is then 3.5 MiB, not 32.
+/// thumbnail drawn larger than this shows it scaled up, unless it says it
+/// is larger ([`still_max`]). A 4K screen's still is then 3.5 MiB, not 32.
 pub(crate) const STILL_MAX: (u32, u32) = (1280, 720);
+
+/// (shader-children) The size the stills of a surface about to map are
+/// taken at: [`STILL_MAX`], or each screen's own (no cap) when a
+/// `thumbnail` under `root` is given more than that at `scale`, or a share
+/// of what holds it. One that fills its screen was soft otherwise, beside
+/// the sharp desktop it stood for. Held [`STILL_KEEP`] at most.
+pub(crate) fn still_max(tree: &strand_render::SceneTree, root: NodeId, scale: f64) -> (u32, u32) {
+    let over = |v: Option<&PropValue>, max: u32| match v {
+        Some(PropValue::Number(n) | PropValue::Length(Length::Px(n))) => {
+            f64::from(*n) * scale > f64::from(max)
+        }
+        Some(PropValue::Length(Length::Percent(_))) => true,
+        _ => false,
+    };
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop().and_then(|n| tree.get(n)) {
+        let larger = |side, max| over(node.get(side).or(node.get(Prop::Size)), max);
+        if node.kind == NodeKind::Thumbnail
+            && (larger(Prop::Width, STILL_MAX.0) || larger(Prop::Height, STILL_MAX.1))
+        {
+            return (0, 0);
+        }
+        stack.extend(node.children.iter().copied());
+    }
+    STILL_MAX
+}
 
 /// (lock-int) The size a lock's still is taken at: its screen's own (no
 /// cap). A lock that opens on the desktop and plays its way out to it
@@ -423,9 +449,15 @@ impl Feeds {
     }
 
     /// (lockmon) Surface `surface` is about to map showing the screens
-    /// `connectors` in thumbnails: a still of each is taken, and its
-    /// first frame waits for them ([`Feeds::holds`]) at most [`HOLD`].
-    pub(crate) fn before_map(&mut self, surface: SurfaceId, connectors: Vec<String>) {
+    /// `connectors` in thumbnails: a still of each is taken (at most
+    /// `max`, [`still_max`]), and its first frame waits for them
+    /// ([`Feeds::holds`]) at most [`HOLD`].
+    pub(crate) fn before_map(
+        &mut self,
+        surface: SurfaceId,
+        connectors: Vec<String>,
+        max: (u32, u32),
+    ) {
         if connectors.is_empty() {
             return;
         }
@@ -439,7 +471,7 @@ impl Feeds {
             let n = self.next;
             let tx = self.tx.clone();
             let name = c.clone();
-            let shot = capture_screen(c, STILL_MAX, move |f| {
+            let shot = capture_screen(c, max, move |f| {
                 let _ = tx.send(Fed::Still(name, n, f));
             });
             self.shooting.insert(c.clone(), (n, shot, now));
@@ -758,6 +790,7 @@ fn deliver(renderer: &mut strand_render::Renderer, feeds: &mut Feeds, fed: Fed) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use strand_scene::SceneDiff;
 
     fn spectrum(node: u32, device: &str) -> FeedDemand {
         FeedDemand {
@@ -997,6 +1030,30 @@ mod tests {
         assert!(f.blank_changed(a, false), "hidden: told again when fed");
     }
 
+    /// (shader-children) The stills of a surface are taken at
+    /// `STILL_MAX`, and at their screens' own size when a thumbnail in it
+    /// is given more, or a share of what holds it.
+    #[test]
+    fn a_thumbnail_larger_than_the_still_has_it_at_the_screens_size() {
+        let px = |n| PropValue::Number(n);
+        for (width, scale, max) in [
+            (px(640.0), 1.0, STILL_MAX),
+            (px(1280.0), 1.0, STILL_MAX),
+            (px(1280.0), 1.5, (0, 0)),
+            (px(1920.0), 1.0, (0, 0)),
+            (PropValue::Length(Length::Percent(100.0)), 1.0, (0, 0)),
+        ] {
+            let (panel, shot) = (NodeId::new(1, 0), NodeId::new(2, 0));
+            let mut diff = SceneDiff::default();
+            diff.create(panel, NodeKind::Panel, None, 0);
+            diff.create(shot, NodeKind::Thumbnail, Some(panel), 0);
+            diff.set(shot, Prop::Width, width.clone());
+            let mut tree = strand_render::SceneTree::new();
+            assert!(tree.apply(diff).is_empty());
+            assert_eq!(still_max(&tree, panel, scale), max, "{width:?} at {scale}");
+        }
+    }
+
     /// (oi-lock) A still from before a surface mapped that failed feeds
     /// its waiting thumbnail nothing, which clears a frame kept from an
     /// earlier show (it is `blank`), as does a shot given up.
@@ -1006,14 +1063,14 @@ mod tests {
         let mut f = Feeds::new(tx);
         let a = NodeId::new(1, 0);
         f.screen("Dell", Some("DP-1"));
-        f.before_map(SurfaceId(4), vec!["DP-1".into()]);
+        f.before_map(SurfaceId(4), vec!["DP-1".into()], STILL_MAX);
         let shot = f.shooting["DP-1"].0;
         f.demand(vec![thumbnail(1, "Dell", (2, 1))]);
         assert!(f.still("DP-1".into(), shot, None));
         assert_eq!(frames(&rx), [(a, None)]);
         f.demand(vec![]);
         f.stills.clear();
-        f.before_map(SurfaceId(4), vec!["DP-1".into()]);
+        f.before_map(SurfaceId(4), vec!["DP-1".into()], STILL_MAX);
         f.demand(vec![thumbnail(1, "Dell", (2, 1))]);
         f.prune(Instant::now() + SHOT_GIVE_UP);
         assert_eq!(frames(&rx), [(a, None)], "given up");
@@ -1030,7 +1087,7 @@ mod tests {
         let a = NodeId::new(1, 0);
         let s = SurfaceId(4);
         f.screen("Dell", Some("DP-1"));
-        f.before_map(s, vec!["DP-1".into()]);
+        f.before_map(s, vec!["DP-1".into()], STILL_MAX);
         let now = Instant::now();
         f.demand(vec![thumbnail(1, "Dell", (2, 1))]);
         assert!(matches!(f.taps[&a].2, Tap::Waiting));
@@ -1059,7 +1116,7 @@ mod tests {
         let s = SurfaceId(4);
         f.screen("Dell", Some("DP-1"));
         let now = Instant::now();
-        f.before_map(s, vec!["DP-1".into()]);
+        f.before_map(s, vec!["DP-1".into()], STILL_MAX);
         assert!(
             f.holds(s, now)
                 .is_some_and(|t| t <= now + HOLD + Duration::from_millis(50))
@@ -1095,7 +1152,7 @@ mod tests {
         f.demand(vec![thumbnail(1, "Dell", (4, 2))]);
         assert!(matches!(f.taps[&a].2, Tap::Shot(_)));
         // Its surface gone: nothing waits for it.
-        f.before_map(s, vec!["DP-1".into()]);
+        f.before_map(s, vec!["DP-1".into()], STILL_MAX);
         f.detached(s);
         assert_eq!(f.holds(s, Instant::now()), None);
     }
