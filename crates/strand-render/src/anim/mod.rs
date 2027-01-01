@@ -1961,7 +1961,7 @@ impl Animator {
                             && match p {
                                 Prop::Draw => m.redraw(&target, curve, (last, at), left),
                                 Prop::Uniforms => {
-                                    m.send_uniforms(&target, uniform, sent, (last, at))
+                                    m.send_uniforms(&target, &uniform, &sent, (last, at))
                                 }
                                 _ => m.retarget(&target, curve, last, set),
                             };
@@ -1989,7 +1989,7 @@ impl Animator {
                         let goes = match p {
                             Prop::Draw => m.redraw(&target, curve, (last, at), Some(&from)),
                             Prop::Uniforms => {
-                                m.send_uniforms(&target, uniform, |_, _| true, (last, at))
+                                m.send_uniforms(&target, &uniform, &|_, _| true, (last, at))
                             }
                             _ => m.retarget(&target, curve, last, true),
                         };

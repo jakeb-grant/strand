@@ -143,7 +143,7 @@ fn shader_uniforms_spring_between_values() {
         _ => Curve::Spring(strand_scene::motion::SPATIAL),
     };
     let sent = |_: &str, _: &[f32]| true;
-    assert!(m.send_uniforms(&et, curve, sent, (Some(t0), t0)));
+    assert!(m.send_uniforms(&et, &curve, &sent, (Some(t0), t0)));
     let mid = decode(
         Prop::Uniforms,
         &m.value(t0 + Duration::from_millis(60), true, START_LEAD),
@@ -165,7 +165,7 @@ fn shader_uniforms_spring_between_values() {
     let on = encode(Prop::Uniforms, Some(&on), Color::WHITE, b).unwrap();
     let mut was = m.clone();
     let at = t0 + Duration::from_millis(60);
-    assert!(m.send_uniforms(&on, curve, sent, (Some(at), at)));
+    assert!(m.send_uniforms(&on, &curve, &sent, (Some(at), at)));
     let at = t0 + Duration::from_millis(90);
     let [a, b2] =
         [&mut was, &mut m].map(|m| decode(Prop::Uniforms, &m.value(at, true, START_LEAD)));
@@ -184,7 +184,7 @@ fn shader_uniforms_spring_between_values() {
         ("u_turn".into(), PropValue::Number(0.0)),
     ]);
     let next = encode(Prop::Uniforms, Some(&next), Color::WHITE, b).unwrap();
-    assert!(m.send_uniforms(&next, curve, sent, (Some(end), end)));
+    assert!(m.send_uniforms(&next, &curve, &sent, (Some(end), end)));
     let mid = m.value(end + Duration::from_millis(60), true, START_LEAD);
     let PropValue::Uniforms(u) = decode(Prop::Uniforms, &mid) else {
         panic!("uniforms");

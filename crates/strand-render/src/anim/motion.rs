@@ -1,7 +1,7 @@
 //! One prop's motion: its value encoded as channels a spring moves, and
 //! the spring itself.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cmp::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -246,27 +246,31 @@ fn join(
     to: &Uniforms,
     rest: impl Fn(f32) -> Motion<1>,
 ) -> (Vec<Motion<1>>, Vec<(String, Kind)>, Vec<f32>) {
-    let was: BTreeMap<_, _> = each(shape, m).map(|(n, k, m)| (n, (k, m))).collect();
-    let next: BTreeMap<_, _> = each(&to.shape, &to.values)
-        .map(|(n, k, v)| (n, (k, v)))
-        .collect();
-    let names: BTreeSet<&str> = was.keys().chain(next.keys()).copied().collect();
+    // Both are sorted by name.
+    let mut was = each(shape, m).peekable();
+    let mut next = each(&to.shape, &to.values).peekable();
     let (mut motions, mut kinds, mut values) = (Vec::new(), Vec::new(), Vec::new());
-    for name in names {
-        let (kind, from, to) = match (was.get(name), next.get(name)) {
-            (Some((k, m)), None) => (*k, m.to_vec(), vec![0.0; m.len()]),
-            (None, Some((k, v))) => (*k, vec![rest(0.0); v.len()], v.to_vec()),
-            (Some((a, m)), Some((b, v))) => {
+    loop {
+        let first = match (was.peek(), next.peek()) {
+            (Some((a, ..)), Some((b, ..))) => a.cmp(b),
+            (Some(_), None) => Ordering::Less,
+            (None, _) => Ordering::Greater,
+        };
+        let old = was.next_if(|_| first.is_le());
+        let (name, kind, from, to) = match (old, next.next_if(|_| first.is_ge())) {
+            (Some((n, k, m)), None) => (n, k, m.to_vec(), vec![0.0; m.len()]),
+            (None, Some((n, k, v))) => (n, k, vec![rest(0.0); v.len()], v.to_vec()),
+            (Some((n, a, m)), Some((_, b, v))) => {
                 let same = m.len() == v.len();
                 if same && a != b && v.iter().all(|v| *v == 0.0) {
-                    (*a, m.to_vec(), v.to_vec())
+                    (n, a, m.to_vec(), v.to_vec())
                 } else if same && (a == b || m.iter().all(|m| m.target() == [0.0])) {
-                    (*b, m.to_vec(), v.to_vec())
+                    (n, b, m.to_vec(), v.to_vec())
                 } else {
-                    (*b, v.iter().map(|v| rest(*v)).collect(), v.to_vec())
+                    (n, b, v.iter().map(|v| rest(*v)).collect(), v.to_vec())
                 }
             }
-            (None, None) => continue,
+            (None, None) => break,
         };
         kinds.push((name.to_string(), kind.clone()));
         motions.extend(from);
@@ -731,8 +735,8 @@ impl PropMotion {
     pub(super) fn send_uniforms(
         &mut self,
         e: &Enc,
-        curve: impl Fn(&str) -> Curve,
-        set: impl Fn(&str, &[f32]) -> bool,
+        curve: &dyn Fn(&str) -> Curve,
+        set: &dyn Fn(&str, &[f32]) -> bool,
         (last, at): (Option<Duration>, Duration),
     ) -> bool {
         let (PropMotion::Uniforms { shape, m }, Enc::Uniforms(to)) = (self, e) else {

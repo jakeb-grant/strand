@@ -54,12 +54,13 @@ pub(super) fn over_own(v: PropValue, own: Option<&PropValue>) -> PropValue {
         (PropValue::Uniforms(pose), Some(PropValue::Uniforms(own))) => {
             let mut all = own.clone();
             for (name, v) in pose {
-                match all.iter_mut().find(|(n, _)| *n == name) {
-                    Some(at) => at.1 = v,
-                    None => all.push((name, v)),
+                // Sorted by name.
+                let at = all.partition_point(|(n, _)| *n < name);
+                match all.get_mut(at) {
+                    Some((n, own)) if *n == name => *own = v,
+                    _ => all.insert(at, (name, v)),
                 }
             }
-            all.sort_by(|a, b| a.0.cmp(&b.0));
             PropValue::Uniforms(all)
         }
         (v, _) => v,

@@ -365,6 +365,12 @@ fn is_uniform(p: &&Prop) -> bool {
     p.prop.is_none() && p.name.starts_with("u_")
 }
 
+/// Puts `v` in `all`, which is sorted by name.
+fn put<T>(all: &mut Vec<(String, T)>, name: &str, v: T) {
+    let at = all.partition_point(|(n, _)| n.as_str() < name);
+    all.insert(at, (name.to_string(), v));
+}
+
 impl Ctx {
     pub(crate) fn eval(
         self: &Rc<Self>,
@@ -2371,9 +2377,8 @@ impl Ctx {
     ) -> Result<Vec<(String, PropValue)>, Error> {
         let mut entries = Vec::new();
         for p in props {
-            entries.push((p.name.clone(), self.uniform(rt, p, env)?));
+            put(&mut entries, &p.name, self.uniform(rt, p, env)?);
         }
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(entries)
     }
 
@@ -2402,7 +2407,7 @@ impl Ctx {
         boot: &super::emit::BootRead,
     ) -> Result<PropOut, Error> {
         use crate::vm::builtins::{reads_boot_box, reads_unlaid};
-        let mut all = std::collections::BTreeMap::new();
+        let mut all: Vec<(String, PropValue)> = Vec::new();
         let (mut moves, mut unlaid) = (Vec::new(), Vec::new());
         for (i, s) in sources.iter().enumerate().rev() {
             let SourceValue::Uniforms(props) = &s.value else {
@@ -2412,14 +2417,13 @@ impl Ctx {
             let on = on?;
             for p in props {
                 let mut read = read;
-                if on && !all.contains_key(&p.name) {
+                if on && !all.iter().any(|(n, _)| *n == p.name) {
                     let (v, own) = reads_unlaid(|| self.uniform(rt, p, env));
                     read |= own;
-                    all.insert(p.name.clone(), v?);
-                    moves.extend(
-                        p.transition
-                            .map(|t| (p.name.clone(), self.curve(rt, t, env))),
-                    );
+                    put(&mut all, &p.name, v?);
+                    if let Some(t) = p.transition {
+                        put(&mut moves, &p.name, self.curve(rt, t, env));
+                    }
                 }
                 if read {
                     unlaid.push(p.name.clone());
@@ -2427,9 +2431,8 @@ impl Ctx {
             }
         }
         boot.uniforms.replace(unlaid);
-        moves.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(PropOut {
-            value: PropValue::Uniforms(all.into_iter().collect()),
+            value: PropValue::Uniforms(all),
             source: 0,
             transition: match moves.is_empty() {
                 true => Transition::Default,
