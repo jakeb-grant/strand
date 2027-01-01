@@ -254,9 +254,17 @@ impl Flattener<'_> {
             frame.x0.round() + frame.width().round(),
             frame.y0.round() + frame.height().round(),
         );
-        let pointer = self.pass_pointer(round);
         let on = self.xform.transform_rect_bbox(round);
         let (x, y) = (on.x0.round() as i32, on.y0.round() as i32);
+        // In the box the texture is of, as `uv` is: a node scaled or
+        // turned has its children drawn so already.
+        let pointer = match (self.pass_pointer(round), self.pointer) {
+            ([px, py], Some(p)) if px >= 0.0 && py >= 0.0 => {
+                let s = self.scale.as_f32();
+                [p.x * s - x as f32, p.y * s - y as f32]
+            }
+            (none, _) => none,
+        };
         let (w, h) = (on.width().round() as u32, on.height().round() as u32);
         let region = Rect { x, y, w, h };
         if region.intersect(self.surface).is_none_or(|r| r.is_empty()) {
@@ -295,12 +303,11 @@ impl Flattener<'_> {
             return;
         };
         let got = self.extras.shaders.usable(&want).cloned();
-        // A GPU frame draws it from the want (`backdrop_pass`).
-        let drawn = match (&got, self.gpu_frame) {
-            (_, true) => Some(want.key),
-            (Some((key, _)), false) => Some(*key),
-            _ => None,
-        };
+        // A GPU frame draws it from the want (`backdrop_pass`), unless a
+        // group the CPU draws holds it: then from the pixels that came back.
+        let back = got.as_ref().map(|(key, _)| *key);
+        let drawn =
+            (self.gpu_frame || back.is_some()).then(|| (self.gpu_frame.then_some(want.key), back));
         if let Some((_, pixmap)) = got
             && let Item::PushLayer(l) = &self.out.items[i].item
         {
@@ -316,7 +323,8 @@ impl Flattener<'_> {
             let mut h = DefaultHasher::new();
             (rec.sig, key).hash(&mut h);
             rec.sig = h.finish();
-            rec.bounds = rec.bounds.union(region);
+            // What sticks out of the box goes with the pass's pixels.
+            rec.bounds = rec.bounds.union(region).union(self.out.items[i].bounds);
             rec.drop_geometry();
         }
         self.out.passes.push(want);

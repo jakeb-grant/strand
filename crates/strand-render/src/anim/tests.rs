@@ -118,10 +118,9 @@ fn presets_expand() {
 }
 
 /// (M4) A `shader` node's uniforms spring channel by channel between
-/// values of one shape, each along its own curve, and snap when names or
-/// kinds change.
+/// values, each along its own curve, one a value lacks being zero in it.
 #[test]
-fn shader_uniforms_spring_between_values_of_one_shape() {
+fn shader_uniforms_spring_between_values() {
     use super::motion::PropMotion;
     use std::time::Duration;
     let b = Extents::default();
@@ -143,7 +142,8 @@ fn shader_uniforms_spring_between_values_of_one_shape() {
         "u_tint" => Curve::Instant,
         _ => Curve::Spring(strand_scene::motion::SPATIAL),
     };
-    assert!(m.send_uniforms(&et, curve, true));
+    let sent = |_: &str, _: &[f32]| true;
+    assert!(m.send_uniforms(&et, curve, sent, (Some(t0), t0)));
     let mid = decode(
         Prop::Uniforms,
         &m.value(t0 + Duration::from_millis(60), true, START_LEAD),
@@ -164,7 +164,8 @@ fn shader_uniforms_spring_between_values_of_one_shape() {
     let on = u(10.0, Color::BLACK, PropValue::Angle(90.0));
     let on = encode(Prop::Uniforms, Some(&on), Color::WHITE, b).unwrap();
     let mut was = m.clone();
-    assert!(m.send_uniforms(&on, curve, true));
+    let at = t0 + Duration::from_millis(60);
+    assert!(m.send_uniforms(&on, curve, sent, (Some(at), at)));
     let at = t0 + Duration::from_millis(90);
     let [a, b2] =
         [&mut was, &mut m].map(|m| decode(Prop::Uniforms, &m.value(at, true, START_LEAD)));
@@ -174,13 +175,28 @@ fn shader_uniforms_spring_between_values_of_one_shape() {
     assert_eq!((&a[0], &a[2]), (&b2[0], &b2[2]));
     assert_eq!(b2[1].1, PropValue::Color(Color::BLACK));
     assert!(m.settled(t0 + Duration::from_secs(5)));
-    // Another name, or a value that cannot spring: it snaps.
-    let renamed = PropValue::Uniforms(vec![("u_other".into(), PropValue::Number(1.0))]);
-    let er = encode(Prop::Uniforms, Some(&renamed), Color::WHITE, b).unwrap();
-    assert!(!m.send_uniforms(&er, curve, true));
-    let timed = PropValue::Uniforms(vec![(
-        "u_d".into(),
-        PropValue::Duration(Duration::from_secs(1)),
-    )]);
-    assert_eq!(encode(Prop::Uniforms, Some(&timed), Color::WHITE, b), None);
+    // One it lacked comes from zero, one that goes ends there, and a `0`
+    // is of the kind the other side has.
+    let end = t0 + Duration::from_secs(5);
+    let next = PropValue::Uniforms(vec![
+        ("u_d".into(), PropValue::Duration(Duration::from_secs(1))),
+        ("u_speed".into(), PropValue::Number(0.0)),
+        ("u_turn".into(), PropValue::Number(0.0)),
+    ]);
+    let next = encode(Prop::Uniforms, Some(&next), Color::WHITE, b).unwrap();
+    assert!(m.send_uniforms(&next, curve, sent, (Some(end), end)));
+    let mid = m.value(end + Duration::from_millis(60), true, START_LEAD);
+    let PropValue::Uniforms(u) = decode(Prop::Uniforms, &mid) else {
+        panic!("uniforms");
+    };
+    let [(_, d), (_, speed), (_, tint), (_, turn)] = &u[..] else {
+        panic!("{u:?}");
+    };
+    assert!(matches!(d, PropValue::Duration(d) if (0.1..0.9).contains(&d.as_secs_f32())));
+    assert!(matches!(speed, PropValue::Number(v) if (1.0..9.0).contains(v)));
+    assert_eq!(*tint, PropValue::Color(Color::TRANSPARENT), "at once");
+    assert!(matches!(turn, PropValue::Angle(v) if (9.0..81.0).contains(v)));
+    // A value that cannot spring: it snaps.
+    let on = PropValue::Uniforms(vec![("u_on".into(), PropValue::Bool(true))]);
+    assert_eq!(encode(Prop::Uniforms, Some(&on), Color::WHITE, b), None);
 }

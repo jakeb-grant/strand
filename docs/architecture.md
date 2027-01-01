@@ -1396,8 +1396,8 @@ is being saved, so the idle-wakeup windows hold.
     one too, due at its next turn (decisions.md caret).
   - **Shader uniforms.** `u_*` props travel as one `Prop::Uniforms`,
     each entry springing as its type would, along its own `~`
-    (`Transition::Uniforms`, by name; uniform-moves), and a pose's are
-    laid over the node's own; the checked WGSL is
+    (`Transition::Uniforms`, by name; uniform-moves), one a value lacks
+    being zero in it, and a pose's are laid over the node's own; the checked WGSL is
     `Prop::Shader` (`PropValue::Shader(Arc<ShaderCode>)`), set by the
     compiler.
   - **Canvas.** `Prop::Draw` holds `PropValue::DrawList(Arc<[DrawOp]>)`,
@@ -3086,10 +3086,14 @@ they are laid out as a `stack`'s, drawn into a texture of the node's box,
 and the file reads that as `strand_input`. On a promoted surface this is
 one `Op::Backdrop` over what the children draw, in the GPU frame, so one
 may hold another; on any other the children are rasterised as a group and
-sent as the pass's input. Such a surface is promoted at its first large
-frame, moving or not (`holds_shaded`). Until the pass's pixels are there,
-and where there is no device, the children are drawn as they are. Input
-goes by the layout, not by where the shader draws.
+sent as the pass's input. Such a surface is promoted at its first frame,
+whatever its size and moving or not (`holds_shaded`), unless the GPU
+failed a frame of it. Its first frame waits up to 60 ms for the pass
+(a lock's, 8 ms);
+until the pass's pixels are there, and where there is no device, the
+children are drawn as they are. A nested surface (a `popup`) does not
+count as a child. Input goes by the layout, not by where the shader
+draws.
 
 **CPU fallback** (no device yet, none, lost, or a build without `gpu`):
 bundled effects use CPU versions (bloom → glow, glass → blur and tint,

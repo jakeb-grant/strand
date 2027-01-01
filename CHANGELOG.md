@@ -4,6 +4,35 @@ Newest first. A change that can stop a config from working as it did on
 the release before is listed under **Changed, and may need an edit**.
 The language may still change before 1.0.
 
+## Unreleased
+
+### Added
+
+- A `shader` can hold elements and draw them: they are the texture its
+  file reads as `strand_input`, so it can bend, tear, burn or recolour
+  part of a shell. Without a usable GPU they show as they are. The guide
+  has a whole shader file (level 5, section 6).
+- A shader's `u_…` props can be set in `enter` and `exit`, so an element
+  can burn away as it leaves.
+- `strand check` refuses a shader file with more than 11 uniforms, which
+  no frame could be drawn with.
+
+### Changed
+
+- Each `u_…` prop moves by its own `~`. Before, a `~` on one did nothing:
+  all of a shader's moved together on the default spring, and a change to
+  one restarted the others.
+
+### Fixed
+
+- Of two `when` blocks on a shader that hold at once, both count. Only
+  the last one's `u_…` props did.
+- A `u_…` prop that reads `t` no longer runs again from 0 when another
+  prop of its shader changes.
+- `thumbnail screen` shows the screen on compositors that give its pixels
+  red first, such as sway 1.12 on some GPUs. It stayed blank.
+- A `thumbnail screen` drawn larger than 1280×720 is sharp as it appears.
+
 ## 0.2.2 (2026-12-31)
 
 Fixes colours that flashed or ran ahead during a theme switch, and an

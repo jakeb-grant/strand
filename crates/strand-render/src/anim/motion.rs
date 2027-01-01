@@ -1,6 +1,7 @@
 //! One prop's motion: its value encoded as channels a spring moves, and
 //! the spring itself.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -97,12 +98,23 @@ fn same_paint(a: &DrawOp, b: &DrawOp) -> bool {
 
 /// (M4) A `shader` node's `uniforms:` as channels: each entry's numbers
 /// in order (a colour's four channels, a list's items), with the
-/// entries' names and kinds as its shape. Springing between two values
-/// of the same shape moves every channel; another shape snaps.
+/// entries' names and kinds as its shape, sorted by name.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Uniforms {
     shape: Vec<(String, Kind)>,
     values: Vec<f32>,
+}
+
+/// Each uniform of `shape` with the channels it has in `all`.
+fn each<'a, T>(
+    shape: &'a [(String, Kind)],
+    mut all: &'a [T],
+) -> impl Iterator<Item = (&'a str, &'a Kind, &'a [T])> {
+    shape.iter().map(move |(name, kind)| {
+        let (own, rest) = all.split_at(kind.channels().min(all.len()));
+        all = rest;
+        (name.as_str(), kind, own)
+    })
 }
 
 /// What a uniform's channels decode to.
@@ -112,6 +124,7 @@ pub(super) enum Kind {
     Px,
     Percent,
     Angle,
+    Seconds,
     Color,
     List(Vec<Kind>),
 }
@@ -119,7 +132,7 @@ pub(super) enum Kind {
 impl Kind {
     fn channels(&self) -> usize {
         match self {
-            Kind::Number | Kind::Px | Kind::Percent | Kind::Angle => 1,
+            Kind::Number | Kind::Px | Kind::Percent | Kind::Angle | Kind::Seconds => 1,
             Kind::Color => 4,
             Kind::List(items) => items.iter().map(Kind::channels).sum(),
         }
@@ -127,7 +140,7 @@ impl Kind {
 }
 
 /// `v`'s kind, its channels added to `out`; `None` for a value that
-/// cannot spring (a duration, a bool: it snaps).
+/// cannot spring (a bool: it snaps).
 fn kind_of(v: &PropValue, out: &mut Vec<f32>) -> Option<Kind> {
     let finite = |n: f32| n.is_finite().then_some(n);
     Some(match v {
@@ -146,6 +159,10 @@ fn kind_of(v: &PropValue, out: &mut Vec<f32>) -> Option<Kind> {
         PropValue::Angle(n) => {
             out.push(finite(*n)?);
             Kind::Angle
+        }
+        PropValue::Duration(d) => {
+            out.push(d.as_secs_f32());
+            Kind::Seconds
         }
         PropValue::Color(c) | PropValue::Paint(Paint::Solid(c)) => {
             out.extend(color_channels(*c));
@@ -169,6 +186,9 @@ fn of_kind(k: &Kind, it: &mut impl Iterator<Item = f32>) -> PropValue {
         Kind::Px => PropValue::Length(Length::Px(next())),
         Kind::Percent => PropValue::Length(Length::Percent(next())),
         Kind::Angle => PropValue::Angle(next()),
+        Kind::Seconds => {
+            PropValue::Duration(Duration::try_from_secs_f32(next()).unwrap_or_default())
+        }
         Kind::Color => {
             let c = [next(), next(), next(), next()];
             PropValue::Color(channels_color(c))
@@ -185,6 +205,11 @@ impl Uniforms {
             .map(|(n, v)| Some((n.clone(), kind_of(v, &mut values)?)))
             .collect::<Option<_>>()?;
         Some(Uniforms { shape, values })
+    }
+
+    /// The channels of uniform `name`, if it is set.
+    pub(super) fn of_name(&self, name: &str) -> Option<&[f32]> {
+        each(&self.shape, &self.values).find_map(|(n, _, v)| (n == name).then_some(v))
     }
 
     /// `self` moved `u` of the way to `to`, if they are of one shape.
@@ -209,6 +234,45 @@ impl Uniforms {
                 .collect(),
         )
     }
+}
+
+/// (uniform-moves) The uniforms of `shape` (moving as `m`) and of `to`,
+/// by name: their motions, kinds and where each goes. One that one side
+/// lacks is zero there, a plain `0` is one of the other side's kind, and
+/// one whose kind is another altogether is at its new value at once.
+fn join(
+    shape: &[(String, Kind)],
+    m: &[Motion<1>],
+    to: &Uniforms,
+    rest: impl Fn(f32) -> Motion<1>,
+) -> (Vec<Motion<1>>, Vec<(String, Kind)>, Vec<f32>) {
+    let was: BTreeMap<_, _> = each(shape, m).map(|(n, k, m)| (n, (k, m))).collect();
+    let next: BTreeMap<_, _> = each(&to.shape, &to.values)
+        .map(|(n, k, v)| (n, (k, v)))
+        .collect();
+    let names: BTreeSet<&str> = was.keys().chain(next.keys()).copied().collect();
+    let (mut motions, mut kinds, mut values) = (Vec::new(), Vec::new(), Vec::new());
+    for name in names {
+        let (kind, from, to) = match (was.get(name), next.get(name)) {
+            (Some((k, m)), None) => (*k, m.to_vec(), vec![0.0; m.len()]),
+            (None, Some((k, v))) => (*k, vec![rest(0.0); v.len()], v.to_vec()),
+            (Some((a, m)), Some((b, v))) => {
+                let same = m.len() == v.len();
+                if same && a != b && v.iter().all(|v| *v == 0.0) {
+                    (*a, m.to_vec(), v.to_vec())
+                } else if same && (a == b || m.iter().all(|m| m.target() == [0.0])) {
+                    (*b, m.to_vec(), v.to_vec())
+                } else {
+                    (*b, v.iter().map(|v| rest(*v)).collect(), v.to_vec())
+                }
+            }
+            (None, None) => continue,
+        };
+        kinds.push((name.to_string(), kind.clone()));
+        motions.extend(from);
+        values.extend(to);
+    }
+    (motions, kinds, values)
 }
 
 #[derive(Clone, Debug)]
@@ -361,6 +425,8 @@ pub(super) fn encode(p: Prop, v: Option<&PropValue>, inh: Color, b: Extents) -> 
             let c = color_channels(solid(&PropValue::Paint(paint.clone()))?);
             Enc::Five([width.is_finite().then_some(*width)?, c[0], c[1], c[2], c[3]])
         }
+        // None set: each reads zero.
+        (Prop::Uniforms, None) => Enc::Uniforms(Uniforms::of(&[])?),
         (Prop::Uniforms, Some(PropValue::Uniforms(entries))) => {
             Enc::Uniforms(Uniforms::of(entries)?)
         }
@@ -656,41 +722,64 @@ impl PropMotion {
         true
     }
 
-    /// (uniform-moves) Sends each uniform `e` moves along its own curve;
-    /// one it leaves where it was going keeps on its way. Else as
-    /// [`PropMotion::retarget`].
+    /// (uniform-moves) Sends each uniform to what `e` gives it, along its
+    /// own curve; one going there already keeps on its way. One `e` or
+    /// this does not set is zero there, as the file reads it. `set`:
+    /// whether logic, or a pose, sent the named one to these channels;
+    /// else its target moved by itself (it reads `t`, or a theme colour),
+    /// and one at rest is there with it, as any prop at rest is.
     pub(super) fn send_uniforms(
         &mut self,
         e: &Enc,
         curve: impl Fn(&str) -> Curve,
-        set: bool,
+        set: impl Fn(&str, &[f32]) -> bool,
+        (last, at): (Option<Duration>, Duration),
     ) -> bool {
-        let (PropMotion::Uniforms { shape, m }, Enc::Uniforms(u)) = (self, e) else {
+        let (PropMotion::Uniforms { shape, m }, Enc::Uniforms(to)) = (self, e) else {
             return false;
         };
-        if *shape != u.shape || m.len() != u.values.len() {
-            return false;
-        }
-        let mut first = 0;
-        for (name, kind) in shape.iter() {
-            let channels = first..first + kind.channels();
-            first = channels.end;
-            let (Some(m), Some(to)) = (m.get_mut(channels.clone()), u.values.get(channels)) else {
-                return false;
+        let rest = |v: f32| Motion::rest([v], eps(Prop::Uniforms)).sampled_at(last);
+        let joined;
+        let to = if *shape == to.shape {
+            to
+        } else {
+            let (from, kinds, next) = join(shape, m, to, rest);
+            (*shape, *m) = (kinds.clone(), from);
+            joined = Uniforms {
+                shape: kinds,
+                values: next,
             };
+            &joined
+        };
+        let mut motions = m.as_mut_slice();
+        for (name, _, to) in each(&to.shape, &to.values) {
+            let (m, others) = motions.split_at_mut(to.len().min(motions.len()));
+            motions = others;
             if m.iter().zip(to).all(|(m, v)| m.target() == [*v]) {
                 continue;
             }
-            let curve = curve(name);
+            let (set, still) = (set(name, to), m.iter().all(|m| m.is_settled(at)));
             for (m, v) in m.iter_mut().zip(to) {
                 if set {
-                    m.retarget([*v], curve);
+                    m.retarget([*v], curve(name));
+                } else if still {
+                    *m = rest(*v);
                 } else {
-                    m.steer([*v], curve);
+                    m.steer([*v], curve(name));
                 }
             }
         }
         true
+    }
+
+    /// (uniform-moves) Whether the uniforms `names` are at rest.
+    pub(super) fn uniforms_settled(&self, at: Duration, names: &[String]) -> bool {
+        let PropMotion::Uniforms { shape, m } = self else {
+            return true;
+        };
+        each(shape, m)
+            .filter(|(n, ..)| names.iter().any(|name| name == n))
+            .all(|(.., m)| m.iter().all(|m| m.is_settled(at)))
     }
 
     /// The value at `at`: sampled in a painted frame (`commit`, a change

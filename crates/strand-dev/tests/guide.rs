@@ -116,6 +116,24 @@ fn every_guide_block_checks() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Level 5's shader file, and the element it is for, check.
+#[test]
+fn the_guides_shader_file_checks() {
+    let page = std::fs::read_to_string(guide::root().join("docs/guide/level-5.md")).unwrap();
+    let fences = guide::fences(&page);
+    let wgsl = fences.iter().find(|f| f.1 == "wgsl").expect("the file");
+    let dir = scratch("shader");
+    std::fs::write(dir.join("burn.wgsl"), &wgsl.2).unwrap();
+    std::fs::write(
+        dir.join("toast.strand"),
+        "panel Toast {\n  shader \"burn.wgsl\" {\n    u_burn: 0 ~ 900ms\n    exit { u_burn: 1 }\n    \
+         row { text \"hello\" }\n  }\n}\n",
+    )
+    .unwrap();
+    check(&dir, "level-5.md's shader file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_new_template_checks() {
     let template = guide::root().join("docs/guide/template/bar.strand");

@@ -36,6 +36,7 @@ use crate::hir::{self, ExprKind, Node};
 use crate::source::FileId;
 use crate::syntax::Span;
 use crate::ty::{Prim, Ty};
+use strand_scene::NodeKind;
 
 /// The checked shaders of a program, by path as written.
 pub type Shaders = BTreeMap<String, Arc<ShaderCode>>;
@@ -348,6 +349,22 @@ fn node(file: FileId, e: &hir::Element, at: Span, code: &ShaderCode, diags: &mut
             );
         }
     }
+    // (shader-children) What it holds is drawn by the file alone.
+    if let Some(held) = held(&e.children)
+        && !code.wgsl.contains("strand_input")
+    {
+        diags.push(
+            Diagnostic::warning(
+                "check::shader_children",
+                format!("`{}` never draws what this shader holds", code.path),
+            )
+            .with_label_in(file, held, "not shown")
+            .with_help(
+                "the file reads it as `strand_input`: \
+                 `textureSample(strand_input, strand_sampler, v.uv)`",
+            ),
+        );
+    }
     for u in &code.uniforms {
         if !props.iter().any(|p| p.name == u.name) {
             diags.push(
@@ -363,6 +380,22 @@ fn node(file: FileId, e: &hir::Element, at: Span, code: &ShaderCode, diags: &mut
             );
         }
     }
+}
+
+/// The first of `ns` a shader would draw: a popup or a tooltip is a
+/// surface of its own.
+fn held(ns: &[Node]) -> Option<Span> {
+    ns.iter().find_map(|n| match n {
+        Node::Element(e) => {
+            let apart = matches!(&e.kind, hir::ElementKind::Builtin(k)
+                if k == "tooltip" || NodeKind::from_name(k).is_some_and(NodeKind::is_surface));
+            (!apart).then_some(e.span)
+        }
+        Node::If(i) => held(&i.then).or_else(|| held(&i.else_)),
+        Node::For(l) => held(&l.body),
+        Node::Match(m) => m.arms.iter().find_map(|(_, arm)| held(arm)),
+        _ => None,
+    })
 }
 
 fn list(names: &[&str]) -> String {
@@ -617,8 +650,22 @@ fn reflect(path: &str, wgsl: &str) -> Result<Vec<(String, UniformType, u32)>, Pr
             }
         }
     }
+    if uniforms.len() > MAX_UNIFORMS {
+        return Err(bad(
+            format!(
+                "{path}: {} uniforms, and a file may declare {MAX_UNIFORMS}",
+                uniforms.len()
+            ),
+            Some("put several numbers in one `vec4<f32>`, set with four comma values".into()),
+        ));
+    }
     Ok(uniforms)
 }
+
+/// The most uniforms a file may declare: Strand asks a GPU for the 12
+/// uniform buffers a stage every one has, and takes one itself.
+#[cfg(feature = "shaders")]
+const MAX_UNIFORMS: usize = 11;
 
 #[cfg(test)]
 mod tests {
@@ -804,11 +851,38 @@ fn main(v: StrandVertex) -> @location(0) vec4<f32> {
         assert_eq!(d[0].code, "check::type_mismatch");
     }
 
+    /// (shader-children) A file that never reads what its shader holds
+    /// shows none of it, which is said. A popup is a surface of its own.
+    #[cfg(feature = "shaders")]
+    #[test]
+    fn a_file_that_ignores_what_its_shader_holds_is_told() {
+        let set = "u_speed: 1; u_tint: #fff; u_dir: 1, 0";
+        let reads = AURORA.replace("return ", "return textureLoad(strand_input, vec2(0), 0) + ");
+        for (held, file, told) in [
+            ("text \"in it\"", AURORA, true),
+            ("if true { text \"in it\" }", AURORA, true),
+            ("text \"in it\"", &reads, false),
+            ("popup { text \"apart\" }", AURORA, false),
+        ] {
+            let (d, _) = run(&bar(&format!("{set}\n{held}")), &[("aurora.wgsl", file)]);
+            let want = told.then_some("check::shader_children");
+            let got: Vec<_> = d.iter().map(|d| d.code).collect();
+            assert_eq!(got, Vec::from_iter(want), "{held}");
+        }
+    }
+
     /// WGSL errors point into the file, the prelude's lines subtracted.
     #[cfg(feature = "shaders")]
     #[test]
     fn broken_files_are_errors_with_their_own_lines() {
+        let twelve: String = (0..12)
+            .map(|i| format!("@group(1) @binding({i}) var<uniform> u_{i}: f32;\n"))
+            .collect();
+        let twelve = format!(
+            "{twelve}@fragment fn main() -> @location(0) vec4<f32> {{ return vec4<f32>(); }}\n"
+        );
         let cases = [
+            (twelve.as_str(), "12 uniforms, and a file may declare 11"),
             (
                 "@fragment\nfn main(v: StrandVertex) -> @location(0) vec4<f32> {\n    return vec4<f32>(nope);\n}\n",
                 "aurora.wgsl:3:",

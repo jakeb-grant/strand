@@ -849,6 +849,12 @@ impl<'a> TokenScope<'a> {
         self.eval_in(e, 0, None, &Budget::new())
     }
 
+    /// True if `v` reads time here, itself or through a token
+    /// ([`PropValue::reads_time_with`]).
+    pub fn reads_time(&self, v: &PropValue) -> bool {
+        v.reads_time_with(&|path| self.levels.iter().any(|t| t.time_reads(path)))
+    }
+
     /// The concrete curve for a prop set with `t`: `Default` takes the
     /// prop class's `$motion.spatial` / `$motion.effects` token, `Token`
     /// takes the named token. Props that cannot interpolate

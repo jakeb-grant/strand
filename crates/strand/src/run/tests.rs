@@ -727,7 +727,7 @@ fn a_shader_node_pane_says_why_it_draws_nothing() {
     };
     assert_eq!(
         pane(&shader)["why"],
-        "draws nothing: no GPU (no Vulkan adapter); the CPU draws everything else"
+        "its file does not run: no GPU (no Vulkan adapter); the CPU draws everything else"
     );
     assert_eq!(pane(&boxed).get("why"), None);
     // The GPU starting, then up (main's status reaches logic on its own
@@ -746,7 +746,7 @@ fn a_shader_node_pane_says_why_it_draws_nothing() {
     };
     until(
         strand_scene::GpuStatus::Starting,
-        Some("draws nothing yet: the GPU is starting"),
+        Some("its file does not run yet: the GPU is starting"),
     );
     until(
         strand_scene::GpuStatus::Up(strand_scene::AdapterInfo {

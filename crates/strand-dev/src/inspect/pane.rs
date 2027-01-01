@@ -149,12 +149,12 @@ mod tests {
             "node": {"id": "5.0", "kind": "shader", "identity": {}},
             "files": {},
             "layout": [],
-            "why": "draws nothing: no GPU (no Vulkan adapter); the CPU draws everything else",
+            "why": "its file does not run: no GPU (no Vulkan adapter); the CPU draws everything else",
         });
         let p = pane(&answer);
         assert!(
             p.contains(
-                "shader 5.0  (no source)\n  why       draws nothing: no GPU (no Vulkan adapter)"
+                "shader 5.0  (no source)\n  why       its file does not run: no GPU (no Vulkan adapter)"
             ),
             "{p}"
         );

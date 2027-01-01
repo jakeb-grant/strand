@@ -1231,7 +1231,7 @@ proof  = "read"
 [[claim]]
 page   = "site/help/troubleshooting.md"
 text   = "device, everything still draws on the CPU, but a `shader` node draws"
-source = ['crates/strand/src/run/request/inspect.rs ""draws nothing: no GPU ({reason}); the CPU draws everything else""']
+source = ['crates/strand/src/run/request/inspect.rs ""its file does not run: no GPU ({reason}); the CPU draws everything else""']
 proof  = "crates/strand-dev/src/inspect/pane.rs::tests::a_shader_that_draws_nothing_says_why"
 
 [[claim]]

@@ -201,7 +201,7 @@ fn a_uniform_the_file_lacks_holds_the_module_back() {
         std::fs::write(&bar, BAR.replace(right, wrong)).unwrap();
         let out = l.changed([(bar.clone(), true)]);
         assert!(out.build.is_none(), "{wrong}");
-        assert_eq!(out.held, [bar.clone()]);
+        assert_eq!(out.held, std::slice::from_ref(&bar));
         let e = out
             .diagnostics
             .iter()
@@ -389,7 +389,8 @@ fn a_shader_holds_children() {
     let d = dir("children");
     let bar = BAR.replace("when hot", "text \"in it\"\n    when hot");
     write(&d, "bar.strand", &bar);
-    write(&d, "aurora.wgsl", AURORA);
+    let reads = "return 0.0 * textureLoad(strand_input, vec2<i32>(0), 0) + ";
+    write(&d, "aurora.wgsl", &AURORA.replace("return ", reads));
     let out = Loader::new(&d, Schema::builtin().clone(), None).boot();
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     let build = out.build.expect("the config compiles");

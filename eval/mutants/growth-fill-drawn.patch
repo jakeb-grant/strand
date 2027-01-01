@@ -1,8 +1,8 @@
 --- a/crates/strand-render/src/renderer/layout_pass.rs
 +++ b/crates/strand-render/src/renderer/layout_pass.rs
-@@ -1004,7 +1004,7 @@
+@@ -1157,7 +1157,7 @@ fn step_layout(
                  let fill = !scrolls
-                     && !crate::layout::is_leaf(cn.kind)
+                     && !crate::layout::is_leaf(cn)
                      && !own_size(cn, axis)
 -                    && (((outer - inner).abs() < 0.5 && was_fill) || stepped);
 +                    && (((outer - inner).abs() < 0.5 && (was_fill || true)) || stepped);

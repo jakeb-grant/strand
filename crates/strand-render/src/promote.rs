@@ -18,7 +18,9 @@
 //!   frame with nothing moving) is not an animation; nor is the frame on
 //!   which a surface's last spring comes to rest, which still diffs large
 //!   against the one before (the whole node is damaged) with nothing
-//!   after it (m4-audit).
+//!   after it (m4-audit). (shader-children) One with a `shader` over what
+//!   it holds is promoted at its first frame, which the renderer feeds as
+//!   a large one of an animation.
 //! - It stays there for the rest of its life (decisions.md gpu-stay, the
 //!   owner's "if something gets elevated to GPU you just make it stay
 //!   there"): nothing here takes it back, and a promoted surface that

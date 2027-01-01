@@ -54,8 +54,8 @@ enum SourceValue {
     Chunk(ChunkId, Ty),
     Pose(Vec<Prop>),
     Tokens(Vec<TokenDef>),
-    /// A `shader` node's `u_*` props, as one `Prop::Uniforms` (a `when`
-    /// block's on top of the base ones).
+    /// A `shader` node's `u_*` props, the base ones or a `when` block's:
+    /// every source that holds gives its part of the one `Prop::Uniforms`.
     Uniforms(Vec<Prop>),
     /// A `shader` node's checked file (`Prop::Shader`).
     Shader(Arc<strand_scene::shader::ShaderCode>),
@@ -2316,10 +2316,8 @@ impl Ctx {
     }
 
     /// A `shader` node's `Prop::Shader` (its checked file, by the path it
-    /// names) and `Prop::Uniforms` (its `u_*` props: the base ones, and
-    /// each `when` block's over them, so a block that sets one uniform
-    /// keeps the others). They are one value in the scene, so they move
-    /// together, by the first `~` among them (shader-children).
+    /// names) and `Prop::Uniforms` (its `u_*` props: one value in the
+    /// scene, each resolved and moving by itself, `pick_uniforms`).
     fn shader_sources(
         self: &Rc<Self>,
         rt: &Runtime,
@@ -2327,39 +2325,19 @@ impl Ctx {
         env: &Rc<Env>,
         push: &mut dyn FnMut(SceneProp, Source),
     ) {
-        let base: Vec<Prop> = e.props.iter().filter(is_uniform).cloned().collect();
-        let mut whens: Vec<(ChunkId, Vec<Prop>)> = Vec::new();
-        for c in e.children.iter() {
-            if let Node::When { cond, props, .. } = c {
-                let own: Vec<&Prop> = props.iter().filter(is_uniform).collect();
-                if own.is_empty() {
-                    continue;
-                }
-                let mut merged: Vec<Prop> = base
-                    .iter()
-                    .filter(|b| !own.iter().any(|o| o.name == b.name))
-                    .cloned()
-                    .collect();
-                merged.extend(own.into_iter().cloned());
-                whens.push((*cond, merged));
-            }
-        }
-        if !base.is_empty() || !whens.is_empty() {
-            push(
-                SceneProp::Uniforms,
-                Source {
-                    cond: None,
-                    transition: None,
-                    value: SourceValue::Uniforms(base),
-                },
-            );
-            for (cond, props) in whens {
+        let whens = e.children.iter().filter_map(|c| match c {
+            Node::When { cond, props, .. } => Some((Some(*cond), props)),
+            _ => None,
+        });
+        for (cond, props) in std::iter::once((None, &e.props)).chain(whens) {
+            let own: Vec<Prop> = props.iter().filter(is_uniform).cloned().collect();
+            if !own.is_empty() {
                 push(
                     SceneProp::Uniforms,
                     Source {
-                        cond: Some(cond),
+                        cond,
                         transition: None,
-                        value: SourceValue::Uniforms(props),
+                        value: SourceValue::Uniforms(own),
                     },
                 );
             }
@@ -2393,19 +2371,82 @@ impl Ctx {
     ) -> Result<Vec<(String, PropValue)>, Error> {
         let mut entries = Vec::new();
         for p in props {
-            let v = self.eval(rt, p.value, env)?;
-            let v = match convert::prop_value(&self.vm.prog.types, &p.ty, &v) {
-                // A length reaches the GPU × the surface's scale (the
-                // shader ABI): render must know it is one.
-                PropValue::Number(n) if p.ty == Ty::LENGTH => {
-                    PropValue::Length(strand_scene::Length::Px(n))
-                }
-                v => v,
-            };
-            entries.push((p.name.clone(), v));
+            entries.push((p.name.clone(), self.uniform(rt, p, env)?));
         }
         entries.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(entries)
+    }
+
+    /// The value of a shader's `u_…` prop `p`.
+    fn uniform(self: &Rc<Self>, rt: &Runtime, p: &Prop, env: &Rc<Env>) -> Result<PropValue, Error> {
+        let v = self.eval(rt, p.value, env)?;
+        Ok(match convert::prop_value(&self.vm.prog.types, &p.ty, &v) {
+            // A length reaches the GPU × the surface's scale (the
+            // shader ABI): render must know it is one.
+            PropValue::Number(n) if p.ty == Ty::LENGTH => {
+                PropValue::Length(strand_scene::Length::Px(n))
+            }
+            v => v,
+        })
+    }
+
+    /// (uniform-moves) A shader's `u_…` props, each as any prop is: from
+    /// the last of `sources` that `holds` and sets it, with that one's
+    /// `~`. Names in `boot` those that read a place or size not laid out yet.
+    fn pick_uniforms(
+        self: &Rc<Self>,
+        rt: &Runtime,
+        sources: &[Source],
+        env: &Rc<Env>,
+        holds: impl Fn(&Runtime, usize, ChunkId) -> Result<bool, Error>,
+        boot: &super::emit::BootRead,
+    ) -> Result<PropOut, Error> {
+        use crate::vm::builtins::{reads_boot_box, reads_unlaid};
+        let mut all = std::collections::BTreeMap::new();
+        let (mut moves, mut unlaid) = (Vec::new(), Vec::new());
+        for (i, s) in sources.iter().enumerate().rev() {
+            let SourceValue::Uniforms(props) = &s.value else {
+                continue;
+            };
+            let (on, read) = reads_boot_box(|| s.cond.map_or(Ok(true), |c| holds(rt, i, c)));
+            let on = on?;
+            for p in props {
+                let mut read = read;
+                if on && !all.contains_key(&p.name) {
+                    let (v, own) = reads_unlaid(|| self.uniform(rt, p, env));
+                    read |= own;
+                    all.insert(p.name.clone(), v?);
+                    moves.extend(
+                        p.transition
+                            .map(|t| (p.name.clone(), self.curve(rt, t, env))),
+                    );
+                }
+                if read {
+                    unlaid.push(p.name.clone());
+                }
+            }
+        }
+        boot.uniforms.replace(unlaid);
+        moves.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(PropOut {
+            value: PropValue::Uniforms(all.into_iter().collect()),
+            source: 0,
+            transition: match moves.is_empty() {
+                true => Transition::Default,
+                false => Transition::Uniforms(moves),
+            },
+            node: None,
+        })
+    }
+
+    /// The transition a `~` gives, read with the value it goes with, so
+    /// one that depends on state (`~ (open ? 160ms : 1s)`) gives the
+    /// change that switched it its new one. One that fails to evaluate is
+    /// the default.
+    fn curve(self: &Rc<Self>, rt: &Runtime, t: ChunkId, env: &Rc<Env>) -> Transition {
+        self.eval(rt, t, env)
+            .map(|v| convert::transition(&self.vm.prog.types, &v))
+            .unwrap_or_default()
     }
 
     fn source_value(
@@ -2559,31 +2600,40 @@ impl Ctx {
                 }
             });
         }
+        let boot: Rc<super::emit::BootRead> = Rc::default();
+        let boot_in = boot.clone();
         let pick = move |rt: &Runtime| -> Result<PropOut, strand_core::Error> {
-            for (i, s) in srcs.iter().enumerate().rev() {
-                if let Some(c) = s.cond {
-                    let (v, query) = crate::vm::builtins::layout_query(0.0, || ctx.eval(rt, c, &e));
-                    let mut on = v?.truthy();
-                    let was = held.borrow().get(i).copied().unwrap_or(false);
-                    if !on && query.read && was {
-                        for bias in [-QUERY_HYSTERESIS, QUERY_HYSTERESIS] {
-                            let (v, _) =
-                                crate::vm::builtins::layout_query(bias, || ctx.eval(rt, c, &e));
-                            if v?.truthy() {
-                                on = true;
-                                break;
-                            }
+            // Whether the condition `c` of source `i` holds.
+            let holds = |rt: &Runtime, i: usize, c: ChunkId| -> Result<bool, strand_core::Error> {
+                let (v, query) = crate::vm::builtins::layout_query(0.0, || ctx.eval(rt, c, &e));
+                let mut on = v?.truthy();
+                let was = held.borrow().get(i).copied().unwrap_or(false);
+                if !on && query.read && was {
+                    for bias in [-QUERY_HYSTERESIS, QUERY_HYSTERESIS] {
+                        let (v, _) =
+                            crate::vm::builtins::layout_query(bias, || ctx.eval(rt, c, &e));
+                        if v?.truthy() {
+                            on = true;
+                            break;
                         }
                     }
-                    // A size not laid out yet (boot's 0) seeds nothing: a
-                    // container that first lays out at 301 px shows the
-                    // same variant as one that grew to it.
-                    if let Some(h) = held.borrow_mut().get_mut(i) {
-                        *h = on && !query.boot_value;
-                    }
-                    if !on {
-                        continue;
-                    }
+                }
+                // A size not laid out yet (boot's 0) seeds nothing: a
+                // container that first lays out at 301 px shows the
+                // same variant as one that grew to it.
+                if let Some(h) = held.borrow_mut().get_mut(i) {
+                    *h = on && !query.boot_value;
+                }
+                Ok(on)
+            };
+            if prop == SceneProp::Uniforms {
+                return ctx.pick_uniforms(rt, &srcs, &e, holds, &boot_in);
+            }
+            for (i, s) in srcs.iter().enumerate().rev() {
+                if let Some(c) = s.cond
+                    && !holds(rt, i, c)?
+                {
+                    continue;
                 }
                 // A `drag:` source goes to render as its value's type
                 // name (what `on drop` targets accept); the value stays
@@ -2618,27 +2668,9 @@ impl Ctx {
                     ),
                     (v, _) => v,
                 };
-                // Read with the value, so a `~` that depends on state
-                // (`~ (open ? 160ms : 1s)`) gives the change that switched
-                // it its new transition. A transition that fails to
-                // evaluate is the default.
-                let curve = |t: ChunkId| {
-                    ctx.eval(rt, t, &e)
-                        .map(|v| convert::transition(&ctx.vm.prog.types, &v))
-                        .unwrap_or_default()
-                };
-                let transition = match &s.value {
-                    // (uniform-moves) Each uniform moves by its own `~`.
-                    SourceValue::Uniforms(props) => {
-                        let own = |p: &Prop| Some((p.name.clone(), curve(p.transition?)));
-                        let moves: Vec<_> = props.iter().filter_map(own).collect();
-                        match moves.is_empty() {
-                            true => Transition::Default,
-                            false => Transition::Uniforms(moves),
-                        }
-                    }
-                    _ => s.transition.map_or(Transition::Default, curve),
-                };
+                let transition = s
+                    .transition
+                    .map_or(Transition::Default, |t| ctx.curve(rt, t, &e));
                 return Ok(PropOut {
                     value,
                     source: i,
@@ -2656,7 +2688,6 @@ impl Ctx {
                 node: None,
             })
         };
-        let boot: Rc<super::emit::BootRead> = Rc::default();
         let boot_in = boot.clone();
         let assets = asset.map(|slot| (slot, self.clone()));
         let memo = rt.memo(move |rt| {

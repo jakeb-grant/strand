@@ -580,7 +580,9 @@ impl Renderer {
 
     /// (theme-colours) `prop` of `id` as it is shown, its tokens resolved,
     /// before `next` takes its place. In a drawing, a paint `next` names by
-    /// the same tokens stays named: it does not change, the tokens do.
+    /// the same tokens stays named: it does not change, the tokens do. So
+    /// does a uniform `next` leaves as it is, and one on a clock, which is
+    /// read where the clock has got to.
     fn shown_value(&self, id: NodeId, prop: Prop, next: &PropValue) -> Option<PropValue> {
         let v = self.tree.get(id).and_then(|n| n.get(prop))?;
         let tables = scope_tables(&self.tree, id);
@@ -600,6 +602,20 @@ impl Renderer {
                     }
                 });
                 Some(PropValue::DrawList(left.collect()))
+            }
+            PropValue::Uniforms(all) => {
+                let next = match next {
+                    PropValue::Uniforms(next) => &next[..],
+                    _ => &[],
+                };
+                let left = all.iter().filter_map(|u| {
+                    let v = match next.contains(u) || scope.reads_time(&u.1) {
+                        true => u.1.clone(),
+                        false => scope.resolve(&u.1)?.into_owned(),
+                    };
+                    Some((u.0.clone(), v))
+                });
+                Some(PropValue::Uniforms(left.collect()))
             }
             v => scope.resolve(v).map(std::borrow::Cow::into_owned),
         }

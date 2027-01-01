@@ -66,6 +66,12 @@ use crate::raster::AtlasMirror;
 /// it has.
 pub const GPU_WAIT: Duration = Duration::from_millis(8);
 
+/// (shader-children) How long the frame that first shows a `shader` over
+/// what it holds does: drawn without its pass it would show that as it
+/// is, for one frame. A full-screen pass and its readback take 13 ms at
+/// 2880×1800. Not a lock's, whose first frame is what locks.
+const FIRST_SHADED_WAIT: Duration = Duration::from_millis(60);
+
 /// Lowerings after which an upload nothing drew is retired.
 const RETIRE_AFTER: u64 = 600;
 
@@ -557,6 +563,9 @@ struct Surf {
     backend: Backend,
     /// Its readback frame in flight, and since when.
     inflight: Option<(u64, Instant)>,
+    /// A frame of it failed on the GPU: what its shaders hold no longer
+    /// promotes it by itself.
+    refused: bool,
     /// A presented frame was handed out ([`Renderer::paint_gpu`]) and
     /// its `Presented` (or `Failed`) has not come: the next `Presented`
     /// times that frame.
@@ -1262,6 +1271,7 @@ impl Renderer {
                     }
                     // A frame that cannot be drawn: back to the CPU.
                     s.inflight = None;
+                    s.refused = true;
                     s.presenting = false;
                     s.hold = None;
                     s.shown = None;
@@ -1374,7 +1384,13 @@ impl Renderer {
 
     /// A frame of `surface` damaged `damage` pixels with `springs` in
     /// flight: promotion's input.
-    pub(super) fn gpu_frame_stats(&mut self, surface: SurfaceId, damage: u64, springs: bool) {
+    pub(super) fn gpu_frame_stats(
+        &mut self,
+        surface: SurfaceId,
+        damage: u64,
+        springs: bool,
+        shaded: bool,
+    ) {
         if self.gpu.no_promotion {
             return;
         }
@@ -1396,7 +1412,13 @@ impl Renderer {
             })
             .unwrap_or(damage);
         let s = self.gpu.surf(surface);
-        if s.promo.frame(now, damage, springs) {
+        let shaded = shaded && damage > 0 && !s.refused;
+        let damage = if shaded {
+            damage.max(crate::promote::LARGE_DAMAGE)
+        } else {
+            damage
+        };
+        if s.promo.frame(now, damage, springs || shaded) {
             if self.gpu.want(now) {
                 self.gpu.changes.push(BackendChange::Promote(surface));
             } else if let Some(s) = self.gpu.surfaces.get_mut(&surface) {
@@ -1458,6 +1480,10 @@ impl Renderer {
         // surface's.
         let gpu_drawn = self.backend(surface).is_gpu();
         let scale = self.surfaces.get(&surface).map(|s| s.scale);
+        let root = self.surfaces.get(&surface).map(|s| s.root);
+        let locks = root
+            .and_then(|r| self.tree.get(r))
+            .is_some_and(|n| n.kind == strand_scene::NodeKind::Lock);
         let (inframe, inframe_at): (HashSet<PassId>, HashSet<usize>) = match scale {
             Some(scale) if gpu_drawn => inframe_backdrops(items, wants, scale)
                 .into_iter()
@@ -1506,7 +1532,7 @@ impl Renderer {
         }
         self.gpu.demand.insert(surface);
         let now = Instant::now();
-        let mut wait = false;
+        let mut wait = None;
         let mut prepared = false;
         for w in wants {
             if gpu_drawn && (w.id.slot == Slot::Node || inframe.contains(&w.id)) {
@@ -1566,12 +1592,12 @@ impl Renderer {
             // is pipelined, and a pass with pixels keeps them meanwhile
             // only if it is clocked.
             if self.gpu.device.is_up() && (have.is_none() || !w.timed) {
-                wait = true;
+                let first = have.is_none() && w.id.slot == Slot::Children && !locks;
+                wait = wait.max(Some(if first { FIRST_SHADED_WAIT } else { GPU_WAIT }));
             }
         }
-        if wait && hold {
-            let s = self.gpu.surf(surface);
-            s.hold = Some(now + GPU_WAIT);
+        if let Some(wait) = wait.filter(|_| hold) {
+            self.gpu.surf(surface).hold = Some(now + wait);
         }
     }
 
@@ -2148,8 +2174,8 @@ pub(crate) fn inframe_backdrops<'w>(
 }
 
 /// (shader-children) True if one of `wants` is a `shader` over what it
-/// holds. Its surface is for the GPU from its first large frame on, as if
-/// it animated: on the CPU what it holds is drawn, read back and drawn
+/// holds. Its surface is for the GPU from its first frame on, of any size,
+/// as if it animated: on the CPU what it holds is drawn, read back and drawn
 /// again for each of its frames, one layer of them after another.
 pub(crate) fn holds_shaded(wants: &[PassWant]) -> bool {
     wants.iter().any(|w| w.id.slot == Slot::Children)

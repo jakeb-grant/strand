@@ -1233,13 +1233,21 @@ impl<'a> Flattener<'a> {
                 self.push(item, bounds, &mut sig, &mut ink);
             }
         }
+        // (shader-children) Whether it holds something drawn here: a popup
+        // or a tooltip is a surface of its own.
+        #[cfg(feature = "gpu")]
+        let holds = node.kind == NodeKind::Shader
+            && node.children.iter().any(|c| {
+                let kind = self.tree.get(*c).map(|n| n.kind);
+                kind.is_some_and(|k| !crate::layout::out_of_flow(k))
+            });
         // (M4) A `shader` node: its pass's last pixels (a transparent
         // pixel until it has some, and with no device), and the pass this
         // frame wants.
         #[cfg(feature = "gpu")]
         if shows
             && node.kind == NodeKind::Shader
-            && node.children.is_empty()
+            && !holds
             && let Some(PropValue::Shader(code)) = get(Prop::Shader)
         {
             let (w, h) = (frame.width().round() as u32, frame.height().round() as u32);
@@ -2118,9 +2126,7 @@ impl<'a> Flattener<'a> {
         // over the node's background: its pass reads it.
         #[cfg(feature = "gpu")]
         let shaded = match get(Prop::Shader) {
-            Some(PropValue::Shader(code))
-                if shows && node.kind == NodeKind::Shader && !node.children.is_empty() =>
-            {
+            Some(PropValue::Shader(code)) if shows && holds => {
                 let group = self.marker(Item::PushLayer(Arc::new(crate::layers::Layer {
                     effects: Arc::from([]),
                     frame,

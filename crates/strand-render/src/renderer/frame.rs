@@ -894,13 +894,14 @@ impl Renderer {
         #[cfg(feature = "gpu")]
         let stats = (
             frame.area(),
-            animating || crate::renderer::backend::holds_shaded(&f.passes),
+            animating,
             animating
                 || inspected
                 || !clocked.is_empty()
                 || s.records != f.records
                 || s.order != f.order
                 || s.hits != f.hits,
+            crate::renderer::backend::holds_shaded(&f.passes),
         );
         s.records = f.records.clone();
         s.order.clone_from(&f.order);
@@ -993,7 +994,7 @@ impl Renderer {
             s.sampled_at = Some(Instant::now());
             self.last_damage.insert(surface, total);
             #[cfg(feature = "gpu")]
-            self.gpu_frame_stats(surface, stats.0, stats.1);
+            self.gpu_frame_stats(surface, stats.0, stats.1, stats.3);
             return total;
         }
 
@@ -1110,7 +1111,7 @@ impl Renderer {
         }
         self.last_damage.insert(surface, total);
         #[cfg(feature = "gpu")]
-        self.gpu_frame_stats(surface, stats.0, stats.1);
+        self.gpu_frame_stats(surface, stats.0, stats.1, stats.3);
         total
     }
 

@@ -850,6 +850,23 @@ fn a_shader_follows_the_pointer() {
     assert_ne!(run.rgb(20, 20), [255, 0, 0]);
 }
 
+/// (shader-children) One that holds something reads it in the box its
+/// texture is of, drawn at half its size here.
+#[test]
+fn a_scaled_shader_over_what_it_holds_follows_the_pointer() {
+    let mut p = at_xy(10.0, 10.0, 60.0, 30.0);
+    p.push((Prop::Shader, PropValue::Shader(pointer_code())));
+    p.push((Prop::Scale, num(0.5)));
+    let held = vec![at_xy(0.0, 0.0, 60.0, 30.0)];
+    let Some(mut run) = run(vec![(NodeKind::Shader, p, held)], (240, 60)) else {
+        return;
+    };
+    run.r
+        .set_pointer(S, Some(LogicalPoint { x: 48.0, y: 28.0 }));
+    run.settle(1000);
+    assert_eq!(run.rgb(48, 28), [255, 0, 0], "under the pointer");
+}
+
 /// A file that paints `u_tint`.
 fn tint_code() -> Arc<ShaderCode> {
     Arc::new(ShaderCode {
@@ -1038,47 +1055,55 @@ fn a_promoted_surface_draws_what_a_shader_holds_in_its_frame() {
         run.host.send(&mut run.r);
         run.host
             .until(&mut run.r, |m| matches!(m, GpuReply::Attached { .. }));
-        // Its tint on the way to cyan: only green moves.
+        // Its tint goes to cyan: in the first frame only green moves.
         let mut d = SceneDiff::new();
         let tint = vec![("u_tint".into(), color("#00ffff"))];
         d.set(run.ids[0], Prop::Uniforms, PropValue::Uniforms(tint));
         assert!(run.r.apply(d).is_empty());
         run.r.update();
-        run.buf
-            .paint_at(&mut run.r, S, 0, Duration::from_millis(1100));
-        let reqs = run.r.take_gpu_requests();
-        assert!(
-            reqs.iter().any(|q| matches!(q, GpuRequest::Frame(_)))
-                && !reqs.iter().any(|q| matches!(q, GpuRequest::Pass(_))),
-            "a frame and no pass beside it, nested {nested}: {reqs:?}"
-        );
-        for q in reqs {
-            run.host.request(q);
+        for (ms, there) in [(1100, false), (5000, true)] {
+            // The second paint shows the pixels the first asked for.
+            for _ in 0..2 {
+                run.buf.pixels.fill(0);
+                run.buf
+                    .paint_at(&mut run.r, S, 0, Duration::from_millis(ms));
+                for q in run.r.take_gpu_requests() {
+                    assert!(!matches!(q, GpuRequest::Pass(_)), "nested {nested}: {q:?}");
+                    let frame = matches!(q, GpuRequest::Frame(_));
+                    run.host.request(q);
+                    if frame {
+                        run.host
+                            .until(&mut run.r, |m| matches!(m, GpuReply::Pixels { .. }));
+                    }
+                }
+            }
+            let drawn = want.map(|(x, _)| match run.rgb(x, 30) {
+                [r, g, 255] if (g == 255) == there => (x, [r, 0, 255]),
+                rgb => (x, rgb),
+            });
+            assert_eq!(drawn, want, "in the frame at {ms} ms, nested {nested}");
         }
-        run.host
-            .until(&mut run.r, |m| matches!(m, GpuReply::Pixels { .. }));
-        run.buf.pixels.fill(0);
-        run.buf
-            .paint_at(&mut run.r, S, 0, Duration::from_millis(1100));
-        let drawn = want.map(|(x, _)| match run.rgb(x, 30) {
-            [r, _, 255] => (x, [r, 0, 255]),
-            rgb => (x, rgb),
-        });
-        assert_eq!(drawn, want, "in the frame");
     }
 }
 
 /// (shader-children) A large surface with a `shader` that holds something
 /// is promoted at its first frame, nothing moving yet; one whose `shader`
-/// holds nothing is not.
+/// holds nothing, or only a popup, a surface of its own, is not.
 #[test]
 fn a_surface_whose_shader_holds_something_is_promoted_at_its_first_frame() {
-    for holds in [false, true] {
+    for (holds, popup) in [(false, false), (false, true), (true, false)] {
         let mut nodes = mirror();
         if !holds {
             nodes[0].2.clear();
         }
-        let mut run = offline(nodes, (800, 400));
+        let mut run = run_tree(GpuOptions::default(), (800, 400), |b, root| {
+            let ids = add(b, root, nodes);
+            if popup {
+                b.node(NodeKind::Popup, Some(ids[0]), vec![]);
+            }
+            ids
+        });
+        run.live = false;
         run.r.set_promotion(true);
         run.frame(1000);
         let promoted = run.r.take_backend_changes();

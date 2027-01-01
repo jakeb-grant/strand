@@ -1784,6 +1784,7 @@ impl Animator {
         }
         let uniforms = props.iter().find(|(q, _)| *q == Prop::Uniforms);
         let uniforms = uniforms.map(|(_, v)| v.as_ref().clone());
+        let over_own = |(p, v)| (p, pose::over_own(v, uniforms.as_ref()));
         let resolve = |v: &PropValue| -> Vec<(Prop, PropValue)> {
             let v = scope
                 .resolve(v)
@@ -1792,7 +1793,6 @@ impl Animator {
             pose_props(&v, rect)
                 .into_iter()
                 .filter_map(|(p, v)| Some((p, scope.resolve(&v)?.into_owned())))
-                .map(|(p, v)| (p, pose::over_own(v, uniforms.as_ref())))
                 .collect()
         };
         let chosen = self.poses.get(&id);
@@ -1807,6 +1807,8 @@ impl Animator {
                 .or(node.get(Prop::Enter))
                 .map(resolve)
                 .unwrap_or_default()
+                .into_iter()
+                .map(over_own)
             {
                 match props.iter().position(|(q, _)| *q == p) {
                     Some(i) => props[i].1 = Cow::Owned(v),
@@ -1820,9 +1822,16 @@ impl Animator {
             .then(|| chosen.or(node.get(Prop::Enter)).map(resolve))
             .flatten()
             .unwrap_or_default();
+        let enter_pose: Vec<_> = enter_pose.into_iter().map(over_own).collect();
         let exit_pose = exiting
             .and_then(|_| chosen.or(exit_pose(node)).map(resolve))
             .unwrap_or_default();
+        // (uniform-moves) The uniforms the exit itself moves.
+        let posed: Vec<String> = match exit_pose.iter().find(|(p, _)| *p == Prop::Uniforms) {
+            Some((_, PropValue::Uniforms(all))) => all.iter().map(|(n, _)| n.clone()).collect(),
+            _ => Vec::new(),
+        };
+        let exit_pose: Vec<_> = exit_pose.into_iter().map(over_own).collect();
         if entering && exiting.is_none() {
             self.poses.remove(&id);
             self.text_holds.remove(&id);
@@ -1903,6 +1912,9 @@ impl Animator {
                 .find(|(q, _)| *q == p)
                 .map(|(_, old)| match old {
                     Some(PropValue::DrawList(ops)) => Some(drawing_of(ops, true)),
+                    Some(old @ PropValue::Uniforms(_)) => {
+                        encode(p, scope.resolve(old).as_deref(), inh, boxes)
+                    }
                     old => encode(p, old.as_ref(), inh, boxes),
                 });
             let transition = node
@@ -1922,6 +1934,22 @@ impl Animator {
                 let t = own.map_or(&Transition::Default, |(_, t)| t);
                 Curve::of(&scope.transition(t, p))
             };
+            // Whether logic or a pose sent it to `to`: not one that only
+            // shares its node with one they did, nor one on a clock.
+            let sent = |name: &str, to: &[f32]| {
+                let clocked = || match node.get(Prop::Uniforms) {
+                    Some(PropValue::Uniforms(all)) => {
+                        all.iter().any(|(n, v)| n == name && scope.reads_time(v))
+                    }
+                    _ => false,
+                };
+                let left = match &touch {
+                    Some(Some(Enc::Uniforms(left))) => left.of_name(name),
+                    _ => None,
+                };
+                (touch.is_some() && left != Some(to))
+                    || (respring && (posed.iter().any(|n| n == name) || !clocked()))
+            };
             match slot {
                 Some(i) => {
                     let m = &mut na.props[i].1;
@@ -1932,7 +1960,9 @@ impl Animator {
                         let goes = springs
                             && match p {
                                 Prop::Draw => m.redraw(&target, curve, (last, at), left),
-                                Prop::Uniforms => m.send_uniforms(&target, uniform, set),
+                                Prop::Uniforms => {
+                                    m.send_uniforms(&target, uniform, sent, (last, at))
+                                }
                                 _ => m.retarget(&target, curve, last, set),
                             };
                         if !goes {
@@ -1945,7 +1975,7 @@ impl Animator {
                     // replaced, or (an exit) the node's own value.
                     let from = if let Some((_, v)) = enter_pose.iter().find(|(q, _)| *q == p) {
                         Some(encode(p, Some(v), inh, boxes))
-                    } else if let Some(old) = touch {
+                    } else if let Some(old) = touch.clone() {
                         Some(old)
                     } else if in_exit.is_some() || respring {
                         Some(encode(p, own_v.as_ref(), inh, boxes))
@@ -1958,7 +1988,9 @@ impl Animator {
                         let mut m = PropMotion::rest(p, &from, last, k);
                         let goes = match p {
                             Prop::Draw => m.redraw(&target, curve, (last, at), Some(&from)),
-                            Prop::Uniforms => m.send_uniforms(&target, uniform, true),
+                            Prop::Uniforms => {
+                                m.send_uniforms(&target, uniform, |_, _| true, (last, at))
+                            }
                             _ => m.retarget(&target, curve, last, true),
                         };
                         if !goes {
@@ -1986,6 +2018,10 @@ impl Animator {
                 self.springs.push(t);
             }
             let settled = na.props[i].1.settled(at);
+            let posing = match p {
+                Prop::Uniforms => !na.props[i].1.uniforms_settled(at, &posed),
+                _ => in_exit.is_some(),
+            };
             let value = decode(p, &enc);
             match own {
                 Some(j) => props[j].1 = Cow::Owned(value),
@@ -2003,7 +2039,7 @@ impl Animator {
                 }
             } else {
                 moving = true;
-                if in_exit.is_some() {
+                if posing {
                     exit_done = false;
                 }
             }

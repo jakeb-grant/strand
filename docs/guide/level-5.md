@@ -816,7 +816,8 @@ and the icons need files of your own beside the config.
   runs on the GPU. Without a usable one it draws nothing, and
   `strand report` says why (a `GPU:` warning in the log says it too).
   A uniform moves like any prop: `u_burn: 0 ~ 900ms; exit { u_burn: 1 }`
-  takes it to 1 as the element leaves.
+  takes it to 1 as the element leaves. A whole file is at the end of this
+  section.
 - **Shaders over your own elements.** Give a shader children and it draws
   them: `shader "burn.wgsl" { u_burn: 0; row { … } }` lays the row out as
   usual, and the file reads it as the texture `strand_input`, to bend,
@@ -880,6 +881,42 @@ and the icons need files of your own beside the config.
   looked up there first, so `icons/firefox.svg` also replaces Firefox's
   icon wherever an app's or tray item's icon is shown. Adding, editing
   or removing a file there redraws the icons at once.
+
+This is a whole shader file. It burns away what the element holds from
+the bottom up as `u_burn` goes from 0 to 1:
+
+```wgsl
+@group(1) @binding(0) var<uniform> u_burn: f32;
+
+@fragment
+fn main(v: StrandVertex) -> @location(0) vec4<f32> {
+    let c = textureSample(strand_input, strand_sampler, v.uv);
+    // How far above the fire this pixel is.
+    let above = 1.1 - v.uv.y - 1.1 * u_burn;
+    let fire = vec4<f32>(1.0, 0.45, 0.1, 1.0) * c.a;
+    return mix(fire, c, smoothstep(0.0, 0.1, above)) * step(0.0, above);
+}
+```
+
+A card that burns as it is dismissed is then `shader "burn.wgsl" {
+u_burn: 0 ~ 900ms; exit { u_burn: 1 }; row { … } }`.
+
+- Each `u_…` prop is a `var<uniform>` of the same name in `@group(1)`,
+  with a binding number of its own; a file has at most 11. A number, a
+  length (in pixels), an angle (in radians) or a duration (in seconds) is
+  an `f32`, a colour a `vec4<f32>`, and two to four comma values
+  (`u_dir: 1, 0`) a `vec2<f32>` to `vec4<f32>`.
+- Strand supplies `StrandVertex`, `strand_input`, `strand_sampler` and
+  `strand`. `v.uv` runs from 0 to 1 across the element, from its top left
+  corner. `strand.time` is the seconds since the element appeared,
+  `strand.size` its size in pixels, `strand.scale` the monitor's scale,
+  and `strand.pointer` where the pointer is in it, in pixels (`-1, -1`
+  when it is elsewhere).
+- The colour a file returns, and those it reads, have their red, green
+  and blue already multiplied by their alpha: half-transparent white is
+  `vec4<f32>(0.5)`.
+- An element turned with `rotate` is given to its file as it looks,
+  turned, in the upright box around it.
 
 ## 7. Plugins
 

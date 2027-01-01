@@ -1,7 +1,7 @@
 --- a/crates/strand-render/src/flatten/node.rs
 +++ b/crates/strand-render/src/flatten/node.rs
-@@ -1856,7 +1856,7 @@ impl<'a> Flattener<'a> {
-             clips: child_clips,
+@@ -2140,7 +2140,7 @@ impl<'a> Flattener<'a> {
+             _ => None,
          };
          let mut children = Rect::default();
 -        if !(clips && child_clip.is_empty()) {

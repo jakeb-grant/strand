@@ -191,6 +191,24 @@ pub(crate) fn reads_boot_box<R>(f: impl FnOnce() -> R) -> (R, bool) {
     (r, boot)
 }
 
+/// (uniform-moves) Runs `f`; returns its result and whether it read the
+/// `box` or a size of a node render has not reported yet.
+pub(crate) fn reads_unlaid<R>(f: impl FnOnce() -> R) -> (R, bool) {
+    let set = |unlaid: bool| {
+        QUERY.with(|q| {
+            let mut st = q.get();
+            let was = std::mem::replace(&mut st.boot_value, unlaid);
+            q.set(st);
+            was
+        })
+    };
+    let outer = set(false);
+    let r = f();
+    let unlaid = set(outer);
+    set(outer || unlaid);
+    (r, unlaid)
+}
+
 /// (M6) `id.box`: the node's laid-out box as a `Rect` (zeros until
 /// render reports it), noting the read so render reports its place.
 fn laid_out_box(vm: &Vm, n: &Rc<NodeState>, v: Value) -> Value {

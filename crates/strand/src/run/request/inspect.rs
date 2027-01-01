@@ -83,9 +83,11 @@ fn gone(id: NodeId) -> Json {
 fn shader_why(gpu: &strand_scene::GpuStatus) -> Option<String> {
     match gpu {
         strand_scene::GpuStatus::Unavailable { reason } => Some(format!(
-            "draws nothing: no GPU ({reason}); the CPU draws everything else"
+            "its file does not run: no GPU ({reason}); the CPU draws everything else"
         )),
-        strand_scene::GpuStatus::Starting => Some("draws nothing yet: the GPU is starting".into()),
+        strand_scene::GpuStatus::Starting => {
+            Some("its file does not run yet: the GPU is starting".into())
+        }
         strand_scene::GpuStatus::Up(_) | strand_scene::GpuStatus::Unused => None,
     }
 }

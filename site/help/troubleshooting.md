@@ -324,8 +324,8 @@ it animates a large area. It asks for a GPU device only where a DRM
 render node (`/dev/dri/renderD*`) exists, and it needs a Vulkan driver
 for it; a software driver such as lavapipe counts as none. With no
 device, everything still draws on the CPU, but a `shader` node draws
-nothing; [the inspector](../tools/inspector.md) says why on that
-node's pane.
+nothing, or the elements it holds as they are;
+[the inspector](../tools/inspector.md) says why on that node's pane.
 
 `strand report` shows the GPU on its `gpu:` line: `unused`,
 `starting`, `up` with the adapter, or `unavailable` with the reason,

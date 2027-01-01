@@ -54,17 +54,38 @@ pub(crate) struct Binding {
 /// the first layout): `now` for its last evaluation, `sent` for the
 /// value last sent. A value that read one is a stand-in; the first
 /// value after it is sent without its transition, so it does not spring
-/// from the stand-in.
+/// from the stand-in. Of a shader's uniforms, one value in the scene,
+/// `uniforms` names the ones that did, and `sent_uniforms` those of the
+/// value last sent: the others keep their `~`.
 #[derive(Debug, Default)]
 pub(crate) struct BootRead {
     pub now: std::cell::Cell<bool>,
     pub sent: std::cell::Cell<bool>,
+    pub uniforms: std::cell::RefCell<Vec<String>>,
+    sent_uniforms: std::cell::RefCell<Vec<String>>,
 }
 
 impl BootRead {
     /// The transition to send the value just evaluated with.
     pub fn transition(&self, t: Transition) -> Transition {
         let now = self.now.get();
+        let unlaid = self.uniforms.borrow().clone();
+        let was = self.sent_uniforms.replace(unlaid.clone());
+        if !was.is_empty() {
+            self.sent.set(now);
+            let mut moves = match t {
+                Transition::Uniforms(moves) => moves,
+                _ => Vec::new(),
+            };
+            for name in was.into_iter().filter(|n| !unlaid.contains(n)) {
+                moves.retain(|(n, _)| *n != name);
+                moves.push((name, Transition::Instant));
+            }
+            return match moves.is_empty() {
+                true => Transition::Default,
+                false => Transition::Uniforms(moves),
+            };
+        }
         if self.sent.replace(now) && !now {
             Transition::Instant
         } else {
