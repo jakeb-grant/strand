@@ -55,7 +55,7 @@ strand-theme.workspace = true
 criterion = "0.8"
 # End-to-end tests only: `.strand` sources compiled to the diffs render
 # takes (strand-compiler does not depend on strand-render).
-strand-compiler.workspace = true
+strand-compiler = { workspace = true, features = ["shaders"] }
 strand-core.workspace = true
 strand-test-support.workspace = true
 

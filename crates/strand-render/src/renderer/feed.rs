@@ -48,6 +48,9 @@ impl Renderer {
             if let Some(src) = Source::new(*kind) {
                 self.extras.rasters.set(*id, Some(src.raster()));
                 self.extras.media.sources.insert(*id, src);
+                // A scene laid out as the diff applied drew it without its
+                // source: its surface is flattened again.
+                self.mark_node_dirty(*id);
             }
         }
         let tree = &self.tree;

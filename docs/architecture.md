@@ -3711,7 +3711,9 @@ itself.
     connectors and takes a shot each time the node becomes visible.
     Before a non-lock surface maps, `Feeds::before_map` takes stills of
     the monitors its thumbnails name and holds its first frame (`HOLD`
-    300 ms), so a thumbnail never captures the surface showing it.
+    300 ms), so a thumbnail never captures the surface showing it;
+    `Feeds::feed_first_frame` feeds them to that frame, as it does a
+    lock's, and a thumbnail fed one keeps it at any later size.
   - Lock stills: in `before_lock` the host calls
     `Feeds::take_lock_stills` (`LOCK_STILL_WAIT`, 500 ms, blocking); a
     lock thumbnail shows only that still, never a live frame, and the

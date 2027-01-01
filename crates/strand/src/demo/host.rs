@@ -1503,16 +1503,17 @@ impl SurfaceHost for Host {
         // first layout's sizes: a container query answers before the
         // first frame (the renderer holds it for that).
         let Ok(()) = host_loop::configured(self, surface, size, scale);
-        // (lock-polish) A lock's first frame shows its stills from before
-        // the lock: fed now that it is laid out (`run/feeds.rs`).
+        // (lock-polish) Its first frame shows its stills from before the
+        // lock, or before it maps: fed now that it is laid out, those that
+        // are in (`run/feeds.rs`).
         let lock = self
             .roots
             .get(&surface)
             .and_then(|n| self.renderer.tree().get(*n))
             .is_some_and(|n| n.kind == strand_scene::NodeKind::Lock);
         let fed = match &mut self.feeds {
-            Some(feeds) if lock => feeds.feed_first_lock_frame(&mut self.renderer, surface),
-            _ => Vec::new(),
+            Some(feeds) => feeds.feed_first_frame(&mut self.renderer, surface, lock),
+            None => Vec::new(),
         };
         for (node, blank) in fed {
             self.thumbnail_blank(node, blank);
@@ -3197,6 +3198,56 @@ mod tests {
             "the resting dots are unchanged: no frame follows"
         );
         assert_eq!(tapped(&host), [(spectrum, Want::Spectrum(42))]);
+    }
+
+    /// A thumbnail that mounts in a panel already shown (a window that
+    /// opens while a switcher is up) is captured once it is drawn, with
+    /// no other change to the panel.
+    #[test]
+    fn a_thumbnail_mounted_in_a_shown_panel_is_captured() {
+        use crate::run::feeds::{Feeds, Want};
+        use std::time::Duration;
+        use strand_scene::{NodeKind, PropValue};
+        let font = std::fs::read(strand_text::test_font_path()).unwrap();
+        let engine = strand_text::TextEngine::new(strand_text::FontConfig::isolated(vec![
+            std::sync::Arc::new(font),
+        ]));
+        let renderer = Renderer::new(strand_render::TextBackend::Inline(Box::new(engine)));
+        let mut host = Host::new(renderer, false);
+        let (tx, _rx) = calloop::channel::channel();
+        host.feeds = Some(Feeds::new(tx));
+        let (panel, thumb) = (NodeId::new(0, 0), NodeId::new(1, 0));
+        let (s, size) = (SurfaceId(1), Size::new(80, 40));
+        let mut d = SceneDiff::new();
+        d.create(panel, NodeKind::Panel, None, 0)
+            .set(panel, Prop::Width, PropValue::Number(80.0))
+            .set(panel, Prop::Height, PropValue::Number(40.0));
+        apply(&mut host, d);
+        host.surface_attached(s, panel, None);
+        host.surface_configured(s, size, Scale::ONE);
+        let paint = |host: &mut Host, at: u64| {
+            for i in 0..4 {
+                if !host.wants_frame(s) {
+                    break;
+                }
+                let mut px = vec![0u8; 80 * 40 * 4];
+                let t = PaintTarget::new(&mut px, size, 320, Scale::ONE, 0).unwrap();
+                let _ = host.paint(s, &mut t.at(Duration::from_secs(at + i)));
+                let Ok(()) = host_loop::painted(host, s);
+            }
+        };
+        paint(&mut host, 1);
+        let mut d = SceneDiff::new();
+        d.create(thumb, NodeKind::Thumbnail, Some(panel), 0)
+            .set(thumb, Prop::Source, PropValue::Text("7".into()))
+            .set(thumb, Prop::Width, PropValue::Number(64.0))
+            .set(thumb, Prop::Height, PropValue::Number(32.0));
+        apply(&mut host, d);
+        paint(&mut host, 10);
+        assert_eq!(
+            host.feeds.as_ref().unwrap().tapped(),
+            [(thumb, Want::Thumbnail("7".into(), (64, 64)))]
+        );
     }
 
     /// (lock-polish) A lock's first frame shows its thumbnail's still

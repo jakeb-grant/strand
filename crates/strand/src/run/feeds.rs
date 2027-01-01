@@ -21,7 +21,9 @@
 //!   each screen it shows before it maps ([`Feeds::before_map`]): its
 //!   first frame is held (at most [`HOLD`]) until they come, and its
 //!   thumbnails show them, so a panel showing its own screen shows the
-//!   screen as it was before the panel opened, not the panel. A
+//!   screen as it was before the panel opened, not the panel
+//!   ([`Feeds::feed_first_frame`]), and keeps showing them at any size
+//!   it is given later. A
 //!   thumbnail shown later than [`STILL_KEEP`] after its surface mapped
 //!   (an `if` that mounts it then) takes a frame then, as before.
 //! - The lock's: just before a lock is asked for, while every output
@@ -33,7 +35,7 @@
 //!   shows an empty thumbnail. (lock-polish) A lock surface's first frame
 //!   shows them: they are fed to the thumbnails that frame draws as soon
 //!   as its scene is laid out, before it paints
-//!   ([`Feeds::feed_first_lock_frame`]), not once a painted frame has
+//!   ([`Feeds::feed_first_frame`]), not once a painted frame has
 //!   shown them visible, so a lock can open on the desktop exactly as it
 //!   was. Taken before the lock was asked for, they hold that frame no
 //!   longer. They are dropped when the lock ends, and
@@ -105,25 +107,41 @@ pub(crate) const STILL_MAX: (u32, u32) = (1280, 720);
 /// (shader-children) The size the stills of a surface about to map are
 /// taken at: [`STILL_MAX`], or each screen's own (no cap) when a
 /// `thumbnail` under `root` is given more than that at `scale`, or a share
-/// of what holds it. One that fills its screen was soft otherwise, beside
-/// the sharp desktop it stood for. Held [`STILL_KEEP`] at most.
+/// of something that is, or whose size is not known here. One that fills
+/// its screen was soft otherwise, beside the sharp desktop it stood for.
+/// Held [`STILL_KEEP`] at most.
 pub(crate) fn still_max(tree: &strand_render::SceneTree, root: NodeId, scale: f64) -> (u32, u32) {
-    let over = |v: Option<&PropValue>, max: u32| match v {
-        Some(PropValue::Number(n) | PropValue::Length(Length::Px(n))) => {
-            f64::from(*n) * scale > f64::from(max)
-        }
-        Some(PropValue::Length(Length::Percent(_))) => true,
-        _ => false,
+    // What a side given `v` comes to inside one of `of` logical pixels
+    // (`None`: not known here, as a share of the screen is).
+    let side = |v: Option<&PropValue>, of: Option<f64>| match v {
+        Some(PropValue::Number(n) | PropValue::Length(Length::Px(n))) => Some(f64::from(*n)),
+        Some(PropValue::Length(Length::Percent(p))) => of.map(|w| w * f64::from(*p) / 100.0),
+        _ => of,
     };
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop().and_then(|n| tree.get(n)) {
-        let larger = |side, max| over(node.get(side).or(node.get(Prop::Size)), max);
+    let given = |v: Option<&PropValue>| {
+        matches!(
+            v,
+            Some(PropValue::Number(_) | PropValue::Length(Length::Px(_) | Length::Percent(_)))
+        )
+    };
+    let mut stack = vec![(root, None, None)];
+    while let Some((id, w, h)) = stack.pop() {
+        let Some(node) = tree.get(id) else {
+            continue;
+        };
+        let size = node.get(Prop::Size);
+        let (pw, ph) = (
+            node.get(Prop::Width).or(size),
+            node.get(Prop::Height).or(size),
+        );
+        let (w, h) = (side(pw, w), side(ph, h));
+        let over = |v: Option<f64>, max: u32| v.is_none_or(|v| v * scale > f64::from(max));
         if node.kind == NodeKind::Thumbnail
-            && (larger(Prop::Width, STILL_MAX.0) || larger(Prop::Height, STILL_MAX.1))
+            && ((given(pw) && over(w, STILL_MAX.0)) || (given(ph) && over(h, STILL_MAX.1)))
         {
             return (0, 0);
         }
-        stack.extend(node.children.iter().copied());
+        stack.extend(node.children.iter().map(|c| (*c, w, h)));
     }
     STILL_MAX
 }
@@ -187,10 +205,10 @@ pub(crate) struct Feeds {
     /// (lockmon review) The thumbnails fed a lock's still, cleared when
     /// the lock ends.
     lock_fed: HashSet<NodeId>,
-    /// (lock-polish) Of those, the ones fed before their surface's first
-    /// frame ([`Feeds::feed_first_lock_frame`]) that no demand has named
-    /// yet: their taps stand until one does.
-    lock_early: HashSet<NodeId>,
+    /// (lock-polish) The thumbnails fed before their surface's first
+    /// frame ([`Feeds::feed_first_frame`]) that no demand has named yet,
+    /// with that surface: their taps stand until one does.
+    early: HashMap<NodeId, SurfaceId>,
     /// (lockmon) Stills taken before a surface mapped, by connector, with
     /// when they came; the shots still taking them, numbered; and the
     /// surfaces whose first frame waits for them, until when.
@@ -232,7 +250,7 @@ impl Feeds {
             lock_nodes: HashSet::new(),
             lock_stills: HashMap::new(),
             lock_fed: HashSet::new(),
-            lock_early: HashSet::new(),
+            early: HashMap::new(),
             stills: HashMap::new(),
             shooting: HashMap::new(),
             held: HashMap::new(),
@@ -342,7 +360,7 @@ impl Feeds {
     /// the thumbnails that showed them, so no later lock shows one.
     pub(crate) fn lock_ended(&mut self, renderer: &mut strand_render::Renderer) {
         self.lock_stills.clear();
-        self.lock_early.clear();
+        self.early.clear();
         for node in std::mem::take(&mut self.lock_fed) {
             renderer.feed_frame(node, None);
         }
@@ -360,10 +378,17 @@ impl Feeds {
     /// demand that names the thumbnail once the frame is painted, so the
     /// still is not sent again. Returns the thumbnails fed, each with
     /// whether it is `blank`, for logic.
-    pub(crate) fn feed_first_lock_frame(
+    ///
+    /// (shader-review) A surface that is no lock (`lock` false) is fed the
+    /// stills taken before it maps the same way, those that are in: the
+    /// frame that waited for them shows them, not the one after it. One
+    /// that failed feeds nothing, rather than a frame with the surface on
+    /// it.
+    pub(crate) fn feed_first_frame(
         &mut self,
         renderer: &mut strand_render::Renderer,
         surface: SurfaceId,
+        lock: bool,
     ) -> Vec<(NodeId, bool)> {
         let mut fed = Vec::new();
         let (mut thumbnails, mut shown) = (0, 0);
@@ -374,30 +399,43 @@ impl Feeds {
             let Some(connector) = self.screens.get(&window) else {
                 continue;
             };
-            let want = Want::LockStill(connector.clone(), max);
+            let (want, still) = if lock {
+                let still = self.lock_stills.get(connector);
+                (Want::LockStill(connector.clone(), max), still)
+            } else {
+                match self.stills.get(connector) {
+                    Some((_, still)) if !self.shooting.contains_key(connector) => {
+                        (Want::Screen(connector.clone(), max), still.as_ref())
+                    }
+                    _ => continue,
+                }
+            };
             if self.taps.get(&d.node).is_some_and(|(w, ..)| *w == want) {
                 continue;
             }
-            let frame = self.lock_stills.get(connector).map(|f| scaled(f, max));
+            let frame = still.map(|f| scaled(f, max));
             thumbnails += 1;
             shown += usize::from(frame.is_some());
             log::debug!(
-                "thumbnail {:?}: screen {connector}'s still from before the lock, \
-                 before the lock's first frame: {}",
+                "thumbnail {:?}: screen {connector}'s still from before its {}, \
+                 before its first frame: {}",
                 d.node,
+                if lock { "lock" } else { "surface" },
                 if frame.is_some() { "shown" } else { "none" }
             );
             let blank = frame.is_none();
             renderer.feed_frame(d.node, frame);
             self.next += 1;
             self.taps.insert(d.node, (want, self.next, Tap::Still));
-            self.lock_fed.insert(d.node);
-            self.lock_early.insert(d.node);
+            if lock {
+                self.lock_fed.insert(d.node);
+            }
+            self.early.insert(d.node, surface);
             if self.blank_changed(d.node, blank) {
                 fed.push((d.node, blank));
             }
         }
-        if thumbnails > 0 {
+        if lock && thumbnails > 0 {
             // The VM's first-frame test reads this.
             log::info!(
                 "lock: surface {}'s first frame shows {shown} of {thumbnails} screen stills",
@@ -486,9 +524,13 @@ impl Feeds {
         (*until > now && connectors.iter().any(|c| self.shooting.contains_key(c))).then_some(*until)
     }
 
-    /// (lockmon) `surface` went: nothing waits for it.
+    /// (lockmon) `surface` went: nothing waits for it, and what was fed
+    /// for a first frame it never painted is fed again for the next.
     pub(crate) fn detached(&mut self, surface: SurfaceId) {
         self.held.remove(&surface);
+        for node in self.early.extract_if(|_, s| *s == surface).map(|(n, _)| n) {
+            self.taps.remove(&node);
+        }
     }
 
     /// (lockmon) A still came (`shot` its number): kept for the
@@ -581,13 +623,26 @@ impl Feeds {
         let mut lost = Vec::new();
         // (lock-polish) A thumbnail fed before its surface's first frame
         // keeps its tap until a demand names it (the painted frame's).
-        let early = &mut self.lock_early;
-        early.retain(|node| !want.contains_key(node));
+        let early = &mut self.early;
+        early.retain(|node, _| !want.contains_key(node));
         // (oi-lock) A thumbnail hidden or gone is told again when next fed.
         self.blank
-            .retain(|node, _| want.contains_key(node) || early.contains(node));
-        self.taps.retain(|node, (had, ..)| {
-            let keep = want.get(node) == Some(had) || early.contains(node);
+            .retain(|node, _| want.contains_key(node) || early.contains_key(node));
+        let stills = &self.stills;
+        self.taps.retain(|node, (had, _, tap)| {
+            // A thumbnail shown with a still from before its surface mapped
+            // keeps it at another size once the still is let go: a frame
+            // taken now would show the surface itself.
+            if let (Want::Screen(c, max), Tap::Still, Some(Want::Screen(now, size))) =
+                (&mut *had, &*tap, want.get(node))
+                && c == now
+                && !stills
+                    .get(c)
+                    .is_some_and(|(at, f)| f.is_some() && at.elapsed() < STILL_KEEP)
+            {
+                *max = *size;
+            }
+            let keep = want.get(node) == Some(had) || early.contains_key(node);
             if !keep && !want.contains_key(node) && matches!(had, Want::Spectrum(_)) {
                 lost.push(*node);
             }
@@ -748,28 +803,37 @@ pub(super) fn fed(state: &mut strand_surface::State<crate::demo::host::Host>, fe
     let Some(feeds) = &mut host.feeds else {
         return;
     };
-    let blank = match &fed {
-        Fed::Frame(node, _, frame) => Some((*node, frame.is_none())),
-        _ => None,
-    };
-    if !deliver(&mut host.renderer, feeds, fed) {
+    let Some(told) = deliver(&mut host.renderer, feeds, fed) else {
         return;
-    }
-    if let Some((node, blank)) = blank
-        && feeds.blank_changed(node, blank)
-    {
+    };
+    for (node, blank) in told {
         host.thumbnail_blank(node, blank);
     }
     state.poll();
 }
 
 /// [`fed`] without the repaint: syncs the taps, then feeds `fed` to its
-/// node if its tap is still the node's; false when it was dropped.
-fn deliver(renderer: &mut strand_render::Renderer, feeds: &mut Feeds, fed: Fed) -> bool {
+/// node if its tap is still the node's; `None` when it was dropped, else
+/// the thumbnails whose `blank` changed.
+fn deliver(
+    renderer: &mut strand_render::Renderer,
+    feeds: &mut Feeds,
+    fed: Fed,
+) -> Option<Vec<(NodeId, bool)>> {
     sync(renderer, feeds);
-    match fed {
-        // (lockmon) The surfaces it held paint now.
-        Fed::Still(connector, shot, frame) => feeds.still(connector, shot, frame),
+    let mut told = Vec::new();
+    let current = match fed {
+        // (lockmon) The surfaces it held paint now, with it.
+        Fed::Still(connector, shot, frame) => {
+            let waits = |(_, cs): &(Instant, Vec<String>)| cs.contains(&connector);
+            let held = feeds.held.iter().filter(|(_, h)| waits(h));
+            let held: Vec<SurfaceId> = held.map(|(s, _)| *s).collect();
+            let current = feeds.still(connector, shot, frame);
+            for surface in held.into_iter().filter(|_| current) {
+                told.extend(feeds.feed_first_frame(renderer, surface, false));
+            }
+            current
+        }
         Fed::Bands(node, tap, bands) => {
             let current = feeds.current(node, tap);
             if current {
@@ -780,11 +844,16 @@ fn deliver(renderer: &mut strand_render::Renderer, feeds: &mut Feeds, fed: Fed) 
         Fed::Frame(node, tap, frame) => {
             let current = feeds.current(node, tap);
             if current {
+                let blank = frame.is_none();
                 renderer.feed_frame(node, frame);
+                if feeds.blank_changed(node, blank) {
+                    told.push((node, blank));
+                }
             }
             current
         }
-    }
+    };
+    current.then_some(told)
 }
 
 #[cfg(test)]
@@ -1054,6 +1123,29 @@ mod tests {
         }
     }
 
+    /// A share of a card of a fixed size is no larger than the card: an
+    /// overview's `thumbnail s { width: 100%; height: 100% }` keeps
+    /// `STILL_MAX`.
+    #[test]
+    fn a_share_of_a_small_card_keeps_the_small_still() {
+        let (panel, card, shot) = (NodeId::new(1, 0), NodeId::new(2, 0), NodeId::new(3, 0));
+        let mut diff = SceneDiff::default();
+        diff.create(panel, NodeKind::Panel, None, 0);
+        diff.create(card, NodeKind::Stack, Some(panel), 0);
+        diff.set(card, Prop::Width, PropValue::Number(320.0));
+        diff.set(card, Prop::Height, PropValue::Number(180.0));
+        diff.create(shot, NodeKind::Thumbnail, Some(card), 0);
+        diff.set(shot, Prop::Width, PropValue::Length(Length::Percent(100.0)));
+        diff.set(
+            shot,
+            Prop::Height,
+            PropValue::Length(Length::Percent(100.0)),
+        );
+        let mut tree = strand_render::SceneTree::new();
+        assert!(tree.apply(diff).is_empty());
+        assert_eq!(still_max(&tree, panel, 1.5), STILL_MAX);
+    }
+
     /// (oi-lock) A still from before a surface mapped that failed feeds
     /// its waiting thumbnail nothing, which clears a frame kept from an
     /// earlier show (it is `blank`), as does a shot given up.
@@ -1157,6 +1249,29 @@ mod tests {
         assert_eq!(f.holds(s, Instant::now()), None);
     }
 
+    /// A thumbnail whose size changes while it is shown (its own, or what
+    /// a `filter: blur` adds to it) keeps the picture from before its
+    /// surface mapped, however long ago that was: one taken now would show
+    /// the surface itself.
+    #[test]
+    fn a_shown_thumbnail_that_changes_size_never_takes_its_own_surface() {
+        let (tx, rx) = calloop::channel::channel();
+        let mut f = Feeds::new(tx);
+        let a = NodeId::new(1, 0);
+        f.screen("Dell", Some("DP-1"));
+        f.before_map(SurfaceId(4), vec!["DP-1".into()], STILL_MAX);
+        let shot = f.shooting["DP-1"].0;
+        assert!(f.still("DP-1".into(), shot, Some(still(7))));
+        f.demand(vec![thumbnail(1, "Dell", (2, 1))]);
+        assert_eq!(frames(&rx), [(a, Some((2, 1)))]);
+        f.prune(Instant::now() + STILL_KEEP);
+        f.demand(vec![thumbnail(1, "Dell", (4, 2))]);
+        assert!(
+            !matches!(f.taps[&a].2, Tap::Shot(_)),
+            "the screen is captured again, with the surface on it"
+        );
+    }
+
     /// A panel holding one `spectrum` of device 40, on surface 1.
     fn spectrum_scene() -> (strand_render::Renderer, NodeId) {
         use strand_scene::{NodeKind, Prop, PropValue, SceneDiff, SurfaceId};
@@ -1180,6 +1295,63 @@ mod tests {
         (r, node)
     }
 
+    /// A panel's first frame, held for its screen's still, shows it: not
+    /// an empty thumbnail, nor on a second opening the picture of the
+    /// first.
+    #[test]
+    fn a_panels_first_frame_shows_its_still() {
+        use strand_scene::{PaintTarget, Painter, Scale, Size};
+        let font = std::fs::read(strand_text::test_font_path()).unwrap();
+        let fonts = strand_text::FontConfig::isolated(vec![std::sync::Arc::new(font)]);
+        let engine = strand_text::TextEngine::new(fonts);
+        let mut r =
+            strand_render::Renderer::new(strand_render::TextBackend::Inline(Box::new(engine)));
+        let (root, node) = (NodeId::new(1, 0), NodeId::new(2, 0));
+        let mut d = SceneDiff::default();
+        d.create(root, NodeKind::Panel, None, u32::MAX);
+        d.set(root, Prop::Width, PropValue::Number(80.0));
+        d.set(root, Prop::Height, PropValue::Number(40.0));
+        d.create(node, NodeKind::Thumbnail, Some(root), u32::MAX);
+        d.set(node, Prop::Source, PropValue::Text("Dell".into()));
+        d.set(node, Prop::Width, PropValue::Number(80.0));
+        d.set(node, Prop::Height, PropValue::Number(40.0));
+        assert!(r.apply(d).is_empty());
+        let (tx, rx) = calloop::channel::channel();
+        let mut f = Feeds::new(tx);
+        f.screen("Dell", Some("DP-1"));
+        let mut first = Vec::new();
+        for (surface, v) in [(SurfaceId(1), 200), (SurfaceId(2), 100)] {
+            r.attach_surface(surface, root);
+            f.before_map(surface, vec!["DP-1".into()], STILL_MAX);
+            let size = Size::new(80, 40);
+            r.configure_surface(surface, size, Scale::ONE);
+            let shot = f.shooting["DP-1"].0;
+            assert!(
+                deliver(
+                    &mut r,
+                    &mut f,
+                    Fed::Still("DP-1".into(), shot, Some(still(v)))
+                )
+                .is_some()
+            );
+            for frame in 0..3 {
+                let mut px = vec![0u8; 80 * 40 * 4];
+                let mut t = PaintTarget::new(&mut px, size, 320, Scale::ONE, 0).unwrap();
+                r.paint(surface, &mut t);
+                if frame == 0 {
+                    first.push(px[(20 * 80 + 40) * 4]);
+                }
+                sync(&mut r, &mut f);
+                while let Ok(fed) = rx.try_recv() {
+                    deliver(&mut r, &mut f, fed);
+                }
+            }
+            r.detach_surface(surface);
+            sync(&mut r, &mut f);
+        }
+        assert_eq!(first, [200, 100], "each opening's first frame");
+    }
+
     fn paint(r: &mut strand_render::Renderer) {
         use strand_scene::{PaintTarget, Painter, Scale, Size, SurfaceId};
         let size = Size::new(80, 40);
@@ -1201,11 +1373,7 @@ mod tests {
         assert_eq!(f.tapped(), [(node, Want::Spectrum(40))]);
         let first = f.taps[&node].1;
         let loud = vec![1.0; 64];
-        assert!(deliver(
-            &mut r,
-            &mut f,
-            Fed::Bands(node, first, loud.clone())
-        ));
+        assert!(deliver(&mut r, &mut f, Fed::Bands(node, first, loud.clone())).is_some());
         assert!(!r.spectrum_at_rest(node), "fed");
         // Another device: tapped again, and the old tap's bands dropped.
         let mut d = SceneDiff::default();
@@ -1215,20 +1383,12 @@ mod tests {
         sync(&mut r, &mut f);
         let second = f.taps[&node].1;
         assert_ne!(first, second);
-        assert!(!deliver(
-            &mut r,
-            &mut f,
-            Fed::Bands(node, first, loud.clone())
-        ));
-        assert!(deliver(
-            &mut r,
-            &mut f,
-            Fed::Bands(node, second, loud.clone())
-        ));
+        assert!(deliver(&mut r, &mut f, Fed::Bands(node, first, loud.clone())).is_none());
+        assert!(deliver(&mut r, &mut f, Fed::Bands(node, second, loud.clone())).is_some());
         // Its surface detached: the tap goes and it rests; bands still
         // queued from that tap leave it resting.
         r.detach_surface(SurfaceId(1));
-        assert!(!deliver(&mut r, &mut f, Fed::Bands(node, second, loud)));
+        assert!(deliver(&mut r, &mut f, Fed::Bands(node, second, loud)).is_none());
         assert_eq!(f.tapped(), []);
         assert!(r.spectrum_at_rest(node), "rests, not stale bars");
     }

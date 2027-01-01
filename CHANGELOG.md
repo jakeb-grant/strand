@@ -32,6 +32,11 @@ The language may still change before 1.0.
 - `thumbnail screen` shows the screen on compositors that give its pixels
   red first, such as sway 1.12 on some GPUs. It stayed blank.
 - A `thumbnail screen` drawn larger than 1280×720 is sharp as it appears.
+- A panel that shows its own monitor in a `thumbnail screen` has the
+  picture in its first frame, and no longer shows itself in it when the
+  thumbnail changes size later.
+- A `thumbnail` added to a panel already open is drawn at once. It stayed
+  empty until something else in the panel changed.
 
 ## 0.2.2 (2026-12-31)
 

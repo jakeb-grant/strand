@@ -1907,12 +1907,17 @@ fn the_new_shell_checks_and_runs_on_two_outputs() {
 /// (lockmon) A `thumbnail screen` on the monitor it shows is a still of
 /// that monitor from before the surface showing it mapped: its first
 /// frame waits for the still, so the panel shows the bar and the desktop
-/// that were there, never itself (decisions.md lockmon).
+/// that were there, never itself (decisions.md lockmon). One that fills
+/// the monitor shows it as sharp as it was (still-size).
 #[test]
 fn a_panels_screen_thumbnail_is_a_still_from_before_it_opened() {
     const SHELL: [(&str, &str); 1] = [(
         "over.strand",
         "export state shown = false\n\
+         export state full = false\n\
+         panel Full { screens: all; open: <-> full; layer: overlay; width: 100%; height: 100%; bg: #ff00ff\n  \
+           thumbnail screen { width: 100%; height: 100% }\n\
+         }\n\
          bar Top { height: 32; bg: #204060 }\n\
          panel Over { screens: all; open: <-> shown; layer: overlay; anchor: center\n  \
            width: 640; height: 360; bg: #ff00ff\n  \
@@ -1923,6 +1928,15 @@ fn a_panels_screen_thumbnail_is_a_still_from_before_it_opened() {
     else {
         return;
     };
+    let edge = rect(1000, 0, 200, 64);
+    let before = desk.settled("HEADLESS-1", edge);
+    desk.cli(&["set", "over.full", "true"]);
+    desk.wait("the full panel drawn", 15, |d| {
+        d.surfaces().iter().any(|s| s.contains("buffer=2560x1440 "))
+    });
+    let full = desk.settled("HEADLESS-1", edge);
+    assert!(full == before, "the bar's edge is as sharp in the still");
+    desk.cli(&["set", "over.full", "false"]);
     desk.cli(&["set", "over.shown", "true"]);
     desk.wait("the panel drawn", 15, |d| {
         d.surfaces().iter().any(|s| s.contains("buffer=640x360 "))

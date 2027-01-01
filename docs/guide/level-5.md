@@ -864,8 +864,8 @@ and the icons need files of your own beside the config.
   `thumbnail screen { id: still }`, then `when still.blank { … }`.
   With `thumbnail screen` in your lock, anyone at the machine
   sees your desktop as you left it, open windows and all, at the size
-  you draw it. A lock's still has the monitor's full size; any other is
-  kept at 1280×720 at most, scaled up past that.
+  you draw it. A still from before its surface appeared is not taken
+  again while it shows: enlarge it later and it is scaled up.
 - **SVG layers.** `svg "gauge.svg" { #needle { rotate: level * 270deg } }`
   draws an SVG and binds props to the element with `id="needle"` inside
   it: `rotate`, `scale`, `x`, `y`, `opacity` and `fill`. Draw a gauge
