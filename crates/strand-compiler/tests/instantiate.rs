@@ -6376,7 +6376,7 @@ fn a_conditional_id_names_the_copy_whose_condition_holds() {
     assert_eq!(at(&shell), (num(48.0), num(21.0)), "on the second");
 }
 
-/// (M6, the review of 66c2f03) While several elements' conditions hold,
+/// (M6, the review of 5bdf90c) While several elements' conditions hold,
 /// a conditional id names the one whose condition started holding last;
 /// when that one's stops, the name goes back to the one before (not to
 /// nothing), whatever order the conditions' effects run in.
@@ -6414,7 +6414,7 @@ fn a_conditional_id_follows_the_latest_holder() {
     assert_eq!(width(&shell), num(10.0), "x started holding last");
 }
 
-/// (M6, the review of 66c2f03) The elements a conditional id may name are
+/// (M6, the review of 5bdf90c) The elements a conditional id may name are
 /// measured only for what is read through it: a name read for its
 /// booleans (`cur.hover`) has render report no box of them.
 #[test]
@@ -6430,7 +6430,7 @@ fn a_name_read_for_its_booleans_measures_nothing() {
     assert_eq!(shell.scene.prop(x, Prop::Watch), None);
 }
 
-/// (M6, the review of 66c2f03) A config's own `type Rect` or `type Node`
+/// (M6, the review of 5bdf90c) A config's own `type Rect` or `type Node`
 /// does not change what `.box` and ids are: the checker and the runtime
 /// use the schema's records, so the indicator still reads the box.
 #[test]

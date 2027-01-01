@@ -34,13 +34,13 @@ shared with another build), criterion medians:
 | Idle check | `is_idle()` + `next_deadline()` | 20 ns |
 | Build | create 10k nodes + 522 watches, first compute | 3.4 ms |
 
-Wave 1 round 3 spot check (9d93dac: late `on change` phase, logic-step
+Wave 1 round 3 spot check (6c5763a: late `on change` phase, logic-step
 epoch, released suspensions): single write 1.45 ms, narrow path 1.63 µs,
 idle flush 61 ns, idle check 22 ns, memory 347 B / 5.5 allocations per
 node: unchanged within noise. Late `on change` handlers live in a side
 set, not a node flag, so the node slot stays the same size.
 
-Wave 2 (8a6c5ab, core: sinks from a rank-ordered queue, woken tasks and
+Wave 2 (8e71928, core: sinks from a rank-ordered queue, woken tasks and
 events checked before each sink, ranks in a side map), same machine,
 medians:
 
@@ -59,7 +59,7 @@ That is within 2–5% of round 3 on the propagation cases (the cost of a
 heap instead of one sort per batch, and of looking for woken handlers
 between sinks), with this machine's noise of a few percent.
 
-Wave 2 review round 1 (915a084: declared reads and the provisional phase, foreign
+Wave 2 review round 1 (981c15b: declared reads and the provisional phase, foreign
 wakes kept apart, write edges in hash sets, held writes indexed, persist
 IO thread), same machine, medians (another agent shares the 4 CPUs; runs
 vary by up to 10–25% on the µs cases, the numbers are from quiet runs):
@@ -75,12 +75,12 @@ vary by up to 10–25% on the µs cases, the numbers are from quiet runs):
 | Build | 3.52 ms |
 | Memory | 347 B and 5.54 allocations per node (unchanged: "never ran" and declared reads live in side sets) |
 
-Review rounds 2 and 3 (77cf7be, 2eb240e) did not touch the flush hot path
+Review rounds 2 and 3 (f677bac, 7cee166) did not touch the flush hot path
 (settings files, persist hand-over, feedback-edge bookkeeping on
 `writes_to`/`reads_from`, and `is_idle`, measured above), so the round 1
 numbers stood for them.
 
-Wave 2 review round 4 (822905c, which adds the `ranked_*`
+Wave 2 review round 4 (22f0a72, which adds the `ranked_*`
 cases: `Stats::reruns` / `learned_edges` counting, and `set_sources`
 skipping the rank walk when a source list did not change). Same machine,
 medians, measured while another agent was building on the shared CPUs:
@@ -119,7 +119,7 @@ The bench asserts that the handler write runs every sink once
 rank walk for an unchanged source list, review round 4 measured the
 ranked fan-out at 3–10% over unranked (2.33–2.42 ms vs 2.18–2.35 ms).
 
-Wave 2 review round 6 (4440bd2: event deliveries and woken tasks are
+Wave 2 review round 6 (9a905f9: event deliveries and woken tasks are
 items of the ranked queue instead of being checked before every sink;
 `set_reloaded` marks; strict-edge reporting off by default). Full run,
 same machine, medians, under load from the other agent:
@@ -139,19 +139,19 @@ same machine, medians, under load from the other agent:
 | Memory | 347 B and 5.54 allocations per node (unchanged) |
 
 An A/B on a quieter machine right after (criterion baseline of the
-previous commit, d3e29a5, then this one): narrow path 2.02 → 1.99 µs and
+previous commit, ed220ce, then this one): narrow path 2.02 → 1.99 µs and
 cut-off 815 → 823 ns (unchanged within noise), idle flush 44.9 → 50.0 ns
 (+5 ns: the flush now drains the ready and event lists into its heap and
 clears the reload marks; still far below a frame).
 
-Wave 2 review round 7 (2ecfb76: each listener delivered at its own
-rank, handler reads tracked; b2a677a: persist queue indexed by file). The review asked about the
+Wave 2 review round 7 (a9d1959: each listener delivered at its own
+rank, handler reads tracked; 2be226f: persist queue indexed by file). The review asked about the
 ranked cases of round 6 (1.92 ms ranked single write against 1.72 ms
 unranked, +12%, where round 4 had +1.5%), which round 6's A/B had not
-covered. One session, back to back, criterion baseline of d3e29a5, then
-round 6 (5542c70) and this round against it, medians:
+covered. One session, back to back, criterion baseline of ed220ce, then
+round 6 (2a520f1) and this round against it, medians:
 
-| Case | d3e29a5 | Round 6 | Round 7 |
+| Case | ed220ce | Round 6 | Round 7 |
 | --- | --- | --- | --- |
 | Single write + flush | 1.75 ms | 1.75 ms | 1.83 ms |
 | Full fan-out + flush | 2.38 ms | 2.47 ms | 2.42 ms |
@@ -165,12 +165,12 @@ round 6 (5542c70) and this round against it, medians:
 | Build | 4.11 ms | 4.18 ms | 4.40 ms |
 | Memory | 347 B, 5.54 allocations per node | | 347 B, 5.54 allocations per node |
 
-Ranked against unranked in the same run: +1.5% (d3e29a5), +5.7%
+Ranked against unranked in the same run: +1.5% (ed220ce), +5.7%
 (round 6), −2.7% (round 7), so ranks cost what round 4 measured and the
 +12% of round 6's table was the load at the time: the ranked heap holding
 deliveries and tasks costs nothing measurable when there are none (the
 bench has no listeners), and round 6's own ranked cases moved by −6% to
-+7% against d3e29a5, both ways, with the noise of the shared machine.
++7% against ed220ce, both ways, with the noise of the shared machine.
 Round 7's idle check is about 3 ns slower (`is_idle` also looks at the
 listeners waiting for delivery).
 
@@ -228,7 +228,7 @@ cheap to clone). The chain case is a 2,000-row cell feeding
 emitter that holds the last snapshot of each and reads `diffs_since` every
 tick (so every write to a list copies it once: the snapshot shares it).
 
-Measured 2026-10-05 (wave 2, core, 1cf4c18), same machine, criterion medians.
+Measured 2026-10-05 (wave 2, core, 0004b19), same machine, criterion medians.
 "Before" is wave 1 (linear key scans, O(n²) `keyed_diff`):
 
 | Case | Before | After |
@@ -247,7 +247,7 @@ Measured 2026-10-05 (wave 2, core, 1cf4c18), same machine, criterion medians.
 | `keyed_memo`, one row of a plain list changed + flush | 105 µs | 50 µs |
 | `keyed_memo`, plain list rotated by one + flush | 1.47 ms | 122 µs |
 
-Review round 1 re-run (915a084: held keyed copies rebase instead of being
+Review round 1 re-run (981c15b: held keyed copies rebase instead of being
 superseded; the in-place path is unchanged), same machine: get by key
 10.2 ns, update by key 24.9 ns, `keyed_diff` identical 5.2 µs / one move
 76 µs / 10+10 39 µs / reversed 97 µs / shuffled 172 µs, chain update
@@ -265,9 +265,9 @@ O(n²) is 64x). A diff is O(n) in key work for every shape and O(n) in
 index work when no survivor changes order; a reordering costs O(n log n)
 index work (longest increasing subsequence, Fenwick tree).
 
-Review round 6 re-run (4440bd2; the review asked for a re-run after the
-write-path changes of 77cf7be and 822905c, which this includes), as an
-A/B against d3e29a5 on the same machine, back to back, medians (before →
+Review round 6 re-run (9a905f9; the review asked for a re-run after the
+write-path changes of f677bac and 22f0a72, which this includes), as an
+A/B against ed220ce on the same machine, back to back, medians (before →
 after): get by key 11.2 → 11.5 ns, update by key 26.6 → 26.7 ns, chain
 update 22.9 → 22.7 µs, remove + push 28.6 → 29.3 µs, move 28.3 →
 29.1 µs, filter query change 410 → 401 µs, `keyed_memo` one row 58.5 →
@@ -276,7 +276,7 @@ update 22.9 → 22.7 µs, remove + push 28.6 → 29.3 µs, move 28.3 →
 60 / 130 / 287 / 798 µs → 59 / 122 / 311 / 822 µs. Unchanged within
 noise (changes go both ways, −12% to +12%, on cases this round did not
 touch). Against the round 1 table the machine itself is slower today:
-`keyed_diff`, whose code has not changed since 915a084, measured
+`keyed_diff`, whose code has not changed since 981c15b, measured
 5.6 µs identical / 102 µs one move / 69 µs 10+10 / 127 µs reversed /
 210 µs shuffled in the same session (round 1: 5.2 / 76 / 39 / 97 /
 172 µs).
@@ -338,7 +338,7 @@ a field under an instance-qualified path (`list[<i>].x`), files present,
 mounted and unmounted in one runtime (a live reload, or a long list
 scrolled in and out). Mount creates the cells (reading every file) and
 flushes; unmount disposes them and flushes. Medians, review round 7
-(b2a677a), A/B against the previous commit (2ecfb76) on the same machine:
+(2be226f), A/B against the previous commit (a9d1959) on the same machine:
 
 | Rows | Mount before | Mount after | Unmount before | Unmount after |
 | --- | --- | --- | --- | --- |
@@ -372,7 +372,7 @@ the report branch's binary (recording on, the default, in every run):
 | `.text`, CPU-only | 22,045,783 B (gate 22,282,240) |
 
 The gates were raised on 2026-10-22 at the owner's word, after this
-report: `main` at 091c7f64 measured 26,207,698 B (GPU) and 22,218,514 B
+report: `main` at 8c73f791 measured 26,207,698 B (GPU) and 22,218,514 B
 (CPU-only) in GitHub CI's budgets job (run 39691736543), and the gates
 are 26,738,688 and 22,806,528 B (decisions.md growth); services-round
 re-based them to 28,311,552 and 24,379,392 B (decisions.md
@@ -394,7 +394,7 @@ and the `strand-report` thread lives only while a report is written.
 the scenes, the env and the run), the timing profile, on the owner's
 laptop (Intel Core Ultra X7 358H: performance cores 0–3, efficiency
 cores 4–15; Intel Graphics, Mesa ANV 25.2.8), in the dev container,
-2026-10-23, at `main` d10f1e4e plus the bench's spans. Each scene: a
+2026-10-23, at `main` b6f3d025 plus the bench's spans. Each scene: a
 warm-up cycle, then its cycles, three repeats on a fresh renderer; a
 frame's cost is the render thread's work on the CPU leg, and on the GPU
 leg the larger of that and the GPU thread's part (scene build, render,
@@ -474,7 +474,7 @@ re-composited every frame.
 
 ## Animation frame cost after perf-cpu-raster
 
-The same bench and host as above, 2026-10-24: `laptop/perf` d85e5f96
+The same bench and host as above, 2026-10-24: `laptop/perf` 41594823
 (before) against perf-cpu-raster's head (after, with the review's
 fixes), each built with the `timing` profile. Repeats on this host are
 bimodal: the stages this branch does not touch (apply, layout, diff)
@@ -608,10 +608,10 @@ reduction (a quarter at 1×'s 520×380 card, which is under 0.2 Mpx; the
 draw into the surface's texture pool. Same laptop, Intel GPU leg
 (`scripts/container/gpu.sh`, `STRAND_STRICT_GPU=1`), cores 0–3, the
 bench lock held exclusively; before is the perf-bench baseline
-d85e5f96, rerun in the same session. p50 / p95 in ms (each repeat's
+41594823, rerun in the same session. p50 / p95 in ms (each repeat's
 range), max and cold max:
 
-| Scene | Scale | Before (d85e5f96) | After the review |
+| Scene | Scale | Before (41594823) | After the review |
 | --- | --- | --- | --- |
 | backdrop-blur | 1× | 3.4–3.5 / 11.2–11.6, max 51, cold 44 | 3.1–3.3 / 4.1, max 5.0, cold 7.5 |
 | backdrop-blur | 1.5× | 25.3–25.5 / 43–52, max 102, cold 95 | 4.1–4.5 / 5.3–6.7, max 7.8, cold 13 |
@@ -642,7 +642,7 @@ backdrop-blur's cold first frame at 1.5× (11–13 ms).
 
 Both streams merged on `laptop/perf` (perf-cpu-raster, then
 perf-gpu-retain on top; decisions.md perf, the merge), 2026-10-24.
-Before is d85e5f96 (`main` d10f1e4e and the bench, no change to what
+Before is 41594823 (`main` b6f3d025 and the bench, no change to what
 it measures; built with this head's bench file, which only counts the
 raster's helper threads too). Both built with the `timing` profile,
 interleaved as two pairs (before, after; then after, before), three
@@ -737,13 +737,13 @@ encoding 0.09–0.18 ms; shared-morph 1.54–1.61 / 4.49–4.61 at 1×
 0.11–0.18; stagger 1.90–2.03 / 2.58–2.84 at 1× and 1.50–1.80 /
 3.66–3.82 at 1.5×, encoding 0.13–0.14; list-scroll 0.99–1.00 /
 3.06–3.11; theme-spring 1.84–1.99 / 2.32–2.93. The same test on
-d85e5f96 misses 12 of its gates (cover-mask's encoding 8.5 and 13 ms,
+41594823 misses 12 of its gates (cover-mask's encoding 8.5 and 13 ms,
 shared-morph's median 9.2 ms at 1×, stagger's median 9.1 ms at 1.5×).
 
 ## Cold first frames (perf-cold)
 
 What a first showing costs on the owner's laptop (Intel GPU, Mesa ANV
-25.2.8), 2026-10-29 at `main` 72f5cdb8, pinned to cores 0–3, the host
+25.2.8), 2026-10-29 at `main` ce73aa4b, pinned to cores 0–3, the host
 busy (load 4–6). Two measurements:
 
 **The bench.** `anim_bench.rs`'s Intel leg, three repeats; its JSON now

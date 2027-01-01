@@ -306,7 +306,7 @@ mod tests {
 
     /// (gpu-first) The owner's launcher springs its card's size on every
     /// mode switch: the first large frame with the spring in flight
-    /// promotes it, where 3a638d14 waited for 500 ms of large frames and
+    /// promotes it, where e29f4f23 waited for 500 ms of large frames and
     /// then for a frame with no spring in flight, so a spring-driven
     /// morph never reached the GPU.
     #[test]
@@ -540,7 +540,7 @@ mod tests {
 
     /// (gpu-first review) A machine where no device can exist (no
     /// render node, no adapter, only a software one refused) is never
-    /// asked for one again, however long it runs: d636d051 retried every
+    /// asked for one again, however long it runs: f5348a29 retried every
     /// 30 s of demand, and with springs promoting at once that was every
     /// animation, each one an instance and its drivers mapped.
     #[test]

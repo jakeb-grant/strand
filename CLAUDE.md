@@ -25,7 +25,7 @@ reason.
 - Tick `docs/internal/features.md` boxes for features you finish, with the test that
   proves them.
 - A citation of `owner-testing.md` ("bug N", "gap N") means the retired file
-  as it is at 3c11916b: `git show 3c11916b:docs/owner-testing.md`.
+  as it is at 6884cdcf: `git show 6884cdcf:docs/owner-testing.md`.
 - `scripts/decisions-index.sh` lists `docs/internal/decisions.md`'s tracks with their
   dates and first lines; grep it to find a track.
 

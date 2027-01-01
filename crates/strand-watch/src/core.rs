@@ -3806,7 +3806,7 @@ mod tests {
     /// Outside the config directories an in-place write makes no event
     /// until it closes, so a read forced at `max_delay` could land between
     /// a writer's truncation and its bytes and report bytes nobody wrote
-    /// (the stress night on 1947934e failed
+    /// (the stress night on 9fdbfbec failed
     /// `a_watched_file_rewritten_in_place_every_5_ms_is_reported` so, 4 of
     /// 28). A file put off twice running gives its directory `MODIFY`, so a
     /// truncation holds it as in a config directory; the read is not forced

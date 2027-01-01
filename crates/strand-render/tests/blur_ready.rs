@@ -226,7 +226,7 @@ const LOCK_4K: (f32, f32) = (2560.0, 1440.0);
 const LOCK_SMALL: (f32, f32) = (640.0, 360.0);
 
 /// The CPU frame 2 of the 4K lock scene, hashed (blur-ready's M0, at
-/// 3187e4d3): no change to the work in the frame that first shows the
+/// 1a176b34): no change to the work in the frame that first shows the
 /// blur may move a byte of it.
 const CPU_4K_FRAME_2: u64 = 0x015f_5831_db3a_ff2e;
 /// What the 4K lock scene's first GPU frame uploads, hashed (M0).

@@ -171,7 +171,7 @@ full)
   check "  current is edge-bbbb" test "$(current)" = versions/edge-bbbbbbbbbbbb
 
   # Edge mid-replacement holds two builds, listed by name: its title names
-  # the newest, here aaaa, listed first (1966fab0 after 6827541b, which
+  # the newest, here aaaa, listed first (6fbb6ad6 after 4f63acce, which
   # the installer took for the newest on 2026-11-03).
   a=edge-aaaaaaaaaaaa c=edge-cccccccccccc
   printf '{"name":"edge: %s (2026-11-03)","assets":[{"name":"strand-%s-x86_64-linux.tar.gz","browser_download_url":"file://%s/dl/strand-%s-x86_64-linux.tar.gz"},{"name":"strand-%s-x86_64-linux.tar.gz","browser_download_url":"file://%s/dl/strand-%s-x86_64-linux.tar.gz"}]}' \

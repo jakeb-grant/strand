@@ -3871,7 +3871,7 @@ fn a_box_read_through_many_components_is_checked_at_once() {
     assert!(from.elapsed().as_secs() < 20, "{:?}", from.elapsed());
 }
 
-/// (M6, the review of 66c2f03) A box may not drive a cycle of bindings
+/// (M6, the review of 5bdf90c) A box may not drive a cycle of bindings
 /// that lays it out again, however long: two absolutes each sized from
 /// the other's box (each was "absolute, not inside it" alone), a bar item
 /// and a popup's content each sized from the other's (each was "another
@@ -3912,7 +3912,7 @@ fn a_box_loop_through_several_bindings_is_refused() {
     );
 }
 
-/// (M6, the review of 66c2f03) A conditional id's conditions decide which
+/// (M6, the review of 5bdf90c) A conditional id's conditions decide which
 /// box its name reads: they taint `name.box` and every read of the name.
 /// A `when { id: }` whose condition reads a box of its own surface is
 /// refused like an `if` (the flip-flop: the name picked by where the
@@ -3943,7 +3943,7 @@ fn a_conditional_ids_condition_is_followed() {
     );
 }
 
-/// (M6, the review of 66c2f03) An element is absolute only if no `when`
+/// (M6, the review of 5bdf90c) An element is absolute only if no `when`
 /// or pose changes its `place`: one that a `when` may put back in flow
 /// lays out its siblings and its row, so it may not follow its row's box.
 #[test]
@@ -3962,7 +3962,7 @@ fn absolute_only_while_a_when_says_so_moves_its_surface() {
     );
 }
 
-/// (M6, the review of 66c2f03) Every channel that lays a surface out is
+/// (M6, the review of 5bdf90c) Every channel that lays a surface out is
 /// followed: a `set { $token }` its subtree reads, a component's tokens
 /// (any element may read them), `pages`' `current` (it mounts a page by
 /// value, like `match`), a `segmented`'s `options` (their count sizes

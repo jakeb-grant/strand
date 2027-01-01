@@ -27,7 +27,7 @@ Three things to know when reading them:
   the same track may reverse it, and the code and
   [`docs/design.md`](../design.md) are what hold now.
 - "Bug N" and "gap N" cite a testing log that was retired once
-  everything in it was settled: `git show 3c11916b:docs/owner-testing.md`.
+  everything in it was settled: `git show 6884cdcf:docs/owner-testing.md`.
 
 A new decision still goes here: one dated paragraph in `decisions.md`,
 in the track it belongs to or a new one.

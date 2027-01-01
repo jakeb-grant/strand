@@ -563,7 +563,7 @@ fn hit_none_takes_no_input_in_its_own_box() {
     );
 }
 
-/// (M6, the review of 66c2f03) A shadowed island travelling inside its
+/// (M6, the review of 5bdf90c) A shadowed island travelling inside its
 /// popup never resizes or moves the popup: the overhang its shadow asks
 /// for does not follow where the island is drawn, so no frame of the
 /// travel changes the popup's spec (its size, overhang or place).
@@ -692,7 +692,7 @@ fn take_facts(sh: &mut Shell) -> Vec<(NodeId, LogicalRect)> {
     facts
 }
 
-/// (M6, the review of 66c2f03) A popup's own box is its place on its
+/// (M6, the review of 5bdf90c) A popup's own box is its place on its
 /// parent, right whenever either moves. The bar moving (another
 /// surface's exclusive zone) with the popup placed again with it reports
 /// nothing: its place on the bar is the same, and no stale box goes out

@@ -10,7 +10,7 @@
 #   `unmatched:SELECTOR`: the run stops because SELECTOR matches no node,
 #   which is how a name the product loses shows (docs/eval.md, Selectors).
 #
-# bug24-flip-open.patch: the reverse of ff92415c's crates/strand-render/src
+# bug24-flip-open.patch: the reverse of 695b69ff's crates/strand-render/src
 # hunks (flip-open; owner-testing.md bug 24), cut against this branch, with
 # late-text-dip's keeping of unpainted nodes (still_shaping) taken out too:
 # it extends that state. Since late-text-dip a text not shaped yet takes no
@@ -25,10 +25,10 @@
 # glide kept between passes (the fields stay, unused). clip-carries-rows,
 # shrink-keeps-edge, unhold-flip, nested-glide-y and cross-surface-morph were
 # cut again against it, the same reverts.
-# bug25-hidden-text.patch: the reverse of 2fab9622's two hidden_texts calls
+# bug25-hidden-text.patch: the reverse of 9ce5aef9's two hidden_texts calls
 # in node.rs (hidden-text; owner-testing.md bug 25), cut against this branch;
 # the function stays, late-text-dip calls it for a box clipped to nothing.
-# bug23-gpu-regions.patch: b293b8ef's fix (gpu-regions; owner-testing.md
+# bug23-gpu-regions.patch: f3f3dc53's fix (gpu-regions; owner-testing.md
 # bug 23) reverted in what it does, cut against this branch:
 # `State::sync_presented` keeps its signature (eval's surface leg calls it,
 # as crates/strand's GPU host does) and does only lock-int's

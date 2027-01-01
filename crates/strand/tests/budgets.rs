@@ -2446,7 +2446,7 @@ fn the_release_binary_code_stays_within_its_gate() {
     let elf = std::fs::read(env!("CARGO_BIN_EXE_strand")).unwrap();
     let text = text_size(&elf).expect("an ELF64 binary with a .text");
     // Both gates are a measured tree's size (CI's budgets job, last on
-    // `main` at 091c7f64) plus a 512 KiB reserve, rounded up to 256 KiB
+    // `main` at 8c73f791) plus a 512 KiB reserve, rounded up to 256 KiB
     // (`TEXT_GATE_*`; decisions.md growth).
     let (gate, build) = if cfg!(feature = "gpu") {
         (TEXT_GATE_GPU, "the default build (GPU backend)")
@@ -2559,12 +2559,12 @@ fn the_ledger_half_reads_size_delta_baseline_and_gate() {
 /// 28,326,103 B in the container suite, 14,551 B over the gate before, plus
 /// a 512 KiB reserve over CI's runner, rounded up to 256 KiB (decisions.md
 /// wave-cost). It was 28,311,552 B (108 × 256 KiB): services-round's tree (`laptop/services` at its S3 commit)
-/// measured 27,620,503 B in the container suite (`main` at 294970c8
+/// measured 27,620,503 B in the container suite (`main` at 08e0a605
 /// 26,539,863 B: S1 and S2's service members +814,912 B, S3's polkit
 /// agent and greetd greeter +265,728 B), plus a 512 KiB reserve over
 /// CI's runner (about 48 KB above the container), rounded up to 256 KiB
 /// (decisions.md services-round). It was 26,738,688 B: `main` at
-/// 091c7f64 measured 26,207,698 B in GitHub CI's
+/// 8c73f791 measured 26,207,698 B in GitHub CI's
 /// budgets job (run 39691736543; 26,159,895 B in the container suite),
 /// 6,702 B under the gate before; the owner raised it (2026-10-22,
 /// "Raise the code size limit."), by the same rule: CI's measurement
@@ -2596,10 +2596,10 @@ const TEXT_GATE_GPU: u64 = 31_195_136;
 /// 24,903,680 B (95 × 256 KiB; 24,284,183 B measured in the container
 /// suite; decisions.md wave-cost).
 /// It was 24,379,392 B (93 × 256 KiB): services-round's tree measured 23,581,207 B in the container suite
-/// (`main` at 294970c8 22,508,247 B; S1 and S2 +807,168 B, S3 +265,792
+/// (`main` at 08e0a605 22,508,247 B; S1 and S2 +807,168 B, S3 +265,792
 /// B), plus a 512 KiB reserve over CI's runner, rounded up to 256 KiB
 /// (decisions.md services-round). It was 22,806,528 B: `main` at
-/// 091c7f64 measured 22,218,514 B (CI run 39691736543;
+/// 8c73f791 measured 22,218,514 B (CI run 39691736543;
 /// 22,170,775 B in the container suite); the owner raised the gate
 /// (2026-10-22) by the same rule, CI's measurement plus a 512 KiB
 /// reserve, rounded up to 256 KiB (decisions.md growth). It was

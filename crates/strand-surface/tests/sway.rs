@@ -1322,7 +1322,7 @@ fn a_painted_input_region_lets_the_rest_pass_through() {
     drop(pointer);
 }
 
-/// (M6, the review of 66c2f03) The same with a real `xdg_popup` (a
+/// (M6, the review of 5bdf90c) The same with a real `xdg_popup` (a
 /// `trigger: hover` popup is one): a click in the popup's box outside
 /// the painted region passes through it, a click inside reaches it, in
 /// the popup's own coordinates.

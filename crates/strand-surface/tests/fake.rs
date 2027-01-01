@@ -1300,7 +1300,7 @@ fn a_zone_that_drops_to_none_places_the_others_again() {
     assert_eq!(configures(&mgr), before, "the panel got no configure");
 }
 
-/// (M6, the review of 66c2f03) A popup sits where its configure put it
+/// (M6, the review of 5bdf90c) A popup sits where its configure put it
 /// on its parent: when the parent moves with no configure of the popup's
 /// own (the bar's zone beside the panel dropping to none and coming
 /// back), the popup is placed again with it, and the host is told, so

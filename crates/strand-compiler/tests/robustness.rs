@@ -517,7 +517,7 @@ fn a_record_reached_by_many_paths_is_walked_once() {
 }
 
 /// The gate of a test with one, at its end. These watch the whole compile
-/// and no count could: the regression of de671192 added 12% to the allocations
+/// and no count could: the regression of 9ab60ef8 added 12% to the allocations
 /// of its chain and 15 times to the time (decisions.md robustness).
 #[track_caller]
 fn gate(took: Duration, limit: Duration, what: &str) {

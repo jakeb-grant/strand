@@ -416,7 +416,7 @@ fn live_frame() -> Vec<Drawn> {
 /// wrote starts at what it held before its oldest write, read from the
 /// changes ring, which holds every change since the shell started:
 /// Focus, never reported, at its default (off), the mute where the
-/// audio service's boot value left it. It fails on 3ab9d868: Focus
+/// audio service's boot value left it. It fails on 26a9d931: Focus
 /// started on (its value at the report) and the replay's three toggles
 /// ended it off, and the answer at 10.15 s set the sink unmuted at 0.6
 /// under the replay's own mute (`said = "muted"` then `"loud"` in the

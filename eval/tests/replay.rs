@@ -1750,14 +1750,14 @@ fn strand_replay_knows_every_option_that_takes_a_value() {
 
 /// (replayfix) The owner's first replay: Strand's own error panel had no
 /// place in the config, so its root was recorded named `?` (strand
-/// 113d387) and the scenario said `pointer … on @?`, which it could not
+/// d85c0c5) and the scenario said `pointer … on @?`, which it could not
 /// read back. A root named so, or with no name, is a surface not known:
 /// its input is counted in the limits, no step names it, and the
 /// scenario parses.
 #[test]
 fn a_root_with_no_origin_is_an_unknown_surface() {
     let mut f = Fx::session();
-    // The error panel as 113d387 recorded it, and one with no name.
+    // The error panel as d85c0c5 recorded it, and one with no name.
     for (slot, root, name) in [
         (2u16, bits(77, 0), f.changes.name("?")),
         (3, bits(78, 0), flight::NAME_IN_ARENA),

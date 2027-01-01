@@ -155,7 +155,7 @@ fn the_warm_start_brings_the_device_up_before_anything_needs_it() {
 }
 
 /// (gpu-first) The device is kept up once nothing needs it: no wake is
-/// asked for, nothing is reported, and the thread keeps running (3a638d14
+/// asked for, nothing is reported, and the thread keeps running (e29f4f23
 /// dropped it 30 s after its last use, at a wake of render's).
 #[test]
 fn the_device_stays_up_when_idle() {
@@ -191,7 +191,7 @@ fn the_device_stays_up_when_idle() {
 /// may pass is started again at its retry deadline, once: that wake is
 /// the only one, so the next animation does not wait for a device, and a
 /// device that fails again leaves the shell idle (asked for on demand
-/// only). Once up again, a later loss gets its one retry too. 47a3cd04
+/// only). Once up again, a later loss gets its one retry too. f7a0257c
 /// asked again only on demand. Needs no device: replies by hand.
 #[test]
 fn a_failed_warm_device_is_started_again_once_at_its_retry() {
@@ -1273,10 +1273,10 @@ fn a_presented_surface_crossfades_on_the_gpu_like_the_cpu() {
 /// GPU thread is asked to commit the size the manager left pending (a
 /// `Commit`, once per size, when the surface changes are handed over):
 /// the new size is pending surface state only a present commits.
-/// 47a3cd04 drew the new layout at once into the old size (no hold, no
+/// f7a0257c drew the new layout at once into the old size (no hold, no
 /// commit): the launcher's growing mode switches showed a frame or two
 /// shifted by half the growth and clipped on the far side (burst
-/// captures, decisions.md gpu-first). Before that, d636d051 held with
+/// captures, decisions.md gpu-first). Before that, f5348a29 held with
 /// nothing to commit, and the hold only ran out. Needs no device (a
 /// frame is lowered, not drawn).
 #[test]
@@ -1344,7 +1344,7 @@ fn a_presented_surface_is_held_and_committed_for_its_new_size() {
 /// final: the renderer never asks for a device again, whatever needs one
 /// later (a promotion, a warm start, a pass), however long after; and
 /// where the binary found no render node (`gpu_absent`) nothing is ever
-/// asked for. d636d051 asked again at every animation 30 s apart, each
+/// asked for. f5348a29 asked again at every animation 30 s apart, each
 /// ask a new instance and its drivers mapped. Needs no device.
 #[test]
 fn no_adapter_is_never_asked_for_again() {
